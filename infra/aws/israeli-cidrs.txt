@@ -45,3 +45,5 @@
 147.236.0.0/16
 # Cisco OpenDNS / Umbrella egress in Tel Aviv (AS16509, CIE-IL). Not an Israeli ISP block.
 151.186.184.0/24
+# Topico Internet LTD (AS60886) — Haifa / IL; covers 185.24.79.48
+185.24.76.0/22
