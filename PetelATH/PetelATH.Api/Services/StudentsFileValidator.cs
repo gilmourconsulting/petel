@@ -1,6 +1,7 @@
 using CsvHelper;
 using Microsoft.AspNetCore.Http;
 using ClosedXML.Excel;
+using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
@@ -19,15 +20,48 @@ namespace PetelATH.Api.Services
             "disability_category", "city", "sending_council"
         };
 
+        public static List<string> GetSheetNames(XLWorkbook workbook) =>
+            workbook.Worksheets.Select(w => w.Name).ToList();
+
+        /// <summary>
+        /// Resolves the worksheet to use. When sheetName is omitted and the workbook
+        /// has multiple sheets, returns an error if requireWhenMultiple is true.
+        /// </summary>
+        public static (IXLWorksheet? worksheet, string? error) ResolveWorksheet(
+            XLWorkbook workbook,
+            string? sheetName,
+            bool requireWhenMultiple)
+        {
+            var sheets = workbook.Worksheets.ToList();
+            if (sheets.Count == 0)
+                return (null, "קובץ Excel ריק");
+
+            if (!string.IsNullOrWhiteSpace(sheetName))
+            {
+                var match = sheets.FirstOrDefault(s =>
+                    string.Equals(s.Name, sheetName.Trim(), StringComparison.OrdinalIgnoreCase));
+                if (match == null)
+                    return (null, $"גיליון '{sheetName.Trim()}' לא נמצא בקובץ");
+                return (match, null);
+            }
+
+            if (sheets.Count > 1 && requireWhenMultiple)
+                return (null, "בקובץ יש מספר גיליונות. יש לבחור גיליון להעלאה");
+
+            return (sheets[0], null);
+        }
+
         /// <summary>
         /// Validates the uploaded students file for required fields and column mapping.
         /// </summary>
         /// <param name="file">Uploaded file (IFormFile)</param>
         /// <param name="mapping">Optional mapping dictionary: { "id_number": "ת.ז", ... }</param>
+        /// <param name="sheetName">Optional Excel worksheet name when the file has multiple sheets</param>
         /// <returns>Tuple: (isValid, errorMessage)</returns>
         public static async Task<(bool isValid, string errorMessage)> ValidateStudentsFileAsync(
             IFormFile file,
-            Dictionary<string, string>? mapping = null)
+            Dictionary<string, string>? mapping = null,
+            string? sheetName = null)
         {
             if (file == null || file.Length == 0)
                 return (false, "לא הועלה קובץ");
@@ -52,10 +86,9 @@ namespace PetelATH.Api.Services
                 else if (ext == ".xls" || ext == ".xlsx")
                 {
                     using var workbook = new XLWorkbook(stream);
-                    var worksheet = workbook.Worksheets.FirstOrDefault();
-
+                    var (worksheet, sheetError) = ResolveWorksheet(workbook, sheetName, requireWhenMultiple: true);
                     if (worksheet == null)
-                        return (false, "קובץ Excel ריק");
+                        return (false, sheetError ?? "קובץ Excel ריק");
 
                     var firstRow = worksheet.FirstRowUsed();
                     if (firstRow == null)

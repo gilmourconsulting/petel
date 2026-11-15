@@ -33,6 +33,31 @@
                         }
                     </div>
                 }
+                else if (_currentStep == UploadStep.SheetSelection)
+                {
+                    <!-- Step 1b: Worksheet selection -->
+                    <div style="direction: rtl;">
+                        <p style="margin-bottom: 15px; color: #666;">
+                            בקובץ יש מספר גיליונות. בחר גיליון להעלאה.
+                        </p>
+                        <div class="form-group">
+                            <label for="sheetSelect">גיליון *</label>
+                            <select id="sheetSelect" class="form-control" @bind="_selectedSheetName">
+                                <option value="">-- בחר גיליון --</option>
+                                @foreach (var sheet in _sheetNames)
+                                {
+                                    <option value="@sheet">@sheet</option>
+                                }
+                            </select>
+                        </div>
+                        @if (!string.IsNullOrEmpty(_statusMessage))
+                        {
+                            <div class="upload-status upload-status-@_statusType" style="margin-top: 10px;">
+                                @((MarkupString)_statusMessage.Replace("\n", "<br>"))
+                            </div>
+                        }
+                    </div>
+                }
                 else if (_currentStep == UploadStep.ColumnMapping)
                 {
                     <!-- Step 2: Column Mapping -->
@@ -163,10 +188,18 @@
                         @(_isProcessing ? "מעבד..." : "המשך")
                     </button>
                 }
-                else if (_currentStep == UploadStep.ColumnMapping)
+                else if (_currentStep == UploadStep.SheetSelection)
                 {
                     <button type="button" class="btn-secondary" @onclick="CloseModal">ביטול</button>
                     <button type="button" class="btn-secondary" @onclick="BackToFileSelection">חזרה</button>
+                    <button type="button" class="btn-primary" @onclick="ConfirmSheetSelection" disabled="@(_isProcessing || string.IsNullOrWhiteSpace(_selectedSheetName))">
+                        @(_isProcessing ? "מעבד..." : "המשך")
+                    </button>
+                }
+                else if (_currentStep == UploadStep.ColumnMapping)
+                {
+                    <button type="button" class="btn-secondary" @onclick="CloseModal">ביטול</button>
+                    <button type="button" class="btn-secondary" @onclick="BackFromColumnMapping">חזרה</button>
                     <button type="button" class="btn-primary" @onclick="HandleFileUpload" disabled="@_isProcessing">
                         @(_isProcessing ? "מעלה..." : "העלה קובץ")
                     </button>
@@ -191,6 +224,7 @@
     private enum UploadStep
     {
         FileSelection,
+        SheetSelection,
         ColumnMapping,
         ConfirmReview,
         UploadComplete
@@ -210,6 +244,9 @@
     private byte[]? _fileContent;
     private string _fileContentType = string.Empty;
     private string _fileName = string.Empty;
+    private List<string> _sheetNames = new();
+    private string _selectedSheetName = string.Empty;
+    private bool _hasMultipleSheets = false;
     private List<string> _fileHeaders = new();
     private Dictionary<string, string> _availableFields = new();
     private Dictionary<string, string> _columnMappings = new();
@@ -259,6 +296,9 @@
         _fileContent = null;
         _fileContentType = string.Empty;
         _fileName = string.Empty;
+        _sheetNames.Clear();
+        _selectedSheetName = string.Empty;
+        _hasMultipleSheets = false;
         _fileHeaders.Clear();
         _availableFields.Clear();
         _columnMappings.Clear();
@@ -317,30 +357,28 @@
             await stream.CopyToAsync(memoryStream);
             _fileContent = memoryStream.ToArray();
 
-            // Prepare file for preview
-            using var content = new MultipartFormDataContent();
-            var fileContent = new ByteArrayContent(_fileContent);
-            fileContent.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue(_fileContentType);
-            content.Add(fileContent, "file", _fileName);
-
-            var response = await ApiService.PostMultipartAsync<PreviewResponse>(
-                "studentsfileupload/preview",
-                content);
+            var response = await PreviewFileAsync(sheetName: null);
 
             if (response != null && response.Success)
             {
-                _fileHeaders = response.Headers ?? new List<string>();
+                _sheetNames = response.Sheets ?? new List<string>();
+                _hasMultipleSheets = response.RequiresSheetSelection || _sheetNames.Count > 1;
                 _availableFields = response.AvailableFields ?? new Dictionary<string, string>();
-                
-                // Apply suggested mappings
-                if (response.SuggestedMappings != null)
-                {
-                    _columnMappings = new Dictionary<string, string>(response.SuggestedMappings);
-                }
 
-                _currentStep = UploadStep.ColumnMapping;
-                _modalTitle = "מיפוי עמודות";
-                _statusMessage = string.Empty;
+                if (response.RequiresSheetSelection)
+                {
+                    _selectedSheetName = string.Empty;
+                    _currentStep = UploadStep.SheetSelection;
+                    _modalTitle = "בחירת גיליון";
+                    _statusMessage = string.Empty;
+                }
+                else
+                {
+                    ApplyPreviewHeaders(response);
+                    _currentStep = UploadStep.ColumnMapping;
+                    _modalTitle = "מיפוי עמודות";
+                    _statusMessage = string.Empty;
+                }
             }
             else
             {
@@ -360,11 +398,101 @@
         }
     }
 
+    private async Task ConfirmSheetSelection()
+    {
+        if (string.IsNullOrWhiteSpace(_selectedSheetName))
+        {
+            _statusMessage = "אנא בחר גיליון";
+            _statusType = "error";
+            StateHasChanged();
+            return;
+        }
+
+        _isProcessing = true;
+        _statusMessage = "קורא גיליון...";
+        _statusType = "loading";
+        StateHasChanged();
+
+        try
+        {
+            var response = await PreviewFileAsync(_selectedSheetName);
+
+            if (response != null && response.Success && !response.RequiresSheetSelection)
+            {
+                ApplyPreviewHeaders(response);
+                _currentStep = UploadStep.ColumnMapping;
+                _modalTitle = "מיפוי עמודות";
+                _statusMessage = string.Empty;
+            }
+            else
+            {
+                _statusMessage = $"❌ שגיאה: {response?.Message ?? "לא ניתן לקרוא את הגיליון"}";
+                _statusType = "error";
+            }
+        }
+        catch (Exception ex)
+        {
+            _statusMessage = $"❌ שגיאה בקריאת הגיליון: {ex.Message}";
+            _statusType = "error";
+        }
+        finally
+        {
+            _isProcessing = false;
+            StateHasChanged();
+        }
+    }
+
+    private async Task<PreviewResponse?> PreviewFileAsync(string? sheetName)
+    {
+        if (_fileContent == null)
+            return null;
+
+        using var content = new MultipartFormDataContent();
+        var fileContent = new ByteArrayContent(_fileContent);
+        fileContent.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue(_fileContentType);
+        content.Add(fileContent, "file", _fileName);
+        if (!string.IsNullOrWhiteSpace(sheetName))
+            content.Add(new StringContent(sheetName), "sheetName");
+
+        return await ApiService.PostMultipartAsync<PreviewResponse>(
+            "studentsfileupload/preview",
+            content);
+    }
+
+    private void ApplyPreviewHeaders(PreviewResponse response)
+    {
+        _fileHeaders = response.Headers ?? new List<string>();
+        _availableFields = response.AvailableFields ?? new Dictionary<string, string>();
+        _columnMappings = response.SuggestedMappings != null
+            ? new Dictionary<string, string>(response.SuggestedMappings)
+            : new Dictionary<string, string>();
+    }
+
     private void BackToFileSelection()
     {
         _currentStep = UploadStep.FileSelection;
         _modalTitle = "העלאת קובץ תלמידים";
         _statusMessage = string.Empty;
+        _selectedSheetName = string.Empty;
+        _hasMultipleSheets = false;
+        _sheetNames.Clear();
+        StateHasChanged();
+    }
+
+    private void BackFromColumnMapping()
+    {
+        if (_hasMultipleSheets)
+        {
+            _currentStep = UploadStep.SheetSelection;
+            _modalTitle = "בחירת גיליון";
+            _statusMessage = string.Empty;
+            _fileHeaders.Clear();
+            _columnMappings.Clear();
+        }
+        else
+        {
+            BackToFileSelection();
+        }
         StateHasChanged();
     }
 
@@ -473,6 +601,8 @@
             content.Add(new StringContent(schoolId), "schoolId");
             content.Add(new StringContent(hebrewYear), "hebrewYear");
             content.Add(new StringContent(System.Text.Json.JsonSerializer.Serialize(reverseMapping)), "mappingJson");
+            if (!string.IsNullOrWhiteSpace(_selectedSheetName))
+                content.Add(new StringContent(_selectedSheetName), "sheetName");
 
             var response = await ApiService.PostMultipartAsync<UploadResponse>(
                 "studentsfileupload/upload",
@@ -674,6 +804,8 @@
     {
         public bool Success { get; set; }
         public string? Message { get; set; }
+        public bool RequiresSheetSelection { get; set; }
+        public List<string>? Sheets { get; set; }
         public List<string>? Headers { get; set; }
         public Dictionary<string, string>? AvailableFields { get; set; }
         public Dictionary<string, string>? SuggestedMappings { get; set; }

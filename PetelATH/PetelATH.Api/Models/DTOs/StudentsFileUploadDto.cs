@@ -14,6 +14,7 @@ namespace PetelATH.Api.Models.DTOs
         public string? FileName { get; set; }
         public string? FileBase64 { get; set; }
         public Dictionary<string, string>? Mapping { get; set; }
+        public string? SheetName { get; set; }
     }
 
     public static class StudentUploadPromptType

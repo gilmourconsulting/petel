@@ -82,12 +82,13 @@ public async Task<IActionResult> UploadStudentsFile([FromForm] UploadStudentsFil
     }
 
     // Validate file structure
-    var (isValid, validationError) = await StudentsFileValidator.ValidateStudentsFileAsync(request.File, mapping);
+    var (isValid, validationError) = await StudentsFileValidator.ValidateStudentsFileAsync(
+        request.File, mapping, request.SheetName);
     if (!isValid)
         return BadRequest(new { success = false, message = validationError });
 
     // Parse file into student rows
-    var rows = await ParseFileAsync(request.File, mapping);
+    var rows = await ParseFileAsync(request.File, mapping, request.SheetName);
     if (rows == null || !rows.Any())
         return BadRequest(new { success = false, message = "No valid student data found in file." });
 
@@ -175,13 +176,14 @@ public async Task<IActionResult> UploadStudentsFile([FromForm] UploadStudentsFil
             using var stream = new MemoryStream(fileBytes);
             var formFile = new FormFile(stream, 0, fileBytes.Length, "file", dto.FileName ?? "students.csv");
 
-            var (isValid, validationError) = await StudentsFileValidator.ValidateStudentsFileAsync(formFile, dto.Mapping);
+            var (isValid, validationError) = await StudentsFileValidator.ValidateStudentsFileAsync(
+                formFile, dto.Mapping, dto.SheetName);
             if (!isValid)
                 return BadRequest(new { success = false, message = validationError });
 
             // Parse file into student rows
             stream.Position = 0; // Reset stream position
-            var rows = await ParseFileAsync(formFile, dto.Mapping);
+            var rows = await ParseFileAsync(formFile, dto.Mapping, dto.SheetName);
             if (rows == null || !rows.Any())
                 return BadRequest(new { success = false, message = "No valid student data found in file." });
 
@@ -260,10 +262,13 @@ public async Task<IActionResult> UploadStudentsFile([FromForm] UploadStudentsFil
         }
 
  
-private Task<List<StudentFileRow>> ParseFileAsync(IFormFile file, Dictionary<string, string>? mapping)
+private Task<List<StudentFileRow>> ParseFileAsync(
+    IFormFile file,
+    Dictionary<string, string>? mapping,
+    string? sheetName = null)
 {
-    _logger.LogInformation("📄 Starting file parse: FileName={FileName}, Size={Size} bytes", 
-        file.FileName, file.Length);
+    _logger.LogInformation("📄 Starting file parse: FileName={FileName}, Size={Size} bytes, SheetName={SheetName}", 
+        file.FileName, file.Length, sheetName);
     
     var rows = new List<StudentFileRow>();
     var ext = Path.GetExtension(file.FileName).ToLowerInvariant();
@@ -300,11 +305,12 @@ private Task<List<StudentFileRow>> ParseFileAsync(IFormFile file, Dictionary<str
     else if (ext == ".xls" || ext == ".xlsx")
     {
         using var package = new XLWorkbook(stream);
-        var worksheet = package.Worksheets.FirstOrDefault();
-        
+        var (worksheet, sheetError) = StudentsFileValidator.ResolveWorksheet(
+            package, sheetName, requireWhenMultiple: true);
+
         if (worksheet == null)
         {
-            _logger.LogWarning("⚠️ Excel file has no worksheets");
+            _logger.LogWarning("⚠️ Excel worksheet resolution failed: {Error}", sheetError);
             return Task.FromResult(rows);
         }
 
@@ -319,7 +325,8 @@ private Task<List<StudentFileRow>> ParseFileAsync(IFormFile file, Dictionary<str
             .Select(c => c.GetValue<string>().Trim())
             .ToList();
 
-        _logger.LogInformation("Excel headers: {Headers}", string.Join(", ", headers));
+        _logger.LogInformation("Excel sheet '{Sheet}' headers: {Headers}",
+            worksheet.Name, string.Join(", ", headers));
 
         foreach (var row in worksheet.RowsUsed().Skip(1))
         {
@@ -631,7 +638,9 @@ private Task<List<StudentFileRow>> ParseFileAsync(IFormFile file, Dictionary<str
 
 
           /// <summary>
-    /// Preview file and get column headers for mapping
+    /// Preview file and get column headers for mapping.
+    /// When an Excel file has multiple worksheets and no sheetName is provided,
+    /// returns requiresSheetSelection with the sheet name list.
     /// </summary>
     [HttpPost("preview")]
     [Consumes("multipart/form-data")]
@@ -651,6 +660,7 @@ private Task<List<StudentFileRow>> ParseFileAsync(IFormFile file, Dictionary<str
         {
             var ext = Path.GetExtension(request.File.FileName).ToLowerInvariant();
             var headers = new List<string>();
+            var sheets = new List<string>();
     
             using var stream = request.File.OpenReadStream();
     
@@ -665,7 +675,29 @@ private Task<List<StudentFileRow>> ParseFileAsync(IFormFile file, Dictionary<str
             else if (ext == ".xls" || ext == ".xlsx")
             {
                 using var workbook = new XLWorkbook(stream);
-                var worksheet = workbook.Worksheets.First();
+                sheets = StudentsFileValidator.GetSheetNames(workbook);
+
+                if (sheets.Count == 0)
+                    return BadRequest(new { success = false, message = "קובץ Excel ריק" });
+
+                if (sheets.Count > 1 && string.IsNullOrWhiteSpace(request.SheetName))
+                {
+                    return Ok(new
+                    {
+                        success = true,
+                        requiresSheetSelection = true,
+                        sheets = sheets,
+                        headers = Array.Empty<string>(),
+                        suggestedMappings = new Dictionary<string, string>(),
+                        availableFields = GetAvailableStudentFields()
+                    });
+                }
+
+                var (worksheet, sheetError) = StudentsFileValidator.ResolveWorksheet(
+                    workbook, request.SheetName, requireWhenMultiple: false);
+                if (worksheet == null)
+                    return BadRequest(new { success = false, message = sheetError ?? "קובץ Excel ריק" });
+
                 var firstRow = worksheet.FirstRowUsed();
                 if (firstRow == null || firstRow.CellsUsed().Count() == 0)
                     return BadRequest(new 
@@ -688,6 +720,8 @@ private Task<List<StudentFileRow>> ParseFileAsync(IFormFile file, Dictionary<str
             return Ok(new
             {
                 success = true,
+                requiresSheetSelection = false,
+                sheets = sheets,
                 headers = headers,
                 suggestedMappings = suggestedMappings,
                 availableFields = GetAvailableStudentFields()
@@ -790,6 +824,7 @@ public class UploadStudentsFileRequest
     public string? SchoolSymbol { get; set; }
     public string? HebrewYear { get; set; }
     public string? MappingJson { get; set; }
+    public string? SheetName { get; set; }
 }
 
 /// <summary>
@@ -798,4 +833,5 @@ public class UploadStudentsFileRequest
 public class PreviewFileRequest
 {
     public IFormFile File { get; set; } = null!;
+    public string? SheetName { get; set; }
 }
