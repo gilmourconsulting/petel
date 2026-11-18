@@ -308,20 +308,21 @@ private Task<List<StudentFileRow>> ParseFileAsync(IFormFile file, Dictionary<str
             return Task.FromResult(rows);
         }
 
-        var firstRow = worksheet.Row(1);
+        var firstRow = worksheet.FirstRowUsed();
         if (firstRow == null || firstRow.CellsUsed().Count() == 0)
         {
             _logger.LogWarning("⚠️ Excel file has no headers");
             return Task.FromResult(rows);
         }
 
+        var headerRowNumber = firstRow.RowNumber();
         var headers = firstRow.CellsUsed()
-            .Select(c => c.GetValue<string>().Trim())
+            .Select(cell => cell.Value.ToString()?.Trim() ?? "")
             .ToList();
 
-        _logger.LogInformation("Excel headers: {Headers}", string.Join(", ", headers));
+        _logger.LogInformation("Excel headers (row {Row}): {Headers}", headerRowNumber, string.Join(", ", headers));
 
-        foreach (var row in worksheet.RowsUsed().Skip(1))
+        foreach (var row in worksheet.RowsUsed().Where(r => r.RowNumber() > headerRowNumber))
         {
             var studentRow = ExtractRowData(row, headers, mapping);
             if (studentRow != null)
