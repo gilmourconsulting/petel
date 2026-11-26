@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using Petel.Core.Abstractions;
 using PetelAssistants.Api.Data;
 using PetelAssistants.Api.DTOs;
+using PetelAssistants.Api.Helpers;
 using PetelAssistants.Api.Models;
 
 namespace PetelAssistants.Api.Services
@@ -293,10 +294,11 @@ namespace PetelAssistants.Api.Services
             CreateEntitlementRequest request,
             EntitlementUploadValidity? uploadValidity = null)
         {
-            ValidateHoursUnit(request.HoursUnit);
-
             var assistantType = await LoadAssistantTypeAsync(request.AssistantTypeId);
             var year = await LoadHebrewYearAsync(request.HebrewYearId);
+
+            var (hours, hoursUnit, positionPercentage) = ResolveHoursForCreate(assistantType, request);
+            ValidateHoursUnit(hoursUnit);
 
             var startDate = request.StartDate ?? year.StartDate
                 ?? throw new InvalidOperationException("תאריך התחלה נדרש — הגדר תאריכים לשנה העברית");
@@ -337,7 +339,7 @@ namespace PetelAssistants.Api.Services
 
             await ValidateClassClassificationAsync(request.ClassClassificationId);
 
-            if (request.Hours <= 0)
+            if (hours <= 0)
                 throw new InvalidOperationException("מספר שעות חייב להיות גדול מאפס");
 
             if (request.MinistryParticipationPct < 0 || request.MinistryParticipationPct > 100)
@@ -360,8 +362,9 @@ namespace PetelAssistants.Api.Services
                 AssistantTypeId          = request.AssistantTypeId,
                 StartDate                = startDate,
                 EndDate                  = endDate,
-                Hours                    = request.Hours,
-                HoursUnit                = request.HoursUnit,
+                Hours                    = hours,
+                HoursUnit                = hoursUnit,
+                PositionPercentage       = positionPercentage,
                 MinistryParticipationPct = request.MinistryParticipationPct,
                 InstitutionId            = request.InstitutionId,
                 ClassName                = className,
@@ -671,6 +674,335 @@ namespace PetelAssistants.Api.Services
             return result;
         }
 
+        public async Task<List<KindergardenHelpKindergartenStatusDto>> GetKindergardenHelpStatusAsync(
+            int entityId, int yearId)
+        {
+            _ = await LoadHebrewYearAsync(yearId, requireActive: false);
+            var type = await LoadKindergardenHelpTypeAsync();
+
+            var kindergartens = await _context.InstitutionYearSettings
+                .AsNoTracking()
+                .Where(s => s.HebrewYearId == yearId
+                            && s.InstitutionType == InstitutionTypes.Kindergarten)
+                .OrderBy(s => s.Name)
+                .ToListAsync();
+
+            var entitlements = await _context.Entitlements
+                .AsNoTracking()
+                .Where(e => e.HebrewYearId == yearId
+                            && e.AssistantTypeId == type.Id
+                            && e.IsLastVersion
+                            && !e.IsCancelled
+                            && e.InstitutionId != null)
+                .ToListAsync();
+
+            var byInstitution = entitlements
+                .GroupBy(e => e.InstitutionId!.Value)
+                .ToDictionary(g => g.Key, g => g.OrderByDescending(e => e.Id).First());
+
+            var mastersWithAllocation = await BuildMastersWithAllocationAsync(
+                entitlements.Select(e => e.MasterEntitlementId).Distinct().ToList());
+
+            return kindergartens.Select(k =>
+            {
+                byInstitution.TryGetValue(k.InstitutionId, out var entitlement);
+                return new KindergardenHelpKindergartenStatusDto
+                {
+                    InstitutionId = k.InstitutionId,
+                    InstitutionName = k.Name,
+                    Symbol = k.Symbol,
+                    PositionPercentage = entitlement?.PositionPercentage,
+                    EntitlementId = entitlement?.Id,
+                    HasActiveAllocation = entitlement != null
+                                          && mastersWithAllocation.Contains(entitlement.MasterEntitlementId)
+                };
+            }).ToList();
+        }
+
+        public async Task<ApplyKindergardenHelpEntitlementsResultDto> ApplyKindergardenHelpAsync(
+            int entityId,
+            int? userId,
+            ApplyKindergardenHelpEntitlementsRequest request)
+        {
+            if (request.YearId <= 0)
+                throw new InvalidOperationException("שנה לא תקינה");
+
+            var year = await LoadHebrewYearAsync(request.YearId);
+            var type = await LoadKindergardenHelpTypeAsync();
+            var ministryPct = ResolveMinistryParticipationFromType(type);
+
+            var result = new ApplyKindergardenHelpEntitlementsResultDto();
+            var set50 = (request.Set50InstitutionIds ?? new List<int>()).Distinct().ToList();
+            var set100 = (request.Set100InstitutionIds ?? new List<int>()).Distinct().ToList();
+            var cancelIds = (request.CancelEntitlementIds ?? new List<int>()).Distinct().ToList();
+
+            if (set50.Intersect(set100).Any())
+                throw new InvalidOperationException("לא ניתן להגדיר גן גם ל-50% וגם ל-100%");
+
+            var existing = await _context.Entitlements
+                .Where(e => e.HebrewYearId == request.YearId
+                            && e.AssistantTypeId == type.Id
+                            && e.IsLastVersion
+                            && !e.IsCancelled
+                            && e.InstitutionId != null)
+                .ToListAsync();
+            var byInstitution = existing.ToDictionary(e => e.InstitutionId!.Value);
+            var byId = existing.ToDictionary(e => e.Id);
+
+            async Task ApplyPercentageAsync(int institutionId, decimal percentage)
+            {
+                if (byInstitution.TryGetValue(institutionId, out var entitlement))
+                {
+                    if (entitlement.PositionPercentage == percentage)
+                    {
+                        result.SkippedCount++;
+                        return;
+                    }
+
+                    var hours = DeriveHoursFromPositionPercentage(type, percentage);
+                    await CreateNewEntitlementVersionAsync(entitlement, userId, newVersion =>
+                    {
+                        newVersion.PositionPercentage = percentage;
+                        newVersion.Hours = hours;
+                        newVersion.HoursUnit = HoursUnits.Weekly;
+                    });
+                    result.UpdatedCount++;
+                    return;
+                }
+
+                var institution = await _context.InstitutionYearSettings
+                    .AsNoTracking()
+                    .FirstOrDefaultAsync(s => s.HebrewYearId == request.YearId
+                                              && s.InstitutionId == institutionId)
+                    ?? throw new InvalidOperationException("גן לא נמצא ברשימת השנה");
+
+                if (!string.Equals(institution.InstitutionType, InstitutionTypes.Kindergarten,
+                        StringComparison.OrdinalIgnoreCase))
+                    throw new InvalidOperationException("ניתן להוסיף זכאות עזר גן לגני ילדים בלבד");
+
+                await CreateEntitlementAsync(entityId, userId, new CreateEntitlementRequest
+                {
+                    HebrewYearId = request.YearId,
+                    AssistantTypeId = type.Id,
+                    StartDate = year.StartDate,
+                    EndDate = year.EndDate,
+                    PositionPercentage = percentage,
+                    Hours = 0,
+                    HoursUnit = HoursUnits.Weekly,
+                    MinistryParticipationPct = ministryPct,
+                    InstitutionId = institutionId
+                });
+                result.AddedCount++;
+            }
+
+            foreach (var institutionId in set50)
+            {
+                try { await ApplyPercentageAsync(institutionId, 50m); }
+                catch (Exception ex) { result.Errors.Add($"50% ({institutionId}): {ex.Message}"); }
+            }
+
+            foreach (var institutionId in set100)
+            {
+                try { await ApplyPercentageAsync(institutionId, 100m); }
+                catch (Exception ex) { result.Errors.Add($"100% ({institutionId}): {ex.Message}"); }
+            }
+
+            foreach (var entitlementId in cancelIds)
+            {
+                if (!byId.TryGetValue(entitlementId, out var entitlement)
+                    || entitlement.AssistantTypeId != type.Id
+                    || entitlement.HebrewYearId != request.YearId)
+                {
+                    result.SkippedCount++;
+                    continue;
+                }
+
+                try
+                {
+                    await DeactivateEntitlementAsync(userId, entitlementId);
+                    result.CancelledCount++;
+                }
+                catch (Exception ex)
+                {
+                    result.Errors.Add($"ביטול ({entitlementId}): {ex.Message}");
+                }
+            }
+
+            return result;
+        }
+
+        public async Task<KindergardenTeacherStatusDto> GetKindergardenTeacherStatusAsync(int entityId, int yearId)
+        {
+            _ = await LoadHebrewYearAsync(yearId, requireActive: false);
+            var type = await LoadKindergardenTeacherTypeAsync();
+
+            var kindergartenIds = await _context.InstitutionYearSettings
+                .AsNoTracking()
+                .Where(s => s.HebrewYearId == yearId
+                            && s.InstitutionType == InstitutionTypes.Kindergarten)
+                .Select(s => s.InstitutionId)
+                .ToListAsync();
+
+            var entitledInstitutionIds = await _context.Entitlements
+                .AsNoTracking()
+                .Where(e => e.HebrewYearId == yearId
+                            && e.AssistantTypeId == type.Id
+                            && e.IsLastVersion
+                            && !e.IsCancelled
+                            && e.InstitutionId != null)
+                .Select(e => e.InstitutionId!.Value)
+                .Distinct()
+                .ToListAsync();
+
+            var kindergartenSet = kindergartenIds.ToHashSet();
+            var entitledSet = entitledInstitutionIds.ToHashSet();
+            var missing = kindergartenSet.Except(entitledSet).Count();
+            var extra = entitledSet.Except(kindergartenSet).Count();
+
+            return new KindergardenTeacherStatusDto
+            {
+                KindergartenCount = kindergartenSet.Count,
+                EntitlementCount = entitledSet.Count,
+                MissingCount = missing,
+                ExtraCount = extra,
+                HasDiscrepancy = missing > 0 || extra > 0
+            };
+        }
+
+        public async Task<SyncKindergardenTeacherEntitlementsResultDto> SyncKindergardenTeacherAsync(
+            int entityId,
+            int? userId,
+            SyncKindergardenTeacherEntitlementsRequest request)
+        {
+            if (request.YearId <= 0)
+                throw new InvalidOperationException("שנה לא תקינה");
+
+            var year = await LoadHebrewYearAsync(request.YearId);
+            var type = await LoadKindergardenTeacherTypeAsync();
+            var ministryPct = ResolveMinistryParticipationFromType(type);
+            var hours = DeriveHoursFromPositionPercentage(type, 100m);
+
+            var result = new SyncKindergardenTeacherEntitlementsResultDto();
+
+            var kindergartenIds = await _context.InstitutionYearSettings
+                .AsNoTracking()
+                .Where(s => s.HebrewYearId == request.YearId
+                            && s.InstitutionType == InstitutionTypes.Kindergarten)
+                .Select(s => s.InstitutionId)
+                .ToListAsync();
+            var kindergartenSet = kindergartenIds.ToHashSet();
+
+            var existing = await _context.Entitlements
+                .AsNoTracking()
+                .Where(e => e.HebrewYearId == request.YearId
+                            && e.AssistantTypeId == type.Id
+                            && e.IsLastVersion
+                            && !e.IsCancelled
+                            && e.InstitutionId != null)
+                .ToListAsync();
+            var entitledByInstitution = existing
+                .GroupBy(e => e.InstitutionId!.Value)
+                .ToDictionary(g => g.Key, g => g.OrderByDescending(e => e.Id).First());
+
+            foreach (var institutionId in kindergartenSet)
+            {
+                if (entitledByInstitution.ContainsKey(institutionId))
+                {
+                    result.SkippedCount++;
+                    continue;
+                }
+
+                try
+                {
+                    await CreateEntitlementAsync(entityId, userId, new CreateEntitlementRequest
+                    {
+                        HebrewYearId = request.YearId,
+                        AssistantTypeId = type.Id,
+                        StartDate = year.StartDate,
+                        EndDate = year.EndDate,
+                        PositionPercentage = 100m,
+                        Hours = hours,
+                        HoursUnit = HoursUnits.Weekly,
+                        MinistryParticipationPct = ministryPct,
+                        InstitutionId = institutionId
+                    });
+                    result.AddedCount++;
+                }
+                catch (Exception ex)
+                {
+                    result.Errors.Add($"הוספה ({institutionId}): {ex.Message}");
+                }
+            }
+
+            foreach (var entitlement in existing)
+            {
+                if (kindergartenSet.Contains(entitlement.InstitutionId!.Value))
+                    continue;
+
+                try
+                {
+                    await DeactivateEntitlementAsync(userId, entitlement.Id);
+                    result.CancelledCount++;
+                }
+                catch (Exception ex)
+                {
+                    result.Errors.Add($"ביטול ({entitlement.Id}): {ex.Message}");
+                }
+            }
+
+            return result;
+        }
+
+        private async Task<HashSet<int>> BuildMastersWithAllocationAsync(List<int> masterIds)
+        {
+            if (masterIds.Count == 0)
+                return new HashSet<int>();
+
+            var versionRows = await _context.Entitlements
+                .AsNoTracking()
+                .Where(e => masterIds.Contains(e.MasterEntitlementId))
+                .Select(e => new { e.Id, e.MasterEntitlementId })
+                .ToListAsync();
+
+            var versionIds = versionRows.Select(v => v.Id).ToList();
+            if (versionIds.Count == 0)
+                return new HashSet<int>();
+
+            var allocatedVersionIds = await _context.EntitlementAllocations
+                .AsNoTracking()
+                .Where(a => a.IsActive && versionIds.Contains(a.EntitlementId))
+                .Select(a => a.EntitlementId)
+                .Distinct()
+                .ToListAsync();
+
+            var versionToMaster = versionRows.ToDictionary(v => v.Id, v => v.MasterEntitlementId);
+            var masters = new HashSet<int>();
+            foreach (var vid in allocatedVersionIds)
+            {
+                if (versionToMaster.TryGetValue(vid, out var masterId))
+                    masters.Add(masterId);
+            }
+            return masters;
+        }
+
+        private async Task<AssistantType> LoadKindergardenHelpTypeAsync()
+        {
+            var type = await _sharedContext.AssistantTypes
+                .AsNoTracking()
+                .FirstOrDefaultAsync(t => t.Name == "kindergarden_help" && t.IsActive)
+                ?? throw new InvalidOperationException("סוג סייעת kindergarden_help לא נמצא או אינו פעיל");
+            return type;
+        }
+
+        private async Task<AssistantType> LoadKindergardenTeacherTypeAsync()
+        {
+            var type = await _sharedContext.AssistantTypes
+                .AsNoTracking()
+                .FirstOrDefaultAsync(t => t.Name == "kindergarden_teacher" && t.IsActive)
+                ?? throw new InvalidOperationException("סוג סייעת kindergarden_teacher לא נמצא או אינו פעיל");
+            return type;
+        }
+
         private async Task<AssistantType> LoadSecondHelpTypeAsync()
         {
             var type = await _sharedContext.AssistantTypes
@@ -939,6 +1271,7 @@ namespace PetelAssistants.Api.Services
                 EndDate                  = existing.EndDate,
                 Hours                    = existing.Hours,
                 HoursUnit                = existing.HoursUnit,
+                PositionPercentage       = existing.PositionPercentage,
                 MinistryParticipationPct = existing.MinistryParticipationPct,
                 InstitutionId            = existing.InstitutionId,
                 ClassName                = existing.ClassName,
@@ -1053,6 +1386,32 @@ namespace PetelAssistants.Api.Services
                 if (conflict)
                     throw new InvalidOperationException(
                         "קיימת כבר זכאות סייעת שנייה פעילה לאותו גן בטווח תאריכים חופף");
+                return;
+            }
+
+            if (IsKindergardenHelp(assistantType.Name))
+            {
+                var conflict = candidates.Any(e =>
+                    e.InstitutionId == institutionId &&
+                    typeNames.TryGetValue(e.AssistantTypeId, out var name) &&
+                    IsKindergardenHelp(name));
+
+                if (conflict)
+                    throw new InvalidOperationException(
+                        "קיימת כבר זכאות עזר גן פעילה לאותו גן בטווח תאריכים חופף");
+                return;
+            }
+
+            if (IsKindergardenTeacher(assistantType.Name))
+            {
+                var conflict = candidates.Any(e =>
+                    e.InstitutionId == institutionId &&
+                    typeNames.TryGetValue(e.AssistantTypeId, out var name) &&
+                    IsKindergardenTeacher(name));
+
+                if (conflict)
+                    throw new InvalidOperationException(
+                        "קיימת כבר זכאות גננת פעילה לאותו גן בטווח תאריכים חופף");
             }
         }
 
@@ -1184,6 +1543,7 @@ namespace PetelAssistants.Api.Services
                     EndDate                  = item.EndDate,
                     Hours                    = item.Hours,
                     HoursUnit                = item.HoursUnit,
+                    PositionPercentage       = item.PositionPercentage,
                     MinistryParticipationPct = item.MinistryParticipationPct,
                     InstitutionId            = item.InstitutionId,
                     SchoolName               = hasSchool ? school.Name : null,
@@ -1348,6 +1708,58 @@ namespace PetelAssistants.Api.Services
 
         private static bool IsSecondHelp(string? typeName)
             => string.Equals(typeName, "second_help", StringComparison.OrdinalIgnoreCase);
+
+        private static bool IsKindergardenHelp(string? typeName)
+            => string.Equals(typeName, "kindergarden_help", StringComparison.OrdinalIgnoreCase);
+
+        private static bool IsKindergardenTeacher(string? typeName)
+            => string.Equals(typeName, "kindergarden_teacher", StringComparison.OrdinalIgnoreCase);
+
+        private static (decimal Hours, string HoursUnit, decimal? PositionPercentage) ResolveHoursForCreate(
+            AssistantType assistantType,
+            CreateEntitlementRequest request)
+        {
+            if (!PositionTypeHelper.IsPercentage(assistantType.PositionType))
+                return (request.Hours, request.HoursUnit, request.PositionPercentage);
+
+            var pct = request.PositionPercentage
+                ?? throw new InvalidOperationException("אחוז משרה נדרש לסוג סייעת זה");
+
+            if (pct <= 0 || pct > 100)
+                throw new InvalidOperationException("אחוז משרה חייב להיות בין 0 ל-100");
+
+            if (assistantType.PositionHours is null or <= 0)
+                throw new InvalidOperationException(
+                    $"לא הוגדרו שעות משרה לסוג {assistantType.DisplayName} — עדכן את סוג הסייעת בהגדרות מערכת");
+
+            var hours = Math.Round(assistantType.PositionHours.Value * pct / 100m, 2);
+            return (hours, HoursUnits.Weekly, pct);
+        }
+
+        private static decimal DeriveHoursFromPositionPercentage(AssistantType type, decimal positionPercentage)
+        {
+            if (type.PositionHours is null or <= 0)
+                throw new InvalidOperationException(
+                    $"לא הוגדרו שעות משרה לסוג {type.DisplayName} — עדכן את סוג הסייעת בהגדרות מערכת");
+
+            if (positionPercentage <= 0 || positionPercentage > 100)
+                throw new InvalidOperationException("אחוז משרה חייב להיות בין 0 ל-100");
+
+            return Math.Round(type.PositionHours.Value * positionPercentage / 100m, 2);
+        }
+
+        private static decimal ResolveMinistryParticipationFromType(AssistantType type)
+        {
+            if (type.MinistryParticipationPct is null)
+                throw new InvalidOperationException(
+                    $"לא הוגדר אחוז השתתפות משרד לסוג {type.DisplayName} — עדכן את סוג הסייעת בהגדרות מערכת");
+
+            var pct = type.MinistryParticipationPct.Value;
+            if (pct < 0 || pct > 100)
+                throw new InvalidOperationException("אחוז השתתפות משרד בסוג הסייעת אינו תקין");
+
+            return pct;
+        }
 
         private static string? NormalizeOptionalText(string? value)
             => string.IsNullOrWhiteSpace(value) ? null : value.Trim();

@@ -47,6 +47,10 @@ namespace PetelAssistants.Api.Models
         [MaxLength(10)]
         public string HoursUnit { get; set; } = HoursUnits.Weekly;
 
+        /// <summary>Position percentage (אחוז משרה) when assistant type is percentage-based.</summary>
+        [Column("position_percentage")]
+        public decimal? PositionPercentage { get; set; }
+
         [Required]
         [Column("ministry_participation_pct")]
         public decimal MinistryParticipationPct { get; set; }

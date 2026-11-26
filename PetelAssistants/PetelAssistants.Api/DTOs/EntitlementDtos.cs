@@ -32,6 +32,7 @@ namespace PetelAssistants.Api.DTOs
         public string? LevelDisplayName { get; set; }
         public string? PositionType { get; set; }
         public decimal? PositionHours { get; set; }
+        public decimal? MinistryParticipationPct { get; set; }
     }
 
     public class CreateAssistantTypeRequest
@@ -43,6 +44,7 @@ namespace PetelAssistants.Api.DTOs
         public string? Level { get; set; }
         public string? PositionType { get; set; }
         public decimal? PositionHours { get; set; }
+        public decimal? MinistryParticipationPct { get; set; }
     }
 
     public class UpdateAssistantTypeRequest
@@ -54,6 +56,7 @@ namespace PetelAssistants.Api.DTOs
         public string? Level { get; set; }
         public string? PositionType { get; set; }
         public decimal? PositionHours { get; set; }
+        public decimal? MinistryParticipationPct { get; set; }
     }
 
     public class OrgUnitDto
@@ -164,6 +167,7 @@ namespace PetelAssistants.Api.DTOs
         public DateOnly EndDate { get; set; }
         public decimal Hours { get; set; }
         public string HoursUnit { get; set; } = string.Empty;
+        public decimal? PositionPercentage { get; set; }
         public decimal MinistryParticipationPct { get; set; }
         public int? InstitutionId { get; set; }
         public string? SchoolName { get; set; }
@@ -211,6 +215,7 @@ namespace PetelAssistants.Api.DTOs
         public DateOnly? EndDate { get; set; }
         public decimal Hours { get; set; }
         public string HoursUnit { get; set; } = string.Empty;
+        public decimal? PositionPercentage { get; set; }
         public decimal MinistryParticipationPct { get; set; }
         public int? InstitutionId { get; set; }
         public string? ClassName { get; set; }
@@ -252,6 +257,56 @@ namespace PetelAssistants.Api.DTOs
     }
 
     public class ApplySecondHelpEntitlementsResultDto
+    {
+        public int AddedCount { get; set; }
+        public int CancelledCount { get; set; }
+        public int SkippedCount { get; set; }
+        public List<string> Errors { get; set; } = new();
+    }
+
+    public class KindergardenHelpKindergartenStatusDto
+    {
+        public int InstitutionId { get; set; }
+        public string InstitutionName { get; set; } = string.Empty;
+        public string? Symbol { get; set; }
+        /// <summary>null = without; 50 or 100 when entitled.</summary>
+        public decimal? PositionPercentage { get; set; }
+        public int? EntitlementId { get; set; }
+        public bool HasActiveAllocation { get; set; }
+    }
+
+    public class ApplyKindergardenHelpEntitlementsRequest
+    {
+        public int YearId { get; set; }
+        public List<int> Set50InstitutionIds { get; set; } = new();
+        public List<int> Set100InstitutionIds { get; set; } = new();
+        public List<int> CancelEntitlementIds { get; set; } = new();
+    }
+
+    public class ApplyKindergardenHelpEntitlementsResultDto
+    {
+        public int AddedCount { get; set; }
+        public int UpdatedCount { get; set; }
+        public int CancelledCount { get; set; }
+        public int SkippedCount { get; set; }
+        public List<string> Errors { get; set; } = new();
+    }
+
+    public class KindergardenTeacherStatusDto
+    {
+        public int KindergartenCount { get; set; }
+        public int EntitlementCount { get; set; }
+        public bool HasDiscrepancy { get; set; }
+        public int MissingCount { get; set; }
+        public int ExtraCount { get; set; }
+    }
+
+    public class SyncKindergardenTeacherEntitlementsRequest
+    {
+        public int YearId { get; set; }
+    }
+
+    public class SyncKindergardenTeacherEntitlementsResultDto
     {
         public int AddedCount { get; set; }
         public int CancelledCount { get; set; }

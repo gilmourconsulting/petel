@@ -1,0 +1,472 @@
+@using Microsoft.JSInterop
+@using Petel.BlazorCore.Services
+@using PetelAssistants.BlazorServer.DTOs
+@using PetelAssistants.BlazorServer.Models
+@inject ApiService ApiService
+@inject IJSRuntime JSRuntime
+@implements IAsyncDisposable
+
+@if (_isVisible)
+{
+    <div id="kindergarden-help-modal" class="modal-overlay" style="display: flex;" @onclick="CloseModal">
+        <div class="modal-content" style="min-width: 980px; max-width: 95%;" @onclick:stopPropagation="true">
+            <div class="modal-header">
+                <h3>זכאויות עזר גן @(_yearName != "" ? $"- {_yearName}" : "")</h3>
+                <button class="modal-close" @onclick="CloseModal">&times;</button>
+            </div>
+            <div class="modal-body">
+                @if (_isLoading)
+                {
+                    <p style="text-align: center; color: #6c757d;">טוען...</p>
+                }
+                else if (!string.IsNullOrEmpty(_loadError))
+                {
+                    <div class="error-message">@_loadError</div>
+                }
+                else if (_showAllocationWarning)
+                {
+                    <div style="direction: rtl;">
+                        <p style="margin-bottom: 12px;">
+                            לגנים הבאים יש הקצאת סייעת פעילה. ביטול הזכאות לא יסיר את ההקצאה.
+                            האם להמשיך?
+                        </p>
+                        <ul style="margin: 0 0 16px 0; padding-right: 20px;">
+                            @foreach (var name in _allocationWarningNames)
+                            {
+                                <li>@name</li>
+                            }
+                        </ul>
+                        @if (!string.IsNullOrEmpty(_applyError))
+                        {
+                            <div class="error-message" style="margin-bottom: 12px;">@_applyError</div>
+                        }
+                    </div>
+                }
+                else
+                {
+                    <div style="display: flex; gap: 16px; direction: rtl;">
+                        <div style="flex: 1; min-width: 0;">
+                            <h4 style="margin-bottom: 10px; font-size: 16px; font-weight: 600;">
+                                ללא זכאות (@_noneFiltered.Count)
+                            </h4>
+                            <input type="text"
+                                   @bind="_noneSearch"
+                                   @bind:event="oninput"
+                                   @onkeyup="FilterLists"
+                                   placeholder="חיפוש גן..."
+                                   style="width: 100%; padding: 8px; margin-bottom: 10px; border: 1px solid #dee2e6; border-radius: 4px; direction: rtl;">
+                            <div id="kindergarden-help-none-zone" data-pane="none"
+                                 style="border: 2px dashed #dee2e6; border-radius: 8px; min-height: 400px; max-height: 400px; overflow-y: auto; padding: 10px; background-color: #f8f9fa;">
+                                @if (_noneFiltered.Count == 0)
+                                {
+                                    <p style="text-align: center; color: #6c757d; padding: 20px;">אין גנים</p>
+                                }
+                                else
+                                {
+                                    @foreach (var item in _noneFiltered)
+                                    {
+                                        <div class="action-item" data-item-id="@item.InstitutionId"
+                                             @onclick="@(() => MoveTo(item, "pct50"))">
+                                            <div class="action-item-header">@(item.Symbol ?? "ללא סמל")</div>
+                                            <div class="action-item-name">@item.InstitutionName</div>
+                                        </div>
+                                    }
+                                }
+                            </div>
+                        </div>
+
+                        <div style="flex: 1; min-width: 0;">
+                            <h4 style="margin-bottom: 10px; font-size: 16px; font-weight: 600;">
+                                50% משרה (@_pct50Filtered.Count)
+                            </h4>
+                            <input type="text"
+                                   @bind="_pct50Search"
+                                   @bind:event="oninput"
+                                   @onkeyup="FilterLists"
+                                   placeholder="חיפוש גן..."
+                                   style="width: 100%; padding: 8px; margin-bottom: 10px; border: 1px solid #dee2e6; border-radius: 4px; direction: rtl;">
+                            <div id="kindergarden-help-50-zone" data-pane="pct50"
+                                 style="border: 2px solid #28a745; border-radius: 8px; min-height: 400px; max-height: 400px; overflow-y: auto; padding: 10px; background-color: #f8f9fa;">
+                                @if (_pct50Filtered.Count == 0)
+                                {
+                                    <p style="text-align: center; color: #6c757d; padding: 20px;">אין גנים</p>
+                                }
+                                else
+                                {
+                                    @foreach (var item in _pct50Filtered)
+                                    {
+                                        <div class="action-item" data-item-id="@item.InstitutionId"
+                                             @onclick="@(() => MoveTo(item, "pct100"))">
+                                            <div class="action-item-header">@(item.Symbol ?? "ללא סמל")</div>
+                                            <div class="action-item-name">@item.InstitutionName</div>
+                                        </div>
+                                    }
+                                }
+                            </div>
+                        </div>
+
+                        <div style="flex: 1; min-width: 0;">
+                            <h4 style="margin-bottom: 10px; font-size: 16px; font-weight: 600;">
+                                100% משרה (@_pct100Filtered.Count)
+                            </h4>
+                            <input type="text"
+                                   @bind="_pct100Search"
+                                   @bind:event="oninput"
+                                   @onkeyup="FilterLists"
+                                   placeholder="חיפוש גן..."
+                                   style="width: 100%; padding: 8px; margin-bottom: 10px; border: 1px solid #dee2e6; border-radius: 4px; direction: rtl;">
+                            <div id="kindergarden-help-100-zone" data-pane="pct100"
+                                 style="border: 2px solid #28a745; border-radius: 8px; min-height: 400px; max-height: 400px; overflow-y: auto; padding: 10px; background-color: #f8f9fa;">
+                                @if (_pct100Filtered.Count == 0)
+                                {
+                                    <p style="text-align: center; color: #6c757d; padding: 20px;">אין גנים</p>
+                                }
+                                else
+                                {
+                                    @foreach (var item in _pct100Filtered)
+                                    {
+                                        <div class="action-item" data-item-id="@item.InstitutionId"
+                                             @onclick="@(() => MoveTo(item, "none"))">
+                                            <div class="action-item-header">@(item.Symbol ?? "ללא סמל")</div>
+                                            <div class="action-item-name">@item.InstitutionName</div>
+                                        </div>
+                                    }
+                                }
+                            </div>
+                        </div>
+                    </div>
+                    <small style="display: block; margin-top: 8px; color: #6c757d; direction: rtl;">
+                        לחץ או גרור גן בין העמודות
+                    </small>
+                    @if (!string.IsNullOrEmpty(_applyError))
+                    {
+                        <div class="error-message" style="margin-top: 12px;">@_applyError</div>
+                    }
+                }
+            </div>
+            <div class="modal-footer">
+                @if (_showAllocationWarning)
+                {
+                    <button type="button" class="btn-secondary" @onclick="BackFromWarning" disabled="@_isSaving">חזרה</button>
+                    <button type="button" class="btn-primary" @onclick="ConfirmApplyAsync" disabled="@_isSaving">
+                        @(_isSaving ? "שומר..." : "המשך ושמור")
+                    </button>
+                }
+                else
+                {
+                    <button type="button" class="btn-secondary" @onclick="CloseModal" disabled="@_isSaving">ביטול</button>
+                    <button type="button" class="btn-primary" @onclick="OnOkClickedAsync"
+                            disabled="@(_isLoading || _isSaving || !string.IsNullOrEmpty(_loadError) || !HasChanges)">
+                        @(_isSaving ? "שומר..." : "אישור")
+                    </button>
+                }
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    [Parameter] public int YearId { get; set; }
+    [Parameter] public string YearName { get; set; } = string.Empty;
+    [Parameter] public EventCallback OnApplied { get; set; }
+
+    private bool _isVisible;
+    private bool _isLoading;
+    private bool _isSaving;
+    private bool _showAllocationWarning;
+    private string _yearName = string.Empty;
+    private string _loadError = string.Empty;
+    private string _applyError = string.Empty;
+    private string _noneSearch = string.Empty;
+    private string _pct50Search = string.Empty;
+    private string _pct100Search = string.Empty;
+
+    private List<KindergardenHelpKindergartenStatusDto> _all = new();
+    private Dictionary<int, KindergardenHelpKindergartenStatusDto> _byId = new();
+    private Dictionary<int, decimal?> _initialPct = new();
+    private Dictionary<int, decimal?> _currentPct = new();
+
+    private List<KindergardenHelpKindergartenStatusDto> _noneFiltered = new();
+    private List<KindergardenHelpKindergartenStatusDto> _pct50Filtered = new();
+    private List<KindergardenHelpKindergartenStatusDto> _pct100Filtered = new();
+    private List<string> _allocationWarningNames = new();
+
+    private List<int> _pendingSet50 = new();
+    private List<int> _pendingSet100 = new();
+    private List<int> _pendingCancelEntitlementIds = new();
+
+    private DotNetObjectReference<KindergardenHelpEntitlementsModal>? _dotNetRef;
+
+    private bool HasChanges =>
+        _all.Any(x => NormalizePct(_currentPct.GetValueOrDefault(x.InstitutionId))
+                      != NormalizePct(_initialPct.GetValueOrDefault(x.InstitutionId)));
+
+    public async Task Show(int yearId, string yearName)
+    {
+        YearId = yearId;
+        _yearName = yearName;
+        _isVisible = true;
+        _showAllocationWarning = false;
+        _applyError = string.Empty;
+        _loadError = string.Empty;
+        _noneSearch = string.Empty;
+        _pct50Search = string.Empty;
+        _pct100Search = string.Empty;
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        _isLoading = true;
+        _loadError = string.Empty;
+        StateHasChanged();
+
+        try
+        {
+            var response = await ApiService.GetAsync<ApiResponse<List<KindergardenHelpKindergartenStatusDto>>>(
+                $"entitlements/kindergarden-help-status?yearId={YearId}");
+
+            if (response?.Success != true || response.Data == null)
+            {
+                _loadError = response?.Message ?? "שגיאה בטעינת גנים";
+                _all = new();
+            }
+            else
+            {
+                _all = response.Data;
+                _byId = _all.ToDictionary(x => x.InstitutionId);
+                _initialPct = _all.ToDictionary(x => x.InstitutionId, x => NormalizePct(x.PositionPercentage));
+                _currentPct = new Dictionary<int, decimal?>(_initialPct);
+                FilterLists();
+            }
+        }
+        catch (Exception ex)
+        {
+            _loadError = ex.Message;
+            _all = new();
+        }
+        finally
+        {
+            _isLoading = false;
+            StateHasChanged();
+            if (string.IsNullOrEmpty(_loadError))
+                await InitDragDropAsync();
+        }
+    }
+
+    private static decimal? NormalizePct(decimal? value)
+    {
+        if (value is null) return null;
+        if (value >= 75m) return 100m;
+        if (value >= 25m) return 50m;
+        return value;
+    }
+
+    private static string PaneOf(decimal? pct) => pct switch
+    {
+        50m => "pct50",
+        100m => "pct100",
+        _ => "none"
+    };
+
+    private void FilterLists()
+    {
+        IEnumerable<KindergardenHelpKindergartenStatusDto> Match(
+            IEnumerable<KindergardenHelpKindergartenStatusDto> src, string search)
+        {
+            if (string.IsNullOrWhiteSpace(search)) return src;
+            var q = search.Trim();
+            return src.Where(x =>
+                x.InstitutionName.Contains(q, StringComparison.OrdinalIgnoreCase)
+                || (x.Symbol?.Contains(q, StringComparison.OrdinalIgnoreCase) ?? false));
+        }
+
+        var none = _all.Where(x => PaneOf(_currentPct.GetValueOrDefault(x.InstitutionId)) == "none");
+        var pct50 = _all.Where(x => PaneOf(_currentPct.GetValueOrDefault(x.InstitutionId)) == "pct50");
+        var pct100 = _all.Where(x => PaneOf(_currentPct.GetValueOrDefault(x.InstitutionId)) == "pct100");
+
+        _noneFiltered = Match(none, _noneSearch).OrderBy(x => x.InstitutionName).ToList();
+        _pct50Filtered = Match(pct50, _pct50Search).OrderBy(x => x.InstitutionName).ToList();
+        _pct100Filtered = Match(pct100, _pct100Search).OrderBy(x => x.InstitutionName).ToList();
+        _ = RefreshDragDropAsync();
+    }
+
+    private void MoveTo(KindergardenHelpKindergartenStatusDto item, string pane)
+    {
+        decimal? pct = pane switch
+        {
+            "pct50" => 50m,
+            "pct100" => 100m,
+            _ => null
+        };
+        _currentPct[item.InstitutionId] = pct;
+        FilterLists();
+    }
+
+    [JSInvokable]
+    public Task OnPickListDrop(int itemId, string targetPane)
+    {
+        if (!_byId.TryGetValue(itemId, out var item))
+            return Task.CompletedTask;
+
+        if (targetPane is "none" or "pct50" or "pct100")
+            MoveTo(item, targetPane);
+
+        return Task.CompletedTask;
+    }
+
+    private async Task OnOkClickedAsync()
+    {
+        _applyError = string.Empty;
+        BuildPendingDiff();
+
+        if (_pendingSet50.Count == 0 && _pendingSet100.Count == 0 && _pendingCancelEntitlementIds.Count == 0)
+        {
+            await CloseModal();
+            return;
+        }
+
+        _allocationWarningNames = _pendingCancelEntitlementIds
+            .Select(id => _all.FirstOrDefault(x => x.EntitlementId == id))
+            .Where(x => x is { HasActiveAllocation: true })
+            .Select(x => x!.InstitutionName)
+            .OrderBy(n => n)
+            .ToList();
+
+        if (_allocationWarningNames.Count > 0)
+        {
+            _showAllocationWarning = true;
+            await DisposeDragDropAsync();
+            StateHasChanged();
+            return;
+        }
+
+        await ConfirmApplyAsync();
+    }
+
+    private void BuildPendingDiff()
+    {
+        _pendingSet50 = new();
+        _pendingSet100 = new();
+        _pendingCancelEntitlementIds = new();
+
+        foreach (var item in _all)
+        {
+            var initial = NormalizePct(_initialPct.GetValueOrDefault(item.InstitutionId));
+            var current = NormalizePct(_currentPct.GetValueOrDefault(item.InstitutionId));
+            if (initial == current)
+                continue;
+
+            if (current == 50m)
+                _pendingSet50.Add(item.InstitutionId);
+            else if (current == 100m)
+                _pendingSet100.Add(item.InstitutionId);
+            else if (item.EntitlementId.HasValue)
+                _pendingCancelEntitlementIds.Add(item.EntitlementId.Value);
+        }
+    }
+
+    private void BackFromWarning()
+    {
+        _showAllocationWarning = false;
+        _applyError = string.Empty;
+        StateHasChanged();
+        _ = InitDragDropAsync();
+    }
+
+    private async Task ConfirmApplyAsync()
+    {
+        _isSaving = true;
+        _applyError = string.Empty;
+        StateHasChanged();
+
+        try
+        {
+            var request = new ApplyKindergardenHelpEntitlementsRequest
+            {
+                YearId = YearId,
+                Set50InstitutionIds = _pendingSet50,
+                Set100InstitutionIds = _pendingSet100,
+                CancelEntitlementIds = _pendingCancelEntitlementIds
+            };
+
+            var response = await ApiService.PostAsync<ApplyKindergardenHelpEntitlementsRequest, ApiResponse<ApplyKindergardenHelpEntitlementsResultDto>>(
+                "entitlements/kindergarden-help-apply", request);
+
+            if (response?.Success != true)
+            {
+                _applyError = response?.Message ?? "שגיאה בשמירה";
+                return;
+            }
+
+            if (response.Data?.Errors?.Count > 0)
+            {
+                _applyError = string.Join("\n", response.Data.Errors);
+                if (response.Data.AddedCount == 0
+                    && response.Data.UpdatedCount == 0
+                    && response.Data.CancelledCount == 0)
+                    return;
+            }
+
+            await OnApplied.InvokeAsync();
+            await CloseModal();
+        }
+        catch (Exception ex)
+        {
+            _applyError = ex.Message;
+        }
+        finally
+        {
+            _isSaving = false;
+            StateHasChanged();
+        }
+    }
+
+    private async Task CloseModal()
+    {
+        await DisposeDragDropAsync();
+        _isVisible = false;
+        _showAllocationWarning = false;
+        _applyError = string.Empty;
+        _loadError = string.Empty;
+        StateHasChanged();
+    }
+
+    private async Task InitDragDropAsync()
+    {
+        _dotNetRef?.Dispose();
+        _dotNetRef = DotNetObjectReference.Create(this);
+        await Task.Yield();
+        try
+        {
+            await JSRuntime.InvokeVoidAsync("dragDropPickList.init", new
+            {
+                modalId = "kindergarden-help-modal",
+                zones = new object[]
+                {
+                    new { id = "kindergarden-help-none-zone", pane = "none" },
+                    new { id = "kindergarden-help-50-zone", pane = "pct50" },
+                    new { id = "kindergarden-help-100-zone", pane = "pct100" }
+                },
+                dotNetRef = _dotNetRef
+            });
+        }
+        catch { }
+    }
+
+    private async Task RefreshDragDropAsync()
+    {
+        StateHasChanged();
+        await Task.Yield();
+        try { await JSRuntime.InvokeVoidAsync("dragDropPickList.refresh", "kindergarden-help-modal"); } catch { }
+    }
+
+    private async Task DisposeDragDropAsync()
+    {
+        try { await JSRuntime.InvokeVoidAsync("dragDropPickList.dispose", "kindergarden-help-modal"); } catch { }
+        _dotNetRef?.Dispose();
+        _dotNetRef = null;
+    }
+
+    public async ValueTask DisposeAsync() => await DisposeDragDropAsync();
+}

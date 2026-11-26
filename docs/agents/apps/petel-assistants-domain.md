@@ -231,8 +231,11 @@ Additional fields:
 | Column | Values | UI label |
 |---|---|---|
 | `level` | code from `shared_schema.assistant_levels` | רמה (Hebrew `display_name`) |
-| `position_type` | `weekly` / `monthly` / `daily` (nullable) | סוג משרה (שבועי / חודשי / יומי) |
-| `position_hours` | `NUMERIC(8,2)` nullable | שעות משרה |
+| `position_type` | `weekly` / `monthly` / `daily` / `percentage` (nullable) | סוג משרה (שבועי / חודשי / יומי / אחוז משרה) |
+| `position_hours` | `NUMERIC(8,2)` nullable | שעות משרה (full-position hours; used to derive entitlement hours when `position_type = percentage`) |
+| `ministry_participation_pct` | `NUMERIC(5,2)` nullable | Default אחוז השתתפות משרד for bulk entitlement creates |
+
+**Hours vs percentage:** When `position_type` is `weekly` / `monthly` / `daily`, entitlements are hours-based (`hours` + `hours_unit`). When `position_type = percentage`, entitlements store `position_percentage` (אחוז משרה) and derive `hours = position_hours × pct / 100` with `hours_unit = weekly`. SQL: `add-percentage-entitlements.sql`.
 
 **Assistant levels lookup:** `shared_schema.assistant_levels` (`code`, `display_name`, `sort_order`, `is_active`). Seeded: `personal`/אישי, `class`/כיתתי, `school`/בית ספרי, `kindergarten`/גן. `assistant_types.level` stores the English code (entitlement logic still uses `personal`). SQL: `add-assistant-levels.sql`. API: `GET api/assistant-levels`.
 
@@ -257,15 +260,15 @@ Additional fields:
 
 List/read current rows with `is_last_version = true`. History: `GET api/entitlements/history/{masterEntitlementId}`.
 
-**UI (entitlements screen):** Main table columns (client-side sortable except Actions): פעולות, סוג, סוג מוסד (גן / יסודי / תיכון from institution type + school level), מוסד, סוג סייעת, שעות, השתתפות משרד, הקצאה (icon: red dot none / yellow check partial / green check full), תאריכים, סטטוס. Class name, pupil name, national ID, and class classification are not in the table — they appear on the details tab. Selecting a row opens a height-resizable bottom dock with three tabs: **פרטי זכאות** (default; same fields as the edit modal, plus ערוך), **הקצאות**, and **מוכרים (מיתר)** (active MUCARIM match lines + **התאם מיתר** recheck). History remains available via `GET api/entitlements/history/{masterEntitlementId}`.
+**UI (entitlements screen):** Main table columns (client-side sortable except Actions): פעולות, סוג, סוג מוסד (גן / יסודי / תיכון from institution type + school level), מוסד, סוג סייעת, שעות / משרה, השתתפות משרד, הקצאה (icon: red dot none / yellow check partial / green check full), תאריכים, סטטוס. When `position_percentage` is set, the hours column shows `% משרה`; otherwise hours + unit. Class name, pupil name, national ID, and class classification are not in the table — they appear on the details tab. Selecting a row opens a height-resizable bottom dock with three tabs: **פרטי זכאות** (default; same fields as the edit modal, plus ערוך), **הקצאות**, and **מוכרים (מיתר)** (active MUCARIM match lines + **התאם מיתר** recheck). History remains available via `GET api/entitlements/history/{masterEntitlementId}`.
 
 **Cancel** creates a **new** version with `is_cancelled = true` / `is_active = false` (prior versions stay unchanged). Do not flip cancel in place. Route `PUT api/entitlements/{id}/deactivate` performs cancel-via-version.
 
 **Editable after create** (any change creates a new version): `start_date`, `end_date`, `class_classification_id`, `ministry_participation_pct`, `pupil_first_name`, `pupil_last_name` (personal), cancel.
 
-**Immutable after create (manual edit):** `hebrew_year_id`, `assistant_type_id`, `institution_id`, `hours`, `hours_unit`, `pupil_id_number`, `class_name`. Exception: `PUT api/entitlements/{id}/resolve-validity` may change pupil ID and institution on an **invalid** last version.
+**Immutable after create (manual edit):** `hebrew_year_id`, `assistant_type_id`, `institution_id`, `hours`, `hours_unit`, `position_percentage`, `pupil_id_number`, `class_name`. Exception: `PUT api/entitlements/{id}/resolve-validity` may change pupil ID and institution on an **invalid** last version. Kindergarden-help bulk apply may create a new version that updates `position_percentage` + derived `hours` (50% ↔ 100%).
 
-**Hours unit (`hours_unit`):** `weekly` | `monthly` | `daily` (Hebrew: שבועי / חודשי / יומי). Same values on `entitlement_allocations.hours_unit` and on `assistant_types` / `meitar_topics` `position_type`. SQL CHECK: `add-daily-hours-unit.sql`. Hours are stored and compared in the declared unit as-is; budget calculate does **not** yet convert between units.
+**Hours unit (`hours_unit`):** `weekly` | `monthly` | `daily` (Hebrew: שבועי / חודשי / יומי). Same values on `entitlement_allocations.hours_unit` and on hours-based `assistant_types` / `meitar_topics` `position_type`. Percentage-based assistant types use `position_type = percentage` and store entitlement `position_percentage`; derived hours use `hours_unit = weekly`. SQL CHECK: `add-daily-hours-unit.sql`. Hours are stored and compared in the declared unit as-is; budget calculate does **not** yet convert between units.
 
 **MoE topic intent (calc deferred):**
 
@@ -297,8 +300,14 @@ Map Meitar topic codes to assistant types in System Data (`meitar_topics.assista
 - `class_help`: same `institution_id` + same `class_name`
 - `school_help`: same `institution_id`
 - `second_help` (סייעת שנייה): same `institution_id` (one active entitlement per kindergarten)
+- `kindergarden_help` (עזר גן): same `institution_id`
+- `kindergarden_teacher` (גננת): same `institution_id`
 
 **Second-help pick-list (סייעת שנייה):** Context button on Entitlements (`entitlements_second_help`) opens `SecondHelpEntitlementsModal` — dual-pane drag/click list of active kindergartens (left = without entitlement, right = with). OK diffs vs initial load: unchanged → no-op; left→right → create `second_help` entitlement (year dates, hours from type `position_hours`, unit from `position_type` or weekly, ministry participation 100%); right→left → cancel-via-version. Cancels that still have an active allocation show a confirm warning before apply. APIs: `GET api/entitlements/second-help-status?yearId=`, `POST api/entitlements/second-help-apply`. SQL action: `add-second-help-entitlements-action.sql`. Budget calculate for `second_help` is deferred.
+
+**Kindergarden-help pick-list (עזר גן):** Context button (`entitlements_kindergarden_help`) opens `KindergardenHelpEntitlementsModal` — three columns: ללא זכאות / 50% משרה / 100% משרה. Apply diffs: create / cancel-via-version / new version updating `position_percentage` + derived hours. Ministry participation from `assistant_types.ministry_participation_pct`. APIs: `GET api/entitlements/kindergarden-help-status?yearId=`, `POST api/entitlements/kindergarden-help-apply`. SQL: `add-kindergarden-help-entitlements-action.sql`.
+
+**Kindergarden-teacher sync (גננת):** Context button (`entitlements_kindergarden_teacher`) syncs one 100% entitlement per year kindergarten: add missing, cancel extras (institution no longer a year kindergarten). Entitlements page shows a discrepancy banner when active entitlement count ≠ kindergarten roster count. APIs: `GET api/entitlements/kindergarden-teacher-status?yearId=`, `POST api/entitlements/kindergarden-teacher-sync`. SQL: `add-kindergarden-teacher-entitlements-action.sql`.
 
 **Business rules:**
 - `institution_id` is required for **manual** create and for valid entitlements. Upload may persist `institution_id = null` when the file סמל is missing or unmatched (`missing_institution`).

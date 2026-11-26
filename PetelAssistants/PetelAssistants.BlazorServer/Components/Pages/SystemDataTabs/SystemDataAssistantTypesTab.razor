@@ -17,6 +17,7 @@ else
                         <th>רמה</th>
                         <th>סוג משרה</th>
                         <th>שעות משרה</th>
+                        <th>השתתפות משרד</th>
                         <th>סדר</th>
                         <th>סטטוס</th>
                     </tr>
@@ -36,6 +37,7 @@ else
                             <td>@(type.LevelDisplayName ?? "—")</td>
                             <td>@FormatPositionType(type.PositionType)</td>
                             <td>@(type.PositionHours?.ToString("0.##") ?? "—")</td>
+                            <td>@(type.MinistryParticipationPct?.ToString("0.##") is { } pct ? $"{pct}%" : "—")</td>
                             <td>@type.SortOrder</td>
                             <td>@(type.IsActive ? "פעיל" : "לא פעיל")</td>
                         </tr>
@@ -87,11 +89,16 @@ else
                         <option value="weekly">שבועי</option>
                         <option value="monthly">חודשי</option>
                         <option value="daily">יומי</option>
+                        <option value="percentage">אחוז משרה</option>
                     </select>
                 </div>
                 <div class="form-group">
                     <label>שעות משרה</label>
                     <InputNumber class="form-control" @bind-Value="_formPositionHours" />
+                </div>
+                <div class="form-group">
+                    <label>השתתפות משרד (%)</label>
+                    <InputNumber class="form-control" @bind-Value="_formMinistryParticipationPct" />
                 </div>
                 <div class="form-group">
                     <label>סדר</label>
@@ -133,6 +140,7 @@ else
     private string? _formDescription;
     private string _formPositionType = string.Empty;
     private decimal? _formPositionHours;
+    private decimal? _formMinistryParticipationPct;
     private int _formSortOrder;
     private string _formLevel = string.Empty;
     private bool _formIsActive = true;
@@ -149,6 +157,7 @@ else
         _formDescription = null;
         _formPositionType = string.Empty;
         _formPositionHours = null;
+        _formMinistryParticipationPct = null;
         _formSortOrder = 0;
         _formLevel = string.Empty;
         _formError = string.Empty;
@@ -161,6 +170,7 @@ else
         "weekly" => "שבועי",
         "monthly" => "חודשי",
         "daily" => "יומי",
+        "percentage" => "אחוז משרה",
         _ => "—"
     };
 
@@ -184,6 +194,7 @@ else
         _formDescription = type.Description;
         _formPositionType = type.PositionType ?? string.Empty;
         _formPositionHours = type.PositionHours;
+        _formMinistryParticipationPct = type.MinistryParticipationPct;
         _formSortOrder = type.SortOrder;
         _formLevel = type.Level ?? string.Empty;
         _formIsActive = type.IsActive;
@@ -215,7 +226,8 @@ else
                         SortOrder = _formSortOrder,
                         Level = level,
                         PositionType = positionType,
-                        PositionHours = _formPositionHours
+                        PositionHours = _formPositionHours,
+                        MinistryParticipationPct = _formMinistryParticipationPct
                     });
             }
             else
@@ -230,7 +242,8 @@ else
                         IsActive = _formIsActive,
                         Level = level,
                         PositionType = positionType,
-                        PositionHours = _formPositionHours
+                        PositionHours = _formPositionHours,
+                        MinistryParticipationPct = _formMinistryParticipationPct
                     });
             }
 

@@ -54,7 +54,8 @@ namespace PetelAssistants.Api.Controllers
                     Level = x.at.Level,
                     LevelDisplayName = x.LevelDisplayName,
                     PositionType = x.at.PositionType,
-                    PositionHours = x.at.PositionHours
+                    PositionHours = x.at.PositionHours,
+                    MinistryParticipationPct = x.at.MinistryParticipationPct
                 })
                 .ToListAsync();
 
@@ -74,6 +75,9 @@ namespace PetelAssistants.Api.Controllers
             if (!PositionTypeHelper.TryNormalize(request.PositionType, out var positionType, out var positionError))
                 return BadRequest(new { success = false, message = positionError });
 
+            if (!TryNormalizeMinistryPct(request.MinistryParticipationPct, out var ministryPct, out var ministryError))
+                return BadRequest(new { success = false, message = ministryError });
+
             var levelResult = await NormalizeLevelAsync(request.Level);
             if (!levelResult.Ok)
                 return BadRequest(new { success = false, message = levelResult.Error });
@@ -91,6 +95,7 @@ namespace PetelAssistants.Api.Controllers
                 Level = levelResult.Code,
                 PositionType = positionType,
                 PositionHours = request.PositionHours,
+                MinistryParticipationPct = ministryPct,
                 IsActive = true
             };
 
@@ -113,6 +118,9 @@ namespace PetelAssistants.Api.Controllers
             if (!PositionTypeHelper.TryNormalize(request.PositionType, out var positionType, out var positionError))
                 return BadRequest(new { success = false, message = positionError });
 
+            if (!TryNormalizeMinistryPct(request.MinistryParticipationPct, out var ministryPct, out var ministryError))
+                return BadRequest(new { success = false, message = ministryError });
+
             var levelResult = await NormalizeLevelAsync(request.Level);
             if (!levelResult.Ok)
                 return BadRequest(new { success = false, message = levelResult.Error });
@@ -128,9 +136,25 @@ namespace PetelAssistants.Api.Controllers
             type.Level = levelResult.Code;
             type.PositionType = positionType;
             type.PositionHours = request.PositionHours;
+            type.MinistryParticipationPct = ministryPct;
 
             await _sharedContext.SaveChangesAsync();
             return Ok(new { success = true, message = "סוג סייעת עודכן בהצלחה" });
+        }
+
+        private static bool TryNormalizeMinistryPct(decimal? value, out decimal? normalized, out string? error)
+        {
+            normalized = null;
+            error = null;
+            if (value is null)
+                return true;
+            if (value < 0 || value > 100)
+            {
+                error = "אחוז השתתפות משרד חייב להיות בין 0 ל-100";
+                return false;
+            }
+            normalized = value;
+            return true;
         }
 
         private async Task<(bool Ok, string? Code, string? Error)> NormalizeLevelAsync(string? level)

@@ -9,17 +9,30 @@ window.dragDropPickList = {
         const modal = document.getElementById(config.modalId);
         if (!modal) return;
 
-        const availableZone = document.getElementById(config.availableZoneId);
-        const selectedZone = document.getElementById(config.selectedZoneId);
-        if (!availableZone || !selectedZone) return;
+        const zones = (config.zones && config.zones.length)
+            ? config.zones
+            : [
+                { id: config.availableZoneId, pane: 'available' },
+                { id: config.selectedZoneId, pane: 'selected' }
+            ];
+
+        const zoneEls = zones.map(z => ({
+            pane: z.pane,
+            el: document.getElementById(z.id)
+        })).filter(z => z.el);
+
+        if (zoneEls.length < 2) return;
 
         const handler = {
             modal,
-            availableZone,
-            selectedZone,
+            zoneEls,
             dotNetRef: config.dotNetRef,
             dragItemId: null,
             dragSourcePane: null
+        };
+
+        const clearActive = () => {
+            zoneEls.forEach(z => z.el.classList.remove('drop-zone-active'));
         };
 
         const onDragStart = (e) => {
@@ -27,7 +40,7 @@ window.dragDropPickList = {
             if (!item) return;
 
             handler.dragItemId = parseInt(item.getAttribute('data-item-id'), 10);
-            handler.dragSourcePane = item.closest('[data-pane]')?.getAttribute('data-pane') || 'available';
+            handler.dragSourcePane = item.closest('[data-pane]')?.getAttribute('data-pane') || zoneEls[0].pane;
             item.classList.add('dragging');
             e.dataTransfer.effectAllowed = 'move';
             e.dataTransfer.setData('text/plain', String(handler.dragItemId));
@@ -36,8 +49,7 @@ window.dragDropPickList = {
         const onDragEnd = (e) => {
             const item = e.target.closest('.action-item');
             if (item) item.classList.remove('dragging');
-            availableZone.classList.remove('drop-zone-active');
-            selectedZone.classList.remove('drop-zone-active');
+            clearActive();
             handler.dragItemId = null;
             handler.dragSourcePane = null;
         };
@@ -60,8 +72,7 @@ window.dragDropPickList = {
 
         const onDrop = async (e, targetPane) => {
             e.preventDefault();
-            availableZone.classList.remove('drop-zone-active');
-            selectedZone.classList.remove('drop-zone-active');
+            clearActive();
 
             const itemId = handler.dragItemId ?? parseInt(e.dataTransfer.getData('text/plain'), 10);
             const sourcePane = handler.dragSourcePane;
@@ -84,17 +95,17 @@ window.dragDropPickList = {
         handler.onDragStart = onDragStart;
         handler.onDragEnd = onDragEnd;
         handler.makeItemsDraggable = makeItemsDraggable;
+        handler.clearActive = clearActive;
 
         modal.addEventListener('dragstart', onDragStart);
         modal.addEventListener('dragend', onDragEnd);
-        availableZone.addEventListener('dragover', onDragOver);
-        selectedZone.addEventListener('dragover', onDragOver);
-        availableZone.addEventListener('dragenter', (e) => onDragEnter(e, availableZone));
-        selectedZone.addEventListener('dragenter', (e) => onDragEnter(e, selectedZone));
-        availableZone.addEventListener('dragleave', (e) => onDragLeave(e, availableZone));
-        selectedZone.addEventListener('dragleave', (e) => onDragLeave(e, selectedZone));
-        availableZone.addEventListener('drop', (e) => onDrop(e, 'available'));
-        selectedZone.addEventListener('drop', (e) => onDrop(e, 'selected'));
+
+        zoneEls.forEach(z => {
+            z.el.addEventListener('dragover', onDragOver);
+            z.el.addEventListener('dragenter', (e) => onDragEnter(e, z.el));
+            z.el.addEventListener('dragleave', (e) => onDragLeave(e, z.el));
+            z.el.addEventListener('drop', (e) => onDrop(e, z.pane));
+        });
 
         makeItemsDraggable();
         this._handlers[config.modalId] = handler;
