@@ -520,24 +520,53 @@ button.summary-card {
     background: linear-gradient(135deg, #f8f9fa 0%, #e9ecef 100%);
 }
 
+.year-hub-grid.summary-grid {
+    display: grid !important;
+    grid-template-columns: repeat(auto-fit, minmax(0, 1fr)) !important;
+    gap: 8px !important;
+    width: 100% !important;
+    justify-content: stretch !important;
+}
+
+.year-hub-grid .year-hub-card.summary-card,
+.year-hub-grid .summary-card,
+.year-hub-grid button.summary-card {
+    width: auto !important;
+    min-width: 0 !important;
+    max-width: none !important;
+}
+
 .year-hub-card.summary-card {
-    min-height: 140px !important;
+    min-height: 0 !important;
+    height: auto !important;
     align-items: flex-start;
-    padding: 12px 14px !important;
+    padding: 6px 8px !important;
 }
 
 .year-hub-card .summary-info {
     display: flex;
     flex-direction: column;
     width: 100%;
-    height: 100%;
+    height: auto;
+    gap: 2px;
 }
 
 .year-hub-card .summary-label {
     font-size: var(--font-size-medium) !important;
     font-weight: 600;
-    margin-bottom: 8px;
+    margin-bottom: 0;
     color: var(--text-primary);
+}
+
+.year-hub-card .summary-value {
+    font-size: 1.15em !important;
+    margin-bottom: 0 !important;
+}
+
+.year-hub-card .summary-extra {
+    font-size: 0.75em;
+    margin-top: 0;
+    line-height: 1.2;
 }
 
 .summary-card-clickable:hover {
@@ -754,6 +783,20 @@ button.summary-card {
     font-size: var(--font-size-medium);
     font-weight: 600;
     color: inherit;
+}
+
+.salary-month-buttons.analysis-month-buttons {
+    flex-wrap: nowrap;
+    gap: 4px;
+}
+
+.analysis-month-buttons .salary-month-btn {
+    flex: 1 1 0;
+    min-width: 0;
+    max-width: none;
+    padding: 6px 4px;
+    font-size: 0.85em;
+    white-space: nowrap;
 }
 
 .salary-month-btn.active {

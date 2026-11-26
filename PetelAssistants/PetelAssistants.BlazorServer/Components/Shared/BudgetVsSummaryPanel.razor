@@ -4,7 +4,7 @@
 
 @if (Months.Count > 0)
 {
-    <div class="salary-month-buttons">
+    <div class="salary-month-buttons analysis-month-buttons">
         <button type="button"
                 class="salary-month-btn @(_compareMonthYear == 0 && _compareMonth == 0 ? "active" : null)"
                 @onclick="() => SelectCompareMonth(0, 0)">
@@ -29,7 +29,7 @@
 }
 else
 {
-    <div style="display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 16px; margin: 0 0 12px;">
+    <div class="analysis-toolbar">
         <div class="trend-seg" role="group" aria-label="שדה תאריך מיתר">
             <button type="button"
                     class="trend-seg-btn @(_dateField == DateFieldCalc ? "active" : null)"
@@ -42,55 +42,234 @@ else
                 תאריך תחולה
             </button>
         </div>
-        <label style="display: flex; align-items: center; gap: 8px; cursor: pointer; user-select: none;">
-            <input type="checkbox" @bind="_showBudget" />
+
+        <label class="analysis-budget-toggle">
+            <input type="checkbox" @bind="_showBudget" @bind:after="OnShowBudgetChanged" />
             הצג ערכי תקציב
         </label>
+
+        <select class="form-control trend-chart-type"
+                value="@_typeFilter"
+                @onchange="OnTypeFilterChanged"
+                aria-label="סוג סייעת">
+            <option value="@TypeAll">הכל</option>
+            @foreach (var type in TypeOptions)
+            {
+                <option value="@type.Key">@type.Name</option>
+            }
+        </select>
+
+        <div class="trend-seg" role="group" aria-label="סדרה">
+            <button type="button"
+                    class="trend-seg-btn @(_seriesMode == ModeCumulative ? "active" : null)"
+                    @onclick="() => SetSeriesMode(ModeCumulative)">
+                מצטבר
+            </button>
+            <button type="button"
+                    class="trend-seg-btn @(_seriesMode == ModeMonthly ? "active" : null)"
+                    @onclick="() => SetSeriesMode(ModeMonthly)">
+                חודשי
+            </button>
+        </div>
+
+        <div class="trend-seg" role="group" aria-label="יחידה">
+            <button type="button"
+                    class="trend-seg-btn @(_unit == UnitMoney ? "active" : null)"
+                    @onclick="() => SetUnit(UnitMoney)">
+                כסף
+            </button>
+            @if (_showBudget)
+            {
+                <button type="button"
+                        class="trend-seg-btn @(_unit == UnitFte ? "active" : null)"
+                        @onclick="() => SetUnit(UnitFte)">
+                    משרות
+                </button>
+            }
+        </div>
+
+        @if (_showBudget)
+        {
+            <div class="trend-seg" role="group" aria-label="השוואה">
+                <button type="button"
+                        class="trend-seg-btn @(_pair == PairBudgetIncome ? "active" : null)"
+                        disabled="@FteBlocksMeitar"
+                        @onclick="() => SetPair(PairBudgetIncome)">
+                    תקציב מול הכנסה
+                </button>
+                <button type="button"
+                        class="trend-seg-btn @(_pair == PairBudgetExpense ? "active" : null)"
+                        @onclick="() => SetPair(PairBudgetExpense)">
+                    תקציב מול הוצאות
+                </button>
+                <button type="button"
+                        class="trend-seg-btn @(_pair == PairIncomeExpense ? "active" : null)"
+                        disabled="@FteBlocksMeitar"
+                        @onclick="() => SetPair(PairIncomeExpense)">
+                    הכנסה מול הוצאות
+                </button>
+            </div>
+        }
     </div>
 
-    <div class="summary-grid" style="margin-bottom: 16px;">
+    <div class="summary-grid analysis-summary-grid" style="margin-bottom: 16px;">
         @if (_showBudget)
         {
             <div class="summary-card">
                 <div class="summary-info">
-                    <div class="summary-value">@SelectedBudgetAmount.ToString("N0")</div>
+                    <div class="summary-value"><span class="num-ltr">@FormatAmount(SelectedBudgetAmount, 0)</span></div>
                     <div class="summary-label">תקציב (₪)</div>
                 </div>
             </div>
         }
         <div class="summary-card">
             <div class="summary-info">
-                <div class="summary-value">@SelectedSalaryAmount.ToString("N0")</div>
-                <div class="summary-label">סה"כ שכר בפועל (₪)</div>
+                <div class="summary-value"><span class="num-ltr">@FormatAmount(SelectedSalaryAmount, 0)</span></div>
+                <div class="summary-label">שכר (₪)</div>
             </div>
         </div>
         <div class="summary-card">
             <div class="summary-info">
-                <div class="summary-value">@SelectedMeitarAmount.ToString("N0")</div>
-                <div class="summary-label">הכנסת מיתר (₪)</div>
+                <div class="summary-value"><span class="num-ltr">@FormatAmount(SelectedExpectedIncomeAmount, 0)</span></div>
+                <div class="summary-label">הכנסה צפויה (₪)</div>
+            </div>
+        </div>
+        <div class="summary-card">
+            <div class="summary-info">
+                <div class="summary-value"><span class="num-ltr">@FormatAmount(SelectedMeitarAmount, 0)</span></div>
+                <div class="summary-label">הכנסה (₪)</div>
+            </div>
+        </div>
+        <div class="summary-card">
+            <div class="summary-info">
+                <div class="summary-value @DiffClass(SelectedIncomeVariance)">
+                    <span class="num-ltr">@FormatAmount(SelectedIncomeVariance, 0)</span>
+                </div>
+                <div class="summary-label">הפרש הכנסה (₪)</div>
             </div>
         </div>
         @if (_showBudget)
         {
             <div class="summary-card">
                 <div class="summary-info">
-                    <div class="summary-value">@SelectedSalaryVariance.ToString("N0")</div>
+                    <div class="summary-value @DiffClass(SelectedSalaryVariance)">
+                        <span class="num-ltr">@FormatAmount(SelectedSalaryVariance, 0)</span>
+                    </div>
                     <div class="summary-label">הפרש שכר (₪)</div>
                 </div>
             </div>
         }
     </div>
 
-    <BudgetTrendChart Comparisons="_displayComparisons"
+    <BudgetTrendChart @key="@($"trend-{_seriesMode}-{_unit}-{_pair}-{_typeFilter}-{_showBudget}")"
+                      Comparisons="TypeFilteredComparisons.ToList()"
                       Months="Months"
                       ShowBudget="_showBudget"
+                      Pair="_pair"
+                      Unit="_unit"
+                      SeriesMode="_seriesMode"
                       MonthSelected="OnTrendMonthSelected" />
 
+    <div class="analysis-table-toolbar">
+        <div class="trend-seg" role="group" aria-label="יחידת טבלה">
+            <button type="button"
+                    class="trend-seg-btn @(_tableUnit == UnitMoney ? "active" : null)"
+                    @onclick="() => SetTableUnit(UnitMoney)">
+                כסף
+            </button>
+            <button type="button"
+                    class="trend-seg-btn @(_tableUnit == UnitFte ? "active" : null)"
+                    @onclick="() => SetTableUnit(UnitFte)">
+                משרות
+            </button>
+        </div>
+    </div>
+
     <TableExcelExport>
-        <div class="table-container">
+        <div class="table-container budget-vs-table-wrap">
             @if (ComparisonRows.Count == 0)
             {
                 <p>אין נתונים לחודש שנבחר.</p>
+            }
+            else if (_tableUnit == UnitMoney)
+            {
+                <table class="data-table budget-vs-table">
+                    <thead>
+                        <tr>
+                            <th class="assistant-type-col">סוג סייעת</th>
+                            @if (_showBudget)
+                            {
+                                <th>תקציב</th>
+                            }
+                            <th>שכר</th>
+                            <th>הכנסה צפויה</th>
+                            <th>הכנסה</th>
+                            <th>הפרש הכנסה</th>
+                            @if (_showBudget)
+                            {
+                                <th>הפרש שכר</th>
+                            }
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var row in ComparisonRows)
+                        {
+                            <tr>
+                                <td class="assistant-type-col">
+                                    @if (row.IsUnmapped)
+                                    {
+                                        <button type="button"
+                                                class="link-button"
+                                                @onclick="ShowUnmappedModalAsync">
+                                            לא ממופה
+                                        </button>
+                                    }
+                                    else
+                                    {
+                                        @row.AssistantTypeName
+                                    }
+                                </td>
+                                @if (_showBudget)
+                                {
+                                    <td class="num-cell"><span class="num-ltr">@FormatAmount(row.BudgetAmount)</span></td>
+                                }
+                                <td class="num-cell"><span class="num-ltr">@FormatAmount(row.SalaryAmount)</span></td>
+                                <td class="num-cell"><span class="num-ltr">@FormatAmount(row.ExpectedIncomeAmount)</span></td>
+                                <td class="num-cell"><span class="num-ltr">@FormatAmount(row.MeitarAmount)</span></td>
+                                <td class="num-cell @DiffClass(row.IncomeVariance)">
+                                    <span class="num-ltr">@FormatAmount(row.IncomeVariance)</span>
+                                </td>
+                                @if (_showBudget)
+                                {
+                                    <td class="num-cell @DiffClass(row.SalaryAmountVariance)">
+                                        <span class="num-ltr">@FormatAmount(row.SalaryAmountVariance)</span>
+                                    </td>
+                                }
+                            </tr>
+                        }
+                    </tbody>
+                    <tfoot>
+                        <tr class="budget-vs-total-row">
+                            <td class="assistant-type-col">סה״כ</td>
+                            @if (_showBudget)
+                            {
+                                <td class="num-cell"><span class="num-ltr">@FormatAmount(SelectedBudgetAmount)</span></td>
+                            }
+                            <td class="num-cell"><span class="num-ltr">@FormatAmount(SelectedSalaryAmount)</span></td>
+                            <td class="num-cell"><span class="num-ltr">@FormatAmount(SelectedExpectedIncomeAmount)</span></td>
+                            <td class="num-cell"><span class="num-ltr">@FormatAmount(SelectedMeitarAmount)</span></td>
+                            <td class="num-cell @DiffClass(SelectedIncomeVariance)">
+                                <span class="num-ltr">@FormatAmount(SelectedIncomeVariance)</span>
+                            </td>
+                            @if (_showBudget)
+                            {
+                                <td class="num-cell @DiffClass(SelectedSalaryVariance)">
+                                    <span class="num-ltr">@FormatAmount(SelectedSalaryVariance)</span>
+                                </td>
+                            }
+                        </tr>
+                    </tfoot>
+                </table>
             }
             else
             {
@@ -100,13 +279,6 @@ else
                             <th class="assistant-type-col">סוג סייעת</th>
                             @if (_showBudget)
                             {
-                                <th>סכום תקציב</th>
-                            }
-                            <th>סכום שכר</th>
-                            <th>הכנסת מיתר</th>
-                            @if (_showBudget)
-                            {
-                                <th>הפרש שכר</th>
                                 <th>משרות תקציב</th>
                             }
                             <th>משרות שכר</th>
@@ -136,19 +308,14 @@ else
                                 </td>
                                 @if (_showBudget)
                                 {
-                                    <td>@row.BudgetAmount.ToString("N2")</td>
+                                    <td class="num-cell"><span class="num-ltr">@FormatAmount(row.BudgetFte)</span></td>
                                 }
-                                <td>@row.SalaryAmount.ToString("N2")</td>
-                                <td>@row.MeitarAmount.ToString("N2")</td>
+                                <td class="num-cell"><span class="num-ltr">@FormatAmount(row.SalaryFte)</span></td>
                                 @if (_showBudget)
                                 {
-                                    <td>@row.SalaryAmountVariance.ToString("N2")</td>
-                                    <td>@row.BudgetFte.ToString("N2")</td>
-                                }
-                                <td>@row.SalaryFte.ToString("N2")</td>
-                                @if (_showBudget)
-                                {
-                                    <td>@row.SalaryFteVariance.ToString("N2")</td>
+                                    <td class="num-cell @DiffClass(row.SalaryFteVariance)">
+                                        <span class="num-ltr">@FormatAmount(row.SalaryFteVariance)</span>
+                                    </td>
                                 }
                             </tr>
                         }
@@ -158,19 +325,14 @@ else
                             <td class="assistant-type-col">סה״כ</td>
                             @if (_showBudget)
                             {
-                                <td>@SelectedBudgetAmount.ToString("N2")</td>
+                                <td class="num-cell"><span class="num-ltr">@FormatAmount(SelectedBudgetFte)</span></td>
                             }
-                            <td>@SelectedSalaryAmount.ToString("N2")</td>
-                            <td>@SelectedMeitarAmount.ToString("N2")</td>
+                            <td class="num-cell"><span class="num-ltr">@FormatAmount(SelectedSalaryFte)</span></td>
                             @if (_showBudget)
                             {
-                                <td>@SelectedSalaryVariance.ToString("N2")</td>
-                                <td>@SelectedBudgetFte.ToString("N2")</td>
-                            }
-                            <td>@SelectedSalaryFte.ToString("N2")</td>
-                            @if (_showBudget)
-                            {
-                                <td>@SelectedSalaryFteVariance.ToString("N2")</td>
+                                <td class="num-cell @DiffClass(SelectedSalaryFteVariance)">
+                                    <span class="num-ltr">@FormatAmount(SelectedSalaryFteVariance)</span>
+                                </td>
                             }
                         </tr>
                     </tfoot>
@@ -283,6 +445,22 @@ else
         font: inherit;
     }
 
+    .budget-vs-table-wrap {
+        overflow-x: auto;
+    }
+
+    .budget-vs-table {
+        width: 100% !important;
+        min-width: 0 !important;
+        table-layout: auto;
+    }
+
+    .budget-vs-table th,
+    .budget-vs-table td {
+        white-space: nowrap;
+        padding: 8px 10px;
+    }
+
     .budget-vs-table .assistant-type-col {
         width: 1%;
         white-space: nowrap;
@@ -292,11 +470,93 @@ else
         font-weight: 700;
         border-top: 2px solid var(--border-color, #dee2e6);
     }
+
+    .num-ltr {
+        direction: ltr;
+        unicode-bidi: isolate;
+        display: inline-block;
+    }
+
+    .num-cell {
+        text-align: left;
+    }
+
+    .diff-neg {
+        color: #dc3545;
+    }
+
+    .diff-pos {
+        color: #0d6efd;
+    }
+
+    .diff-zero {
+        color: #212529;
+    }
+
+    .analysis-summary-grid.summary-grid {
+        grid-template-columns: repeat(auto-fit, minmax(0, 1fr)) !important;
+        width: 100%;
+    }
+
+    .analysis-summary-grid .summary-card {
+        width: auto !important;
+        min-width: 0 !important;
+        max-width: none !important;
+    }
+
+    .analysis-table-toolbar {
+        display: flex;
+        justify-content: flex-start;
+        margin: 0 0 8px;
+        direction: rtl;
+    }
+
+    .analysis-toolbar {
+        display: flex;
+        flex-wrap: nowrap;
+        align-items: center;
+        justify-content: flex-start;
+        gap: 8px;
+        margin: 0 0 12px;
+        direction: rtl;
+        overflow-x: auto;
+    }
+
+    .analysis-budget-toggle {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        cursor: pointer;
+        user-select: none;
+        white-space: nowrap;
+        font-weight: 600;
+    }
+
+    .analysis-toolbar .trend-seg-btn,
+    .analysis-table-toolbar .trend-seg-btn {
+        padding: 6px 10px;
+        white-space: nowrap;
+    }
+
+    .analysis-toolbar .trend-chart-type {
+        min-width: 120px;
+        width: auto;
+        flex: 0 0 auto;
+    }
 </style>
 
 @code {
     private const string DateFieldCalc = "calc";
     private const string DateFieldEffective = "effective";
+    private const string PairBudgetIncome = "budget-income";
+    private const string PairBudgetExpense = "budget-expense";
+    private const string PairIncomeExpense = "income-expense";
+    private const string UnitMoney = "money";
+    private const string UnitFte = "fte";
+    private const string ModeCumulative = "cumulative";
+    private const string ModeMonthly = "monthly";
+    private const string TypeAll = "all";
+    private const string TypeUnmapped = "unmapped";
 
     [Parameter] public List<YearlyBudgetComparisonDto> Comparisons { get; set; } = new();
     [Parameter] public List<(int PeriodYear, int PeriodMonth)> Months { get; set; } = new();
@@ -307,19 +567,74 @@ else
     private int _compareMonth;
     private bool _showBudget;
     private string _dateField = DateFieldCalc;
+    private string _typeFilter = TypeAll;
+    private string _pair = PairIncomeExpense;
+    private string _unit = UnitMoney;
+    private string _tableUnit = UnitMoney;
+    private string _seriesMode = ModeCumulative;
     private bool _showUnmappedModal;
     private bool _unmappedLoading;
     private List<UnmappedSalaryDepartmentDto> _unmappedDepartments = new();
     private List<UnmappedMeitarTopicDto> _unmappedMeitarTopics = new();
     private List<MeitarPeriodTotalDto> _meitarTotals = new();
     private List<YearlyBudgetComparisonDto> _displayComparisons = new();
+    private Dictionary<int, decimal> _ministryPctByTypeId = new();
+    private bool _assistantTypesLoaded;
     private int? _loadedHebrewYearId;
     private int? _loadedGregorianYear;
     private string _loadedDateField = "";
 
-    private IEnumerable<YearlyBudgetComparisonDto> ComparisonSource =>
-        _displayComparisons.Where(l => _compareMonthYear == 0
-            || (l.PeriodYear == _compareMonthYear && l.PeriodMonth == _compareMonth));
+    private bool FteBlocksMeitar => _unit == UnitFte;
+    private bool PairUsesMeitar => _pair is PairBudgetIncome or PairIncomeExpense;
+
+    private IEnumerable<YearlyBudgetComparisonDto> TypeFilteredComparisons
+    {
+        get
+        {
+            if (_typeFilter == TypeAll)
+                return _displayComparisons;
+            if (_typeFilter == TypeUnmapped)
+                return _displayComparisons.Where(c => c.AssistantTypeId is null);
+            if (int.TryParse(_typeFilter, out var typeId))
+                return _displayComparisons.Where(c => c.AssistantTypeId == typeId);
+            return _displayComparisons;
+        }
+    }
+
+    private IEnumerable<YearlyBudgetComparisonDto> ComparisonSource
+    {
+        get
+        {
+            var filtered = TypeFilteredComparisons;
+
+            // שנתי: full-year totals (chart series mode still changes the trend line)
+            if (_compareMonthYear == 0 && _compareMonth == 0)
+                return filtered;
+
+            // Specific month: חודשי = that month; מצטבר = from year start through that month
+            if (_seriesMode == ModeMonthly)
+                return filtered.Where(l => l.PeriodYear == _compareMonthYear && l.PeriodMonth == _compareMonth);
+
+            var selectedIndex = Months.FindIndex(m =>
+                m.PeriodYear == _compareMonthYear && m.PeriodMonth == _compareMonth);
+            if (selectedIndex < 0)
+                return filtered.Where(l => l.PeriodYear == _compareMonthYear && l.PeriodMonth == _compareMonth);
+
+            var throughMonths = Months.Take(selectedIndex + 1).ToHashSet();
+            return filtered.Where(l => throughMonths.Contains((l.PeriodYear, l.PeriodMonth)));
+        }
+    }
+
+    private List<(string Key, string Name)> TypeOptions =>
+        _displayComparisons
+            .GroupBy(c => c.AssistantTypeId)
+            .OrderBy(g => g.Key is null)
+            .ThenBy(g => g.Select(x => x.AssistantTypeName).FirstOrDefault(n => !string.IsNullOrEmpty(n)) ?? "")
+            .Select(g => (
+                Key: g.Key is null ? TypeUnmapped : g.Key.Value.ToString(),
+                Name: g.Select(x => x.AssistantTypeName).FirstOrDefault(n => !string.IsNullOrEmpty(n))
+                    ?? "לא ממופה"))
+            .ToList();
 
     private List<ComparisonRow> ComparisonRows
     {
@@ -338,6 +653,7 @@ else
                     BudgetAmount = g.Sum(x => x.BudgetAmount),
                     SalaryAmount = g.Sum(x => x.SalaryAmount),
                     MeitarAmount = g.Sum(x => x.MeitarAmount),
+                    ExpectedIncomeAmount = g.Sum(x => x.ExpectedIncomeAmount),
                     BudgetFte = g.Sum(x => x.BudgetFte),
                     SalaryFte = g.Sum(x => x.SalaryFte)
                 })
@@ -348,6 +664,8 @@ else
     private decimal SelectedBudgetAmount => ComparisonRows.Sum(r => r.BudgetAmount);
     private decimal SelectedSalaryAmount => ComparisonRows.Sum(r => r.SalaryAmount);
     private decimal SelectedMeitarAmount => ComparisonRows.Sum(r => r.MeitarAmount);
+    private decimal SelectedExpectedIncomeAmount => ComparisonRows.Sum(r => r.ExpectedIncomeAmount);
+    private decimal SelectedIncomeVariance => ComparisonRows.Sum(r => r.IncomeVariance);
     private decimal SelectedSalaryVariance => ComparisonRows.Sum(r => r.SalaryAmountVariance);
     private decimal SelectedBudgetFte => ComparisonRows.Sum(r => r.BudgetFte);
     private decimal SelectedSalaryFte => ComparisonRows.Sum(r => r.SalaryFte);
@@ -355,8 +673,42 @@ else
 
     protected override async Task OnParametersSetAsync()
     {
+        await EnsureAssistantTypesAsync();
         await EnsureMeitarTotalsAsync();
         RebuildDisplayComparisons();
+    }
+
+    private async Task EnsureAssistantTypesAsync()
+    {
+        if (_assistantTypesLoaded)
+            return;
+
+        try
+        {
+            var response = await ApiService.GetAsync<ApiResponse<List<AssistantTypeDto>>>("assistant-types");
+            _ministryPctByTypeId = (response?.Data ?? new())
+                .Where(t => t.MinistryParticipationPct.HasValue)
+                .ToDictionary(t => t.Id, t => t.MinistryParticipationPct!.Value);
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error loading assistant types for expected income: {ex.Message}");
+            _ministryPctByTypeId = new();
+        }
+        finally
+        {
+            _assistantTypesLoaded = true;
+        }
+    }
+
+    private decimal ResolveExpectedIncome(int? assistantTypeId, decimal salaryAmount)
+    {
+        if (assistantTypeId is null ||
+            !_ministryPctByTypeId.TryGetValue(assistantTypeId.Value, out var pct) ||
+            pct <= 0)
+            return 0m;
+
+        return Math.Round(salaryAmount * pct / 100m, 2, MidpointRounding.AwayFromZero);
     }
 
     private async Task SetDateFieldAsync(string dateField)
@@ -367,6 +719,56 @@ else
         await EnsureMeitarTotalsAsync(force: true);
         RebuildDisplayComparisons();
     }
+
+    private void OnShowBudgetChanged()
+    {
+        if (!_showBudget)
+        {
+            _pair = PairIncomeExpense;
+            _unit = UnitMoney;
+        }
+    }
+
+    private void OnTypeFilterChanged(ChangeEventArgs e)
+    {
+        _typeFilter = e.Value?.ToString() ?? TypeAll;
+    }
+
+    private void SetSeriesMode(string mode)
+    {
+        if (_seriesMode == mode)
+            return;
+        _seriesMode = mode;
+    }
+
+    private void SetPair(string pair)
+    {
+        if (!_showBudget && pair != PairIncomeExpense)
+            return;
+        if (FteBlocksMeitar && pair != PairBudgetExpense)
+            return;
+        _pair = pair;
+    }
+
+    private void SetUnit(string unit)
+    {
+        if (!_showBudget && unit == UnitFte)
+            return;
+        _unit = unit;
+        if (unit == UnitFte && PairUsesMeitar)
+            _pair = PairBudgetExpense;
+    }
+
+    private void SetTableUnit(string unit) => _tableUnit = unit;
+
+    private static string FormatAmount(decimal value, int decimals = 2)
+    {
+        var abs = Math.Abs(value).ToString($"N{decimals}");
+        return value < 0 ? $"-{abs}" : abs;
+    }
+
+    private static string DiffClass(decimal value) =>
+        value < 0 ? "diff-neg" : value > 0 ? "diff-pos" : "diff-zero";
 
     private async Task EnsureMeitarTotalsAsync(bool force = false)
     {
@@ -456,24 +858,31 @@ else
             {
                 baseByKey.TryGetValue(key, out var budgetSalary);
                 meitarByKey.TryGetValue(key, out var meitar);
+                var typeId = key.TypeId == unmappedKey ? (int?)null : key.TypeId;
+                var salaryAmount = budgetSalary?.SalaryAmount ?? 0;
+                var ministryPct = typeId is not null && _ministryPctByTypeId.TryGetValue(typeId.Value, out var pct)
+                    ? pct
+                    : (decimal?)null;
                 return new YearlyBudgetComparisonDto
                 {
                     PeriodYear = key.PeriodYear,
                     PeriodMonth = key.PeriodMonth,
-                    AssistantTypeId = key.TypeId == unmappedKey ? null : key.TypeId,
+                    AssistantTypeId = typeId,
                     AssistantTypeName = budgetSalary?.AssistantTypeName
                         ?? meitar?.AssistantTypeName
                         ?? "לא ממופה",
                     BudgetAmount = budgetSalary?.BudgetAmount ?? 0,
                     BudgetFte = budgetSalary?.BudgetFte ?? 0,
                     BudgetHours = budgetSalary?.BudgetHours ?? 0,
-                    SalaryAmount = budgetSalary?.SalaryAmount ?? 0,
+                    SalaryAmount = salaryAmount,
                     SalaryFte = budgetSalary?.SalaryFte ?? 0,
                     SalaryHours = budgetSalary?.SalaryHours ?? 0,
                     SalaryRowCount = budgetSalary?.SalaryRowCount ?? 0,
                     MeitarAmount = meitar?.Amount ?? 0,
                     MeitarHours = meitar?.Hours ?? 0,
-                    MeitarRowCount = meitar?.RowCount ?? 0
+                    MeitarRowCount = meitar?.RowCount ?? 0,
+                    MinistryParticipationPct = ministryPct,
+                    ExpectedIncomeAmount = ResolveExpectedIncome(typeId, salaryAmount)
                 };
             })
             .ToList();
@@ -553,18 +962,18 @@ else
 
     private static string GetMonthLabel(int month) => month switch
     {
-        1 => "ינואר",
-        2 => "פברואר",
+        1 => "ינו׳",
+        2 => "פבר׳",
         3 => "מרץ",
-        4 => "אפריל",
+        4 => "אפר׳",
         5 => "מאי",
-        6 => "יוני",
-        7 => "יולי",
-        8 => "אוגוסט",
-        9 => "ספטמבר",
-        10 => "אוקטובר",
-        11 => "נובמבר",
-        12 => "דצמבר",
+        6 => "יונ׳",
+        7 => "יול׳",
+        8 => "אוג׳",
+        9 => "ספט׳",
+        10 => "אוק׳",
+        11 => "נוב׳",
+        12 => "דצמ׳",
         _ => month.ToString()
     };
 
@@ -575,8 +984,10 @@ else
         public decimal BudgetAmount { get; set; }
         public decimal SalaryAmount { get; set; }
         public decimal MeitarAmount { get; set; }
+        public decimal ExpectedIncomeAmount { get; set; }
         public decimal BudgetFte { get; set; }
         public decimal SalaryFte { get; set; }
+        public decimal IncomeVariance => MeitarAmount - ExpectedIncomeAmount;
         public decimal SalaryAmountVariance => SalaryAmount - BudgetAmount;
         public decimal SalaryFteVariance => SalaryFte - BudgetFte;
     }
