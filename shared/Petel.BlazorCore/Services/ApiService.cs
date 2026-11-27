@@ -131,7 +131,7 @@ namespace Petel.BlazorCore.Services
                 
                 var response = await client.GetAsync(url);
                 
-                _logger.LogInformation("GET {Endpoint} returned status {StatusCode}", endpoint, response.StatusCode);
+                _logger.LogDebug("GET {Endpoint} returned status {StatusCode}", endpoint, response.StatusCode);
                 
                 if (response.StatusCode == System.Net.HttpStatusCode.Unauthorized)
                 {
@@ -200,7 +200,7 @@ namespace Petel.BlazorCore.Services
                 var url = $"{_baseUrl}/{endpoint}";
                 _logger.LogDebug("GET request to {Url}", url);
                 var response = await client.GetAsync(url);
-                _logger.LogInformation("GET {Endpoint} returned status {StatusCode}", endpoint, response.StatusCode);
+                _logger.LogDebug("GET {Endpoint} returned status {StatusCode}", endpoint, response.StatusCode);
 
                 if (response.StatusCode == System.Net.HttpStatusCode.NotFound)
                 {
@@ -257,7 +257,7 @@ namespace Petel.BlazorCore.Services
                 
                 var response = await client.GetAsync(url);
                 
-                _logger.LogInformation("GET file {Endpoint} returned status {StatusCode}", endpoint, response.StatusCode);
+                _logger.LogDebug("GET file {Endpoint} returned status {StatusCode}", endpoint, response.StatusCode);
                 
                 if (response.StatusCode == System.Net.HttpStatusCode.Unauthorized)
                 {
@@ -820,7 +820,7 @@ namespace Petel.BlazorCore.Services
                 }
 
                 var bytes = await response.Content.ReadAsByteArrayAsync();
-                _logger.LogInformation("POST file {Endpoint} returned {Size} bytes", endpoint, bytes.Length);
+                _logger.LogDebug("POST file {Endpoint} returned {Size} bytes", endpoint, bytes.Length);
                 return bytes;
             }
             catch (ObjectDisposedException ex)
