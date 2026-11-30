@@ -27,7 +27,7 @@
     }
     <SecureButton ActionName="entitlements_personal_upload" ScreenName="@PageName" FunctionName="ShowPersonalEntitlementUploadDialog"
                   OnClick="ShowPersonalEntitlementUploadDialog" CssClass="context-btn">
-        העלאת זכאויות אישיות
+        העלאת אישורי סייעות
     </SecureButton>
     <SecureButton ActionName="entitlements_second_help" ScreenName="@PageName" FunctionName="ShowSecondHelpEntitlementsDialog"
                   OnClick="ShowSecondHelpEntitlementsDialog" CssClass="context-btn">
@@ -239,7 +239,7 @@
                                                 </span>
                                             </td>
                                             <td>@GetInstitutionTypeLabel(item)</td>
-                                            <td>@(item.SchoolName ?? (string.IsNullOrEmpty(item.SourceInstitutionSymbol) ? "—" : $"סמל {item.SourceInstitutionSymbol}"))</td>
+                                            <td>@FormatInstitutionDisplay(item)</td>
                                             <td>@item.AssistantTypeName</td>
                                             <td>@item.Hours @GetHoursUnitLabel(item.HoursUnit)</td>
                                             <td>@item.MinistryParticipationPct.ToString("0.##")%</td>
@@ -457,7 +457,7 @@
                             }
                             <div class="entitlement-detail">
                                 <span class="entitlement-detail-label">מוסד (בית ספר / גן)</span>
-                                <span class="entitlement-detail-value">@(_selectedEntitlement.SchoolName ?? (string.IsNullOrEmpty(_selectedEntitlement.SourceInstitutionSymbol) ? "—" : $"סמל {_selectedEntitlement.SourceInstitutionSymbol}"))</span>
+                                <span class="entitlement-detail-value">@FormatInstitutionDisplay(_selectedEntitlement)</span>
                             </div>
                             <div class="entitlement-detail">
                                 <span class="entitlement-detail-label">כיתה</span>
@@ -842,18 +842,90 @@
                 @if (HasInvalidReason(_resolveItem, "missing_institution"))
                 {
                     <div class="form-group">
-                        <label>מוסד <span class="required">*</span></label>
-                        @if (!string.IsNullOrEmpty(_resolveItem.SourceInstitutionSymbol))
+                        <label>טיפול במוסד <span class="required">*</span></label>
+                        @if (!string.IsNullOrEmpty(_resolveItem.SourceInstitutionName) ||
+                            !string.IsNullOrEmpty(_resolveItem.SourceInstitutionSymbol) ||
+                            !string.IsNullOrEmpty(_resolveItem.SourceCouncilName))
                         {
-                            <small class="form-text text-muted">סמל מהקובץ: @_resolveItem.SourceInstitutionSymbol</small>
+                            <small class="form-text text-muted d-block">
+                                מהקובץ:
+                                @if (!string.IsNullOrEmpty(_resolveItem.SourceInstitutionName))
+                                {
+                                    <span>@_resolveItem.SourceInstitutionName</span>
+                                }
+                                @if (!string.IsNullOrEmpty(_resolveItem.SourceInstitutionSymbol))
+                                {
+                                    <span> (סמל @_resolveItem.SourceInstitutionSymbol)</span>
+                                }
+                                @if (!string.IsNullOrEmpty(_resolveItem.SourceCouncilName))
+                                {
+                                    <span> · רשות @_resolveItem.SourceCouncilName</span>
+                                }
+                            </small>
                         }
-                        <select class="form-control" @bind="_resolveInstitutionId">
-                            <option value="0">— בחר מוסד —</option>
-                            @foreach (var unit in _orgUnits.Where(u => u.IsActive))
+                        <div class="form-group" style="margin-top: 8px;">
+                            <label>
+                                <input type="radio" name="resolveInstitutionMode" checked="@(!_resolveCreateExternal)"
+                                       @onchange="() => _resolveCreateExternal = false" />
+                                קישור למוסד קיים ברשות
+                            </label>
+                            <label style="margin-right: 16px;">
+                                <input type="radio" name="resolveInstitutionMode" checked="@_resolveCreateExternal"
+                                       @onchange="() => _resolveCreateExternal = true" />
+                                רישום מוסד מחוץ לרשות
+                            </label>
+                        </div>
+                        @if (!_resolveCreateExternal)
+                        {
+                            <select class="form-control" @bind="_resolveInstitutionId">
+                                <option value="0">— בחר מוסד —</option>
+                                @foreach (var unit in _orgUnits.Where(u => u.IsActive))
+                                {
+                                    <option value="@unit.Id">
+                                        @unit.Name@(unit.IsExternal && !string.IsNullOrEmpty(unit.LocalityName) ? $" ({unit.LocalityName})" : "")
+                                    </option>
+                                }
+                            </select>
+                        }
+                        else
+                        {
+                            <div class="form-group">
+                                <label>שם מוסד <span class="required">*</span></label>
+                                <input class="form-control" @bind="_resolveExternalName" maxlength="200" />
+                            </div>
+                            <div class="form-group">
+                                <label>סמל מוסד</label>
+                                <input class="form-control" @bind="_resolveExternalSymbol" maxlength="20" />
+                            </div>
+                            <div class="form-group">
+                                <label>רשות / ישוב <span class="required">*</span></label>
+                                <input class="form-control" @bind="_resolveExternalLocality" maxlength="200"
+                                       placeholder="שם הרשות שבה נמצא המוסד" />
+                            </div>
+                            <div class="form-group">
+                                <label>סוג מוסד <span class="required">*</span></label>
+                                <select class="form-control" @bind="_resolveExternalOrgUnitType">
+                                    <option value="school">בית ספר</option>
+                                    <option value="kindergarten">גן ילדים</option>
+                                </select>
+                            </div>
+                            @if (_resolveExternalOrgUnitType == "school")
                             {
-                                <option value="@unit.Id">@unit.Name</option>
+                                <div class="form-group">
+                                    <label>שלב חינוך</label>
+                                    <select class="form-control" @bind="_resolveExternalSchoolLevel">
+                                        <option value="elementary">יסודי</option>
+                                        <option value="high_school">חט״ב + עליונה</option>
+                                    </select>
+                                </div>
                             }
-                        </select>
+                            <div class="form-group">
+                                <label>
+                                    <input type="checkbox" @bind="_resolveExternalIsSpecialEducation" />
+                                    חינוך מיוחד
+                                </label>
+                            </div>
+                        }
                     </div>
                 }
 
@@ -1159,6 +1231,13 @@
     private bool _resolveApprovePupilId;
     private bool _resolveApproveSupportCode;
     private int _resolveInstitutionId;
+    private bool _resolveCreateExternal;
+    private string _resolveExternalName = string.Empty;
+    private string _resolveExternalSymbol = string.Empty;
+    private string _resolveExternalLocality = string.Empty;
+    private string _resolveExternalOrgUnitType = "school";
+    private string _resolveExternalSchoolLevel = "elementary";
+    private bool _resolveExternalIsSpecialEducation;
 
     // Add allocation modal state
     private bool _showAllocationDialog;
@@ -2071,8 +2150,36 @@
         _resolveApprovePupilId = false;
         _resolveApproveSupportCode = false;
         _resolveInstitutionId = item.InstitutionId ?? 0;
+        _resolveCreateExternal = true;
+        _resolveExternalName = item.SourceInstitutionName ?? string.Empty;
+        _resolveExternalSymbol = item.SourceInstitutionSymbol ?? string.Empty;
+        _resolveExternalLocality = item.SourceCouncilName ?? string.Empty;
+        _resolveExternalOrgUnitType = "school";
+        _resolveExternalSchoolLevel = "elementary";
+        _resolveExternalIsSpecialEducation = false;
         _resolveError = string.Empty;
         _showResolveDialog = true;
+    }
+
+    private static string FormatInstitutionDisplay(EntitlementListItemDto item)
+    {
+        if (!string.IsNullOrWhiteSpace(item.SchoolName))
+        {
+            if (item.IsExternalInstitution && !string.IsNullOrWhiteSpace(item.InstitutionLocalityName))
+                return $"{item.SchoolName} ({item.InstitutionLocalityName})";
+            return item.SchoolName;
+        }
+
+        if (!string.IsNullOrWhiteSpace(item.SourceInstitutionName))
+        {
+            return string.IsNullOrWhiteSpace(item.SourceInstitutionSymbol)
+                ? item.SourceInstitutionName
+                : $"{item.SourceInstitutionName} (סמל {item.SourceInstitutionSymbol})";
+        }
+
+        return string.IsNullOrWhiteSpace(item.SourceInstitutionSymbol)
+            ? "—"
+            : $"סמל {item.SourceInstitutionSymbol}";
     }
 
     private void CloseResolveDialog()
@@ -2093,6 +2200,21 @@
             return;
         }
 
+        if (HasInvalidReason(_resolveItem, "missing_institution") && _resolveCreateExternal)
+        {
+            if (string.IsNullOrWhiteSpace(_resolveExternalName))
+            {
+                _resolveError = "יש להזין שם מוסד";
+                return;
+            }
+
+            if (string.IsNullOrWhiteSpace(_resolveExternalLocality))
+            {
+                _resolveError = "יש להזין רשות / ישוב";
+                return;
+            }
+        }
+
         _isSavingResolve = true;
         _resolveError = string.Empty;
         try
@@ -2105,7 +2227,18 @@
                     PupilIdNumber = _resolvePupilId,
                     ApproveInvalidPupilId = _resolveApprovePupilId,
                     ApproveSupportCode = _resolveApproveSupportCode,
-                    InstitutionId = _resolveInstitutionId > 0 ? _resolveInstitutionId : null
+                    InstitutionId = !_resolveCreateExternal && _resolveInstitutionId > 0
+                        ? _resolveInstitutionId
+                        : null,
+                    CreateExternalInstitution = HasInvalidReason(_resolveItem, "missing_institution") && _resolveCreateExternal,
+                    ExternalInstitutionName = _resolveExternalName,
+                    ExternalInstitutionSymbol = _resolveExternalSymbol,
+                    ExternalLocalityName = _resolveExternalLocality,
+                    ExternalOrgUnitType = _resolveExternalOrgUnitType,
+                    ExternalSchoolLevel = _resolveExternalOrgUnitType == "kindergarten"
+                        ? null
+                        : _resolveExternalSchoolLevel,
+                    ExternalIsSpecialEducation = _resolveExternalIsSpecialEducation
                 });
 
             if (response?.Success == true)

@@ -71,6 +71,15 @@ namespace PetelAssistants.Api.Models
         [Column("is_special_education")]
         public bool IsSpecialEducation { get; set; }
 
+        /// <summary>True when the institution is outside the authority (registered for personal entitlements).</summary>
+        [Column("is_external")]
+        public bool IsExternal { get; set; }
+
+        /// <summary>Locality / council name for external institutions (רשות / ישוב).</summary>
+        [Column("locality_name")]
+        [MaxLength(200)]
+        public string? LocalityName { get; set; }
+
         [Column("is_active")]
         public bool IsActive { get; set; } = true;
 

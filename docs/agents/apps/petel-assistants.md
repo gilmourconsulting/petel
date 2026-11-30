@@ -186,27 +186,27 @@ Manual upload from Year Management (`EntitlementUploadModal` → `EntitlementFil
 
 Tables: `entitlement_field_mappings`, `entitlement_upload_processes`; institutions gain `symbol` (סמל מוסד). Action: `yearmanagement_entitlements_upload`. Validity columns + `entitlements_resolve_invalid`: `add-entitlement-validity.sql`. Domain rules: [petel-assistants-domain.md](petel-assistants-domain.md) § Institutional entitlements file upload.
 
-### Personal entitlements file upload (PDF / Excel)
+### Assistant approvals upload (PDF / Excel)
 
-Upload personal (`student_help`) entitlements from the Entitlements screen (`PersonalEntitlementUploadModal` → `PersonalEntitlementUploadController`). PDF is converted via existing `POST api/personalapprovalspdf/convert`, then optionally downloaded, then imported. SQL: `PetelAssistants/SQL/add-personal-entitlement-upload.sql`.
+Unified Entitlements button **העלאת אישורי סייעות** (`PersonalEntitlementUploadModal` → `PersonalEntitlementUploadController`). One PDF may mix personal (`student_help`), school-help (`school_help`), and personal cancellation pages. PDF convert via `POST api/personalapprovalspdf/convert`, then import. SQL: `PetelAssistants/SQL/add-personal-entitlement-upload.sql`.
 
 | Endpoint | Purpose |
 |---|---|
-| `GET/PUT api/personalentitlementupload/mapping` | Entity-level personal column map |
+| `GET/PUT api/personalentitlementupload/mapping` | Entity-level column map |
 | `POST api/personalentitlementupload/preview` | Headers + suggested/saved mappings |
-| `POST api/personalentitlementupload/upload` | Multipart file + mapping + `yearId` + `saveMapping` → counts + invalid list + orphan list |
-| `POST api/personalentitlementupload/cancel-orphans` | Logical cancel (version) for selected orphan personal entitlement ids |
-| `POST api/personalapprovalspdf/convert` | PDF → Excel (reuse; no entitlement DB writes) |
+| `POST api/personalentitlementupload/upload` | Multipart file + mapping + `yearId` + `saveMapping` → counts (`created`/`versioned`/`skipped`/`cancelled`/`invalid`) + orphan list |
+| `POST api/personalentitlementupload/cancel-orphans` | Logical cancel (version) for selected orphan `student_help` / `school_help` ids |
+| `POST api/personalapprovalspdf/convert` | PDF → Excel (no entitlement DB writes) |
 
-Tables: `personal_entitlement_field_mappings`; process audit reuses `entitlement_upload_processes`. Actions: `entitlements_personal_upload`, `entitlements_resolve_invalid`. Domain rules: [petel-assistants-domain.md](petel-assistants-domain.md) § Personal entitlements file upload.
+Tables: `personal_entitlement_field_mappings`; process audit reuses `entitlement_upload_processes`. Optional `entitlements.approval_date` from PDF `תאריך אישור` (`add-entitlement-approval-date.sql`). Actions: `entitlements_personal_upload`, `entitlements_resolve_invalid`. Domain rules: [petel-assistants-domain.md](petel-assistants-domain.md) § Assistant approvals upload.
 
-### Personal approvals PDF → Excel (convert)
+### Assistant approvals PDF → Excel (convert)
 
-Convert Ministry “אישור תומכת חינוך אישית” PDF (one approval per page) to Excel. Used by the personal entitlement upload wizard; convert alone does not write entitlements.
+Convert mixed Ministry approval PDFs (personal / school-help / personal cancellation; one letter per page, school-help may emit multiple period rows) to Excel. Used by the approvals upload wizard; convert alone does not write entitlements.
 
 | Piece | Location |
 |---|---|
-| UI entry | Entitlements upload wizard (PDF branch) |
+| UI entry | Entitlements → העלאת אישורי סייעות (PDF branch) |
 | API | `PersonalApprovalsPdfController` → `POST api/personalapprovalspdf/convert` (multipart `file`, max ~20MB, `.pdf` only) |
 | Parser | `PersonalApprovalsPdfParser` (PdfPig + ClosedXML write) |
 | SQL action | `PetelAssistants/SQL/add-personal-approvals-pdf-action.sql` → `entitlements_personal_approvals_pdf` (legacy; UI uses `entitlements_personal_upload`) |
@@ -214,9 +214,9 @@ Convert Ministry “אישור תומכת חינוך אישית” PDF (one appr
 
 **Response:** `{ success, fileName, contentBase64, rowCount, errorCount, errors[] }`.
 
-**Excel columns (order):** תאריך אישור, שם רשות, סמל רשות, שם פרטי, שם משפחה, ת.ז. תלמיד, קוד תומכת חינוך, מסגרת, שם מוסד, סמל מוסד, שעות, מתאריך, עד תאריך, השתתפות הרשות (Excel `%` number format).
+**Excel columns (order):** סוג אישור, סטטוס, תאריך אישור, שם רשות, סמל רשות, שם פרטי, שם משפחה, ת.ז. תלמיד, קוד תומכת חינוך, מסגרת, שם מוסד, סמל מוסד, שעות, מתאריך, עד תאריך, השתתפות הרשות (Excel `%` number format).
 
-Domain/extraction rules: [petel-assistants-domain.md](petel-assistants-domain.md) § Personal entitlements file upload. Screen map: [year-management-screens.md](../../PetelAssistants/docs/year-management-screens.md).
+Domain/extraction rules: [petel-assistants-domain.md](petel-assistants-domain.md) § Assistant approvals upload. Screen map: [year-management-screens.md](../../PetelAssistants/docs/year-management-screens.md).
 
 ## Meitar period retrieve
 

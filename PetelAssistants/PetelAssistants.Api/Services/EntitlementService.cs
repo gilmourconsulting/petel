@@ -10,17 +10,20 @@ namespace PetelAssistants.Api.Services
     {
         private readonly AssistDbContext _context;
         private readonly SharedDbContext _sharedContext;
+        private readonly OrgUnitService _orgUnitService;
         private readonly IAttributeCache _attributeCache;
         private readonly ILogger<EntitlementService> _logger;
 
         public EntitlementService(
             AssistDbContext context,
             SharedDbContext sharedContext,
+            OrgUnitService orgUnitService,
             IAttributeCache attributeCache,
             ILogger<EntitlementService> logger)
         {
             _context = context;
             _sharedContext = sharedContext;
+            _orgUnitService = orgUnitService;
             _attributeCache = attributeCache;
             _logger = logger;
         }
@@ -360,6 +363,7 @@ namespace PetelAssistants.Api.Services
                 AssistantTypeId          = request.AssistantTypeId,
                 StartDate                = startDate,
                 EndDate                  = endDate,
+                ApprovalDate             = request.ApprovalDate,
                 Hours                    = request.Hours,
                 HoursUnit                = request.HoursUnit,
                 MinistryParticipationPct = request.MinistryParticipationPct,
@@ -377,6 +381,8 @@ namespace PetelAssistants.Api.Services
                 IsValid                  = uploadValidity?.IsValid ?? true,
                 InvalidReasons           = uploadValidity?.ReasonsCsv,
                 SourceInstitutionSymbol  = uploadValidity?.SourceInstitutionSymbol,
+                SourceInstitutionName    = uploadValidity?.SourceInstitutionName,
+                SourceCouncilName        = uploadValidity?.SourceCouncilName,
                 SourceSupportCode        = uploadValidity?.SourceSupportCode,
                 UserId                   = userId,
                 UpdateUser               = userId,
@@ -751,6 +757,7 @@ namespace PetelAssistants.Api.Services
             DateOnly endDate,
             string pupilFirstName,
             string pupilLastName,
+            DateOnly? approvalDate = null,
             EntitlementUploadValidity? uploadValidity = null)
         {
             ValidateHoursUnit(hoursUnit);
@@ -803,8 +810,82 @@ namespace PetelAssistants.Api.Services
                 newVersion.MinistryParticipationPct = ministryParticipationPct;
                 newVersion.StartDate = startDate;
                 newVersion.EndDate = endDate;
+                newVersion.ApprovalDate = approvalDate;
                 newVersion.PupilFirstName = firstName;
                 newVersion.PupilLastName = lastName;
+                if (uploadValidity != null)
+                    ApplyUploadValidity(newVersion, uploadValidity);
+            });
+        }
+
+        /// <summary>
+        /// School-help PDF/approvals upload version — may change hours/institution/dates/participation
+        /// (no pupil fields).
+        /// </summary>
+        public async Task ApplySchoolHelpUploadVersionAsync(
+            int? userId,
+            int entitlementId,
+            int? institutionId,
+            decimal hours,
+            string hoursUnit,
+            decimal ministryParticipationPct,
+            DateOnly startDate,
+            DateOnly endDate,
+            DateOnly? approvalDate = null,
+            EntitlementUploadValidity? uploadValidity = null)
+        {
+            ValidateHoursUnit(hoursUnit);
+
+            if (hours <= 0)
+                throw new InvalidOperationException("מספר שעות חייב להיות גדול מאפס");
+
+            if (ministryParticipationPct < 0 || ministryParticipationPct > 100)
+                throw new InvalidOperationException("אחוז השתתפות משרד החינוך חייב להיות בין 0 ל-100");
+
+            var entitlement = await _context.Entitlements.FirstOrDefaultAsync(e => e.Id == entitlementId)
+                ?? throw new InvalidOperationException("זכאות לא נמצאה");
+
+            if (!entitlement.IsLastVersion)
+                throw new InvalidOperationException("ניתן לערוך רק את הגרסה האחרונה של הזכאות");
+
+            if (entitlement.IsCancelled)
+                throw new InvalidOperationException("לא ניתן לערוך זכאות שבוטלה");
+
+            if (entitlement.MasterEntitlementId <= 0)
+                entitlement.MasterEntitlementId = entitlement.Id;
+
+            var assistantType = await LoadAssistantTypeAsync(entitlement.AssistantTypeId, requireActive: false);
+            if (!string.Equals(assistantType.Name, "school_help", StringComparison.Ordinal))
+                throw new InvalidOperationException("גרסת העלאת תגבור מוסדי מותרת רק לזכאות school_help");
+
+            var year = await LoadHebrewYearAsync(entitlement.HebrewYearId, requireActive: false);
+            ValidateDates(startDate, endDate, year);
+
+            if (institutionId.HasValue)
+                await ValidateInstitutionInYearAsync(entitlement.HebrewYearId, institutionId.Value);
+
+            await ValidateNoOverlapAsync(
+                excludeMasterId: entitlement.MasterEntitlementId,
+                assistantType,
+                startDate,
+                endDate,
+                institutionId,
+                className: null,
+                pupilIdNumber: null);
+
+            await CreateNewEntitlementVersionAsync(entitlement, userId, newVersion =>
+            {
+                newVersion.InstitutionId = institutionId;
+                newVersion.Hours = hours;
+                newVersion.HoursUnit = hoursUnit;
+                newVersion.MinistryParticipationPct = ministryParticipationPct;
+                newVersion.StartDate = startDate;
+                newVersion.EndDate = endDate;
+                newVersion.ApprovalDate = approvalDate;
+                newVersion.PupilIdNumber = null;
+                newVersion.PupilFirstName = null;
+                newVersion.PupilLastName = null;
+                newVersion.ClassName = null;
                 if (uploadValidity != null)
                     ApplyUploadValidity(newVersion, uploadValidity);
             });
@@ -870,10 +951,43 @@ namespace PetelAssistants.Api.Services
 
             if (remaining.Contains(EntitlementInvalidReasons.MissingInstitution))
             {
-                if (!request.InstitutionId.HasValue || request.InstitutionId.Value <= 0)
-                    throw new InvalidOperationException("יש לבחור מוסד");
+                if (request.CreateExternalInstitution)
+                {
+                    var externalName = !string.IsNullOrWhiteSpace(request.ExternalInstitutionName)
+                        ? request.ExternalInstitutionName.Trim()
+                        : entitlement.SourceInstitutionName?.Trim();
+                    if (string.IsNullOrWhiteSpace(externalName))
+                        throw new InvalidOperationException("יש להזין שם מוסד");
 
-                await ValidateInstitutionInYearAsync(entitlement.HebrewYearId, request.InstitutionId.Value);
+                    var externalSymbol = !string.IsNullOrWhiteSpace(request.ExternalInstitutionSymbol)
+                        ? request.ExternalInstitutionSymbol.Trim()
+                        : entitlement.SourceInstitutionSymbol;
+
+                    institutionId = await _orgUnitService.CreateOrgUnitAsync(
+                        entitlement.EntityId,
+                        userId,
+                        entitlement.HebrewYearId,
+                        new CreateOrgUnitRequest
+                        {
+                            Name = externalName,
+                            Symbol = externalSymbol,
+                            OrgUnitType = string.IsNullOrWhiteSpace(request.ExternalOrgUnitType)
+                                ? InstitutionTypes.School
+                                : request.ExternalOrgUnitType,
+                            SchoolLevel = request.ExternalSchoolLevel,
+                            IsSpecialEducation = request.ExternalIsSpecialEducation,
+                            IsExternal = true,
+                            LocalityName = request.ExternalLocalityName
+                        });
+                }
+                else
+                {
+                    if (!request.InstitutionId.HasValue || request.InstitutionId.Value <= 0)
+                        throw new InvalidOperationException("יש לבחור מוסד או לרשום מוסד מחוץ לרשות");
+
+                    await ValidateInstitutionInYearAsync(entitlement.HebrewYearId, request.InstitutionId.Value);
+                    institutionId = request.InstitutionId.Value;
+                }
 
                 if (!isPersonal)
                 {
@@ -883,7 +997,7 @@ namespace PetelAssistants.Api.Services
                                     && e.MasterEntitlementId != entitlement.MasterEntitlementId
                                     && e.HebrewYearId == entitlement.HebrewYearId
                                     && e.AssistantTypeId == entitlement.AssistantTypeId
-                                    && e.InstitutionId == request.InstitutionId.Value
+                                    && e.InstitutionId == institutionId
                                     && e.ClassName == entitlement.ClassName)
                         .AnyAsync();
                     if (conflict)
@@ -891,7 +1005,6 @@ namespace PetelAssistants.Api.Services
                             "קיימת כבר זכאות לאותו מוסד וסוג (וכיתה) — יש לבטל אחת מהן לפני הקישור");
                 }
 
-                institutionId = request.InstitutionId.Value;
                 remaining.Remove(EntitlementInvalidReasons.MissingInstitution);
             }
 
@@ -937,6 +1050,7 @@ namespace PetelAssistants.Api.Services
                 AssistantTypeId          = existing.AssistantTypeId,
                 StartDate                = existing.StartDate,
                 EndDate                  = existing.EndDate,
+                ApprovalDate             = existing.ApprovalDate,
                 Hours                    = existing.Hours,
                 HoursUnit                = existing.HoursUnit,
                 MinistryParticipationPct = existing.MinistryParticipationPct,
@@ -949,6 +1063,8 @@ namespace PetelAssistants.Api.Services
                 IsValid                  = existing.IsValid,
                 InvalidReasons           = existing.InvalidReasons,
                 SourceInstitutionSymbol  = existing.SourceInstitutionSymbol,
+                SourceInstitutionName    = existing.SourceInstitutionName,
+                SourceCouncilName        = existing.SourceCouncilName,
                 SourceSupportCode        = existing.SourceSupportCode,
                 ValidityResolvedAt       = existing.ValidityResolvedAt,
                 ValidityResolvedUser     = existing.ValidityResolvedUser,
@@ -1134,14 +1250,24 @@ namespace PetelAssistants.Api.Services
                 .GroupBy(s => (s.HebrewYearId, s.InstitutionId))
                 .ToDictionary(
                     g => g.Key,
-                    g => (Name: g.First().Name, TypeName: g.First().InstitutionType, SchoolLevel: g.First().SchoolLevel));
+                    g => (
+                        Name: g.First().Name,
+                        TypeName: g.First().InstitutionType,
+                        SchoolLevel: g.First().SchoolLevel,
+                        IsExternal: g.First().IsExternal,
+                        LocalityName: g.First().LocalityName));
 
             var masterFallback = institutionIds.Count == 0
-                ? new Dictionary<int, (string Name, string TypeName, string? SchoolLevel)>()
+                ? new Dictionary<int, (string Name, string TypeName, string? SchoolLevel, bool IsExternal, string? LocalityName)>()
                 : await _context.Institutions
                     .AsNoTracking()
                     .Where(e => institutionIds.Contains(e.Id))
-                    .ToDictionaryAsync(e => e.Id, e => (Name: e.Name, TypeName: e.InstitutionType, SchoolLevel: e.SchoolLevel));
+                    .ToDictionaryAsync(e => e.Id, e => (
+                        Name: e.Name,
+                        TypeName: e.InstitutionType,
+                        SchoolLevel: e.SchoolLevel,
+                        IsExternal: e.IsExternal,
+                        LocalityName: e.LocalityName));
 
             var classifications = classificationIds.Count == 0
                 ? new Dictionary<int, string>()
@@ -1154,7 +1280,7 @@ namespace PetelAssistants.Api.Services
 
             return items.Select(item =>
             {
-                (string Name, string TypeName, string? SchoolLevel) school = default;
+                (string Name, string TypeName, string? SchoolLevel, bool IsExternal, string? LocalityName) school = default;
                 var hasSchool = item.InstitutionId.HasValue &&
                     (schoolsByYear.TryGetValue((item.HebrewYearId, item.InstitutionId.Value), out school)
                      || masterFallback.TryGetValue(item.InstitutionId.Value, out school));
@@ -1182,6 +1308,7 @@ namespace PetelAssistants.Api.Services
                     AssistantTypeCode        = atype?.Name,
                     StartDate                = item.StartDate,
                     EndDate                  = item.EndDate,
+                    ApprovalDate             = item.ApprovalDate,
                     Hours                    = item.Hours,
                     HoursUnit                = item.HoursUnit,
                     MinistryParticipationPct = item.MinistryParticipationPct,
@@ -1189,6 +1316,8 @@ namespace PetelAssistants.Api.Services
                     SchoolName               = hasSchool ? school.Name : null,
                     OrgUnitType              = hasSchool ? school.TypeName : null,
                     SchoolLevel              = hasSchool ? school.SchoolLevel : null,
+                    IsExternalInstitution    = hasSchool && school.IsExternal,
+                    InstitutionLocalityName  = hasSchool ? school.LocalityName : null,
                     ClassName                = item.ClassName,
                     ClassClassificationId    = item.ClassClassificationId,
                     ClassClassificationName  = classificationName,
@@ -1201,6 +1330,8 @@ namespace PetelAssistants.Api.Services
                     InvalidReasons           = item.InvalidReasons,
                     InvalidReasonsDisplay    = EntitlementInvalidReasons.ToHebrewList(item.InvalidReasons),
                     SourceInstitutionSymbol  = item.SourceInstitutionSymbol,
+                    SourceInstitutionName    = item.SourceInstitutionName,
+                    SourceCouncilName        = item.SourceCouncilName,
                     SourceSupportCode        = item.SourceSupportCode,
                     ValidityResolvedReason   = item.ValidityResolvedReason,
                     ValidityResolvedAt       = item.ValidityResolvedAt,
@@ -1334,6 +1465,8 @@ namespace PetelAssistants.Api.Services
             target.IsValid = validity.IsValid;
             target.InvalidReasons = validity.ReasonsCsv;
             target.SourceInstitutionSymbol = validity.SourceInstitutionSymbol;
+            target.SourceInstitutionName = validity.SourceInstitutionName;
+            target.SourceCouncilName = validity.SourceCouncilName;
             target.SourceSupportCode = validity.SourceSupportCode;
         }
 

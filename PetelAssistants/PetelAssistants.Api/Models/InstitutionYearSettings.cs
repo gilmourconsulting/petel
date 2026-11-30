@@ -48,6 +48,13 @@ namespace PetelAssistants.Api.Models
         [Column("is_special_education")]
         public bool IsSpecialEducation { get; set; }
 
+        [Column("is_external")]
+        public bool IsExternal { get; set; }
+
+        [Column("locality_name")]
+        [MaxLength(200)]
+        public string? LocalityName { get; set; }
+
         [Column("school_days_per_week")]
         public decimal SchoolDaysPerWeek { get; set; }
 

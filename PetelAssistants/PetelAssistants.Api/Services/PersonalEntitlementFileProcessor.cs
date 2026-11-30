@@ -12,6 +12,7 @@ namespace PetelAssistants.Api.Services
     public class PersonalEntitlementFileProcessor
     {
         private const string TypeStudentHelp = "student_help";
+        private const string TypeSchoolHelp = "school_help";
 
         private readonly AssistDbContext _context;
         private readonly SharedDbContext _sharedContext;
@@ -32,25 +33,29 @@ namespace PetelAssistants.Api.Services
 
         public static Dictionary<string, string> GetAvailableFields() => new()
         {
+            { "approval_kind", "סוג אישור" },
+            { "approval_status", "סטטוס" },
             { "pupil_id_number", "ת.ז. תלמיד" },
             { "pupil_first_name", "שם פרטי" },
             { "pupil_last_name", "שם משפחה" },
             { "institution_symbol", "סמל מוסד" },
+            { "institution_name", "שם מוסד" },
+            { "council_name", "שם רשות" },
             { "hours", "שעות" },
             { "authority_participation_pct", "השתתפות הרשות" },
             { "start_date", "מתאריך" },
             { "end_date", "עד תאריך" },
+            { "approval_date", "תאריך אישור" },
             { "support_code", "קוד תומכת חינוך" },
             { "ignore", "התעלם" }
         };
 
         public static string? ValidateMapping(Dictionary<string, string> mapping)
         {
+            // Core columns always required. Pupil columns remain required for backward-compatible
+            // Excel files that are student_help-only; school_help/cancel rows may leave them blank.
             string[] required =
             [
-                "pupil_id_number",
-                "pupil_first_name",
-                "pupil_last_name",
                 "institution_symbol",
                 "hours",
                 "authority_participation_pct",
@@ -62,6 +67,18 @@ namespace PetelAssistants.Api.Services
             {
                 if (!mapping.ContainsKey(field) || string.IsNullOrWhiteSpace(mapping[field]))
                     return $"יש למפות את השדה: {GetAvailableFields().GetValueOrDefault(field, field)}";
+            }
+
+            var hasKind = mapping.ContainsKey("approval_kind") &&
+                          !string.IsNullOrWhiteSpace(mapping["approval_kind"]);
+            if (!hasKind)
+            {
+                string[] pupilRequired = ["pupil_id_number", "pupil_first_name", "pupil_last_name"];
+                foreach (var field in pupilRequired)
+                {
+                    if (!mapping.ContainsKey(field) || string.IsNullOrWhiteSpace(mapping[field]))
+                        return $"יש למפות את השדה: {GetAvailableFields().GetValueOrDefault(field, field)}";
+                }
             }
 
             var headers = mapping.Values.Where(v => !string.IsNullOrWhiteSpace(v)).ToList();
@@ -76,14 +93,19 @@ namespace PetelAssistants.Api.Services
             var mappings = new Dictionary<string, string>();
             var fieldPatterns = new Dictionary<string, string[]>
             {
+                { "approval_kind", ["סוג אישור", "approval_kind", "assistant_type"] },
+                { "approval_status", ["סטטוס", "approval_status", "status"] },
                 { "pupil_id_number", ["ת.ז. תלמיד", "ת.ז", "תז תלמיד", "pupil_id", "student_id"] },
                 { "pupil_first_name", ["שם פרטי", "first_name", "pupil_first_name"] },
                 { "pupil_last_name", ["שם משפחה", "last_name", "pupil_last_name"] },
                 { "institution_symbol", ["סמל מוסד", "סמל", "symbol", "institution_symbol"] },
+                { "institution_name", ["שם מוסד", "institution_name", "institution name"] },
+                { "council_name", ["שם רשות", "council_name", "רשות"] },
                 { "hours", ["שעות", "hours"] },
                 { "authority_participation_pct", ["השתתפות הרשות", "השתתפות", "participation"] },
                 { "start_date", ["מתאריך", "תאריך התחלה", "start_date"] },
                 { "end_date", ["עד תאריך", "תאריך סיום", "end_date"] },
+                { "approval_date", ["תאריך אישור", "approval_date"] },
                 { "support_code", ["קוד תומכת חינוך", "קוד תומכת", "support_code"] }
             };
 
@@ -100,6 +122,12 @@ namespace PetelAssistants.Api.Services
                     if (field.Key == "institution_symbol" &&
                         (normalized.Contains("שם") || normalized.Contains("name") || normalized.Contains("רשות")))
                         continue;
+                    if (field.Key == "institution_name" &&
+                        (normalized.Contains("רשות") || normalized.Contains("סמל") || normalized.Contains("symbol")))
+                        continue;
+                    if (field.Key == "council_name" &&
+                        (normalized.Contains("מוסד") || normalized.Contains("סמל")))
+                        continue;
                     if (field.Key == "pupil_first_name" && normalized.Contains("משפחה"))
                         continue;
                     if (field.Key == "pupil_last_name" && normalized.Contains("פרטי"))
@@ -109,10 +137,17 @@ namespace PetelAssistants.Api.Services
                         continue;
                     if (field.Key == "end_date" && normalized.Contains("מתאריך"))
                         continue;
+                    if (field.Key == "approval_date" &&
+                        (normalized.Contains("מתאריך") || normalized.Contains("עד")))
+                        continue;
                     if (field.Key == "hours" &&
                         (normalized.Contains("משרה") || normalized.Contains("שנתי")))
                         continue;
                     if (field.Key == "support_code" && normalized.Contains("סוג"))
+                        continue;
+                    if (field.Key == "approval_kind" && normalized.Contains("סטטוס"))
+                        continue;
+                    if (field.Key == "approval_status" && normalized.Contains("סוג"))
                         continue;
 
                     if (!mappings.ContainsKey(header))
@@ -213,26 +248,36 @@ namespace PetelAssistants.Api.Services
                 .FirstOrDefaultAsync(t => t.Name == TypeStudentHelp && t.IsActive)
                 ?? throw new InvalidOperationException("סוג סייעת student_help לא נמצא במערכת");
 
+            var schoolHelp = await _sharedContext.AssistantTypes.AsNoTracking()
+                .FirstOrDefaultAsync(t => t.Name == TypeSchoolHelp && t.IsActive)
+                ?? throw new InvalidOperationException("סוג סייעת school_help לא נמצא במערכת");
+
             var institutions = await _context.InstitutionYearSettings.AsNoTracking()
                 .Where(s => s.HebrewYearId == yearId && s.Symbol != null && s.Symbol != string.Empty)
-                .Select(s => new { Id = s.InstitutionId, s.Symbol, s.Name })
+                .Select(s => new InstitutionRef(s.InstitutionId, s.Symbol!, s.Name ?? string.Empty))
                 .ToListAsync();
 
             var institutionBySymbol = institutions
-                .GroupBy(i => NormalizeSymbol(i.Symbol!), StringComparer.OrdinalIgnoreCase)
+                .GroupBy(i => NormalizeSymbol(i.Symbol), StringComparer.OrdinalIgnoreCase)
                 .ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
 
+            var typeIds = new[] { studentHelp.Id, schoolHelp.Id };
             var existing = await _context.Entitlements
                 .Where(e => e.HebrewYearId == yearId
-                            && e.AssistantTypeId == studentHelp.Id
+                            && typeIds.Contains(e.AssistantTypeId)
                             && e.IsLastVersion
                             && !e.IsCancelled)
                 .ToListAsync();
 
             var existingByPupil = existing
-                .Where(e => !string.IsNullOrWhiteSpace(e.PupilIdNumber))
+                .Where(e => e.AssistantTypeId == studentHelp.Id && !string.IsNullOrWhiteSpace(e.PupilIdNumber))
                 .GroupBy(e => e.PupilIdNumber!, StringComparer.Ordinal)
                 .ToDictionary(g => g.Key, g => g.First(), StringComparer.Ordinal);
+
+            var existingBySchoolKey = existing
+                .Where(e => e.AssistantTypeId == schoolHelp.Id)
+                .GroupBy(e => BuildSchoolKey(e.InstitutionId, e.SourceInstitutionSymbol, e.StartDate))
+                .ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
 
             var now = DateTime.UtcNow;
             var process = new EntitlementUploadProcess
@@ -253,10 +298,16 @@ namespace PetelAssistants.Api.Services
             await _context.SaveChangesAsync();
 
             var result = new PersonalEntitlementFileProcessingResult { ProcessId = process.Id };
-            var seenKeys = new HashSet<string>(StringComparer.Ordinal);
+            var seenStudentKeys = new HashSet<string>(StringComparer.Ordinal);
+            var seenSchoolKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
-            var fileDuplicates = new HashSet<string>(
-                rows.Where(r => !r.ParseError)
+            var upsertRows = rows.Where(r => !r.IsCancellation).ToList();
+            var cancelRows = rows.Where(r => r.IsCancellation).ToList();
+            var hadStudentApproval = upsertRows.Any(r => r.ApprovalKind == ApprovalKinds.StudentHelp);
+            var hadSchoolApproval = upsertRows.Any(r => r.ApprovalKind == ApprovalKinds.SchoolHelp);
+
+            var studentDupes = new HashSet<string>(
+                upsertRows.Where(r => !r.ParseError && r.ApprovalKind == ApprovalKinds.StudentHelp)
                     .Select(r => NormalizePupilId(r.PupilIdNumber))
                     .Where(id => !string.IsNullOrEmpty(id))
                     .GroupBy(id => id, StringComparer.Ordinal)
@@ -264,7 +315,18 @@ namespace PetelAssistants.Api.Services
                     .Select(g => g.Key),
                 StringComparer.Ordinal);
 
-            foreach (var row in rows)
+            var schoolDupes = new HashSet<string>(
+                upsertRows.Where(r => !r.ParseError && r.ApprovalKind == ApprovalKinds.SchoolHelp)
+                    .Select(r => BuildSchoolKey(
+                        null,
+                        NormalizeSymbol(r.InstitutionSymbol),
+                        r.StartDate ?? default))
+                    .GroupBy(k => k, StringComparer.OrdinalIgnoreCase)
+                    .Where(g => g.Count() > 1)
+                    .Select(g => g.Key),
+                StringComparer.OrdinalIgnoreCase);
+
+            foreach (var row in upsertRows)
             {
                 try
                 {
@@ -275,187 +337,101 @@ namespace PetelAssistants.Api.Services
                         continue;
                     }
 
-                    var (pupilId, idHardError, idInvalid) = _entitlementService.EvaluatePupilId(row.PupilIdNumber);
-                    if (idHardError != null || string.IsNullOrEmpty(pupilId))
+                    if (row.ApprovalKind == ApprovalKinds.SchoolHelp)
                     {
-                        result.Errors++;
-                        result.ErrorList.Add($"שורה {row.RowNumber}: {idHardError ?? "תעודת זהות תלמיד נדרשת"}");
-                        continue;
+                        await ProcessSchoolHelpRowAsync(
+                            entityId, userId, yearId, row, schoolHelp.Id,
+                            institutionBySymbol, existingBySchoolKey,
+                            schoolDupes, seenSchoolKeys, result);
                     }
-
-                    if (fileDuplicates.Contains(pupilId))
+                    else
                     {
-                        result.Errors++;
-                        result.ErrorList.Add($"שורה {row.RowNumber}: ת.ז. {pupilId} מופיעה יותר מפעם אחת בקובץ");
-                        continue;
+                        await ProcessStudentHelpRowAsync(
+                            entityId, userId, yearId, row, studentHelp.Id,
+                            institutionBySymbol, existingByPupil,
+                            studentDupes, seenStudentKeys, result);
                     }
-
-                    if (string.IsNullOrWhiteSpace(row.PupilFirstName) || string.IsNullOrWhiteSpace(row.PupilLastName))
-                    {
-                        result.Errors++;
-                        result.ErrorList.Add($"שורה {row.RowNumber}: שם פרטי ושם משפחה נדרשים");
-                        continue;
-                    }
-
-                    var symbol = NormalizeSymbol(row.InstitutionSymbol);
-                    institutionBySymbol.TryGetValue(symbol, out var institution);
-                    int? institutionId = institution?.Id;
-
-                    if (row.Hours <= 0)
-                    {
-                        result.Errors++;
-                        result.ErrorList.Add($"שורה {row.RowNumber}: שעות חייבות להיות גדולות מאפס");
-                        continue;
-                    }
-
-                    if (row.AuthorityParticipationPct < 0 || row.AuthorityParticipationPct > 100)
-                    {
-                        result.Errors++;
-                        result.ErrorList.Add($"שורה {row.RowNumber}: אחוז השתתפות הרשות חייב להיות בין 0 ל-100");
-                        continue;
-                    }
-
-                    if (!row.StartDate.HasValue || !row.EndDate.HasValue)
-                    {
-                        result.Errors++;
-                        result.ErrorList.Add($"שורה {row.RowNumber}: תאריכי התחלה וסיום נדרשים");
-                        continue;
-                    }
-
-                    var weeklyHours = Round2(row.Hours);
-                    var ministryPct = Round2(100m - row.AuthorityParticipationPct);
-                    if (ministryPct < 0 || ministryPct > 100)
-                    {
-                        result.Errors++;
-                        result.ErrorList.Add($"שורה {row.RowNumber}: אחוז השתתפות משרד מחושב אינו תקין");
-                        continue;
-                    }
-
-                    var firstName = row.PupilFirstName.Trim();
-                    var lastName = row.PupilLastName.Trim();
-                    var startDate = row.StartDate.Value;
-                    var endDate = row.EndDate.Value;
-
-                    var validity = BuildPersonalValidity(idInvalid, row, symbol, institutionId);
-                    if (!validity.IsValid)
-                    {
-                        result.Invalid++;
-                        result.InvalidList.Add(
-                            $"שורה {row.RowNumber}: יובאה כלא תקינה — {EntitlementInvalidReasons.ToHebrewList(validity.ReasonsCsv)}");
-                    }
-
-                    seenKeys.Add(pupilId);
-
-                    if (existingByPupil.TryGetValue(pupilId, out var current))
-                    {
-                        var exact =
-                            current.Hours == weeklyHours &&
-                            current.HoursUnit == HoursUnits.Weekly &&
-                            current.MinistryParticipationPct == ministryPct &&
-                            current.InstitutionId == institutionId &&
-                            current.StartDate == startDate &&
-                            current.EndDate == endDate &&
-                            string.Equals(current.PupilFirstName, firstName, StringComparison.Ordinal) &&
-                            string.Equals(current.PupilLastName, lastName, StringComparison.Ordinal) &&
-                            current.IsValid == validity.IsValid &&
-                            string.Equals(current.InvalidReasons, validity.ReasonsCsv, StringComparison.Ordinal);
-
-                        if (exact)
-                        {
-                            result.Skipped++;
-                            continue;
-                        }
-
-                        await _entitlementService.ApplyPersonalUploadVersionAsync(
-                            userId,
-                            current.Id,
-                            institutionId,
-                            weeklyHours,
-                            HoursUnits.Weekly,
-                            ministryPct,
-                            startDate,
-                            endDate,
-                            firstName,
-                            lastName,
-                            validity);
-
-                        var refreshed = await _context.Entitlements
-                            .FirstAsync(e => e.MasterEntitlementId == current.MasterEntitlementId && e.IsLastVersion);
-                        existingByPupil[pupilId] = refreshed;
-                        result.Versioned++;
-                        continue;
-                    }
-
-                    await _entitlementService.CreateEntitlementAsync(
-                        entityId,
-                        userId,
-                        new CreateEntitlementRequest
-                        {
-                            HebrewYearId = yearId,
-                            AssistantTypeId = studentHelp.Id,
-                            StartDate = startDate,
-                            EndDate = endDate,
-                            Hours = weeklyHours,
-                            HoursUnit = HoursUnits.Weekly,
-                            MinistryParticipationPct = ministryPct,
-                            InstitutionId = institutionId,
-                            PupilIdNumber = pupilId,
-                            PupilFirstName = firstName,
-                            PupilLastName = lastName
-                        },
-                        validity);
-
-                    var created = await _context.Entitlements
-                        .FirstAsync(e => e.HebrewYearId == yearId
-                                         && e.AssistantTypeId == studentHelp.Id
-                                         && e.PupilIdNumber == pupilId
-                                         && e.IsLastVersion
-                                         && !e.IsCancelled);
-                    existingByPupil[pupilId] = created;
-                    result.Created++;
                 }
                 catch (InvalidOperationException ex)
                 {
                     result.Errors++;
                     result.ErrorList.Add($"שורה {row.RowNumber}: {ex.Message}");
-                    _logger.LogWarning(ex, "Personal entitlement row {Row} failed", row.RowNumber);
+                    _logger.LogWarning(ex, "Approval entitlement row {Row} failed", row.RowNumber);
                 }
                 catch (Exception ex)
                 {
                     result.Errors++;
                     result.ErrorList.Add($"שורה {row.RowNumber}: שגיאה בעיבוד השורה");
-                    _logger.LogError(ex, "Unexpected error on personal entitlement row {Row}", row.RowNumber);
+                    _logger.LogError(ex, "Unexpected error on approval entitlement row {Row}", row.RowNumber);
+                }
+            }
+
+            foreach (var row in cancelRows)
+            {
+                try
+                {
+                    if (row.ParseError)
+                    {
+                        result.Errors++;
+                        result.ErrorList.Add($"שורה {row.RowNumber}: {row.ParseErrorMessage}");
+                        continue;
+                    }
+
+                    await ProcessCancellationRowAsync(
+                        userId, yearId, row, studentHelp.Id, existingByPupil, result);
+                }
+                catch (InvalidOperationException ex)
+                {
+                    result.Errors++;
+                    result.ErrorList.Add($"שורה {row.RowNumber}: {ex.Message}");
+                    _logger.LogWarning(ex, "Cancellation row {Row} failed", row.RowNumber);
+                }
+                catch (Exception ex)
+                {
+                    result.Errors++;
+                    result.ErrorList.Add($"שורה {row.RowNumber}: שגיאה בביטול");
+                    _logger.LogError(ex, "Unexpected error on cancellation row {Row}", row.RowNumber);
                 }
             }
 
             var institutionNames = institutions.ToDictionary(i => i.Id, i => i.Name);
-            var orphanCandidates = await _context.Entitlements.AsNoTracking()
-                .Where(e => e.HebrewYearId == yearId
-                            && e.AssistantTypeId == studentHelp.Id
-                            && e.IsLastVersion
-                            && !e.IsCancelled)
-                .ToListAsync();
-
-            foreach (var entitlement in orphanCandidates)
+            if (hadStudentApproval || hadSchoolApproval)
             {
-                var key = entitlement.PupilIdNumber;
-                if (string.IsNullOrWhiteSpace(key) || seenKeys.Contains(key))
-                    continue;
+                var orphanCandidates = await _context.Entitlements.AsNoTracking()
+                    .Where(e => e.HebrewYearId == yearId
+                                && typeIds.Contains(e.AssistantTypeId)
+                                && e.IsLastVersion
+                                && !e.IsCancelled)
+                    .ToListAsync();
 
-                result.Orphans.Add(new PersonalEntitlementOrphanDto
+                foreach (var entitlement in orphanCandidates)
                 {
-                    Id = entitlement.Id,
-                    PupilIdNumber = entitlement.PupilIdNumber,
-                    PupilFirstName = entitlement.PupilFirstName,
-                    PupilLastName = entitlement.PupilLastName,
-                    InstitutionName = entitlement.InstitutionId.HasValue &&
-                                      institutionNames.TryGetValue(entitlement.InstitutionId.Value, out var n)
-                        ? n
-                        : string.Empty,
-                    Hours = entitlement.Hours,
-                    HoursUnit = entitlement.HoursUnit,
-                    MinistryParticipationPct = entitlement.MinistryParticipationPct
-                });
+                    if (entitlement.AssistantTypeId == studentHelp.Id)
+                    {
+                        if (!hadStudentApproval)
+                            continue;
+                        var key = entitlement.PupilIdNumber;
+                        if (string.IsNullOrWhiteSpace(key) || seenStudentKeys.Contains(key))
+                            continue;
+
+                        result.Orphans.Add(ToOrphanDto(
+                            entitlement, ApprovalKinds.StudentHelp, institutionNames));
+                    }
+                    else if (entitlement.AssistantTypeId == schoolHelp.Id)
+                    {
+                        if (!hadSchoolApproval)
+                            continue;
+                        var key = BuildSchoolKey(
+                            entitlement.InstitutionId,
+                            entitlement.SourceInstitutionSymbol,
+                            entitlement.StartDate);
+                        if (seenSchoolKeys.Contains(key))
+                            continue;
+
+                        result.Orphans.Add(ToOrphanDto(
+                            entitlement, ApprovalKinds.SchoolHelp, institutionNames));
+                    }
+                }
             }
 
             process.CreatedCount = result.Created;
@@ -469,15 +445,373 @@ namespace PetelAssistants.Api.Services
             return result;
         }
 
+        private async Task ProcessStudentHelpRowAsync(
+            int entityId,
+            int? userId,
+            int yearId,
+            PersonalEntitlementFileRow row,
+            int studentHelpTypeId,
+            Dictionary<string, InstitutionRef> institutionBySymbol,
+            Dictionary<string, Entitlement> existingByPupil,
+            HashSet<string> studentDupes,
+            HashSet<string> seenStudentKeys,
+            PersonalEntitlementFileProcessingResult result)
+        {
+            var (pupilId, idHardError, idInvalid) = _entitlementService.EvaluatePupilId(row.PupilIdNumber);
+            if (idHardError != null || string.IsNullOrEmpty(pupilId))
+            {
+                result.Errors++;
+                result.ErrorList.Add($"שורה {row.RowNumber}: {idHardError ?? "תעודת זהות תלמיד נדרשת"}");
+                return;
+            }
+
+            if (studentDupes.Contains(pupilId))
+            {
+                result.Errors++;
+                result.ErrorList.Add($"שורה {row.RowNumber}: ת.ז. {pupilId} מופיעה יותר מפעם אחת בקובץ");
+                return;
+            }
+
+            if (string.IsNullOrWhiteSpace(row.PupilFirstName) || string.IsNullOrWhiteSpace(row.PupilLastName))
+            {
+                result.Errors++;
+                result.ErrorList.Add($"שורה {row.RowNumber}: שם פרטי ושם משפחה נדרשים");
+                return;
+            }
+
+            if (!TryValidateUpsertCommon(row, out var weeklyHours, out var ministryPct, out var startDate, out var endDate, out var err))
+            {
+                result.Errors++;
+                result.ErrorList.Add($"שורה {row.RowNumber}: {err}");
+                return;
+            }
+
+            var symbol = NormalizeSymbol(row.InstitutionSymbol);
+            institutionBySymbol.TryGetValue(symbol, out var institution);
+            int? institutionId = institution?.Id;
+
+            var firstName = row.PupilFirstName.Trim();
+            var lastName = row.PupilLastName.Trim();
+            var validity = BuildPersonalValidity(idInvalid, row, symbol, institutionId);
+            if (!validity.IsValid)
+            {
+                result.Invalid++;
+                result.InvalidList.Add(
+                    $"שורה {row.RowNumber}: יובאה כלא תקינה — {EntitlementInvalidReasons.ToHebrewList(validity.ReasonsCsv)}");
+            }
+
+            seenStudentKeys.Add(pupilId);
+
+            if (existingByPupil.TryGetValue(pupilId, out var current))
+            {
+                var exact =
+                    current.Hours == weeklyHours &&
+                    current.HoursUnit == HoursUnits.Weekly &&
+                    current.MinistryParticipationPct == ministryPct &&
+                    current.InstitutionId == institutionId &&
+                    current.StartDate == startDate &&
+                    current.EndDate == endDate &&
+                    current.ApprovalDate == row.ApprovalDate &&
+                    string.Equals(current.PupilFirstName, firstName, StringComparison.Ordinal) &&
+                    string.Equals(current.PupilLastName, lastName, StringComparison.Ordinal) &&
+                    current.IsValid == validity.IsValid &&
+                    string.Equals(current.InvalidReasons, validity.ReasonsCsv, StringComparison.Ordinal);
+
+                if (exact)
+                {
+                    result.Skipped++;
+                    return;
+                }
+
+                await _entitlementService.ApplyPersonalUploadVersionAsync(
+                    userId, current.Id, institutionId, weeklyHours, HoursUnits.Weekly,
+                    ministryPct, startDate, endDate, firstName, lastName,
+                    approvalDate: row.ApprovalDate,
+                    uploadValidity: validity);
+
+                var refreshed = await _context.Entitlements
+                    .FirstAsync(e => e.MasterEntitlementId == current.MasterEntitlementId && e.IsLastVersion);
+                existingByPupil[pupilId] = refreshed;
+                result.Versioned++;
+                return;
+            }
+
+            await _entitlementService.CreateEntitlementAsync(
+                entityId,
+                userId,
+                new CreateEntitlementRequest
+                {
+                    HebrewYearId = yearId,
+                    AssistantTypeId = studentHelpTypeId,
+                    StartDate = startDate,
+                    EndDate = endDate,
+                    ApprovalDate = row.ApprovalDate,
+                    Hours = weeklyHours,
+                    HoursUnit = HoursUnits.Weekly,
+                    MinistryParticipationPct = ministryPct,
+                    InstitutionId = institutionId,
+                    PupilIdNumber = pupilId,
+                    PupilFirstName = firstName,
+                    PupilLastName = lastName
+                },
+                validity);
+
+            var created = await _context.Entitlements
+                .FirstAsync(e => e.HebrewYearId == yearId
+                                 && e.AssistantTypeId == studentHelpTypeId
+                                 && e.PupilIdNumber == pupilId
+                                 && e.IsLastVersion
+                                 && !e.IsCancelled);
+            existingByPupil[pupilId] = created;
+            result.Created++;
+        }
+
+        private async Task ProcessSchoolHelpRowAsync(
+            int entityId,
+            int? userId,
+            int yearId,
+            PersonalEntitlementFileRow row,
+            int schoolHelpTypeId,
+            Dictionary<string, InstitutionRef> institutionBySymbol,
+            Dictionary<string, Entitlement> existingBySchoolKey,
+            HashSet<string> schoolDupes,
+            HashSet<string> seenSchoolKeys,
+            PersonalEntitlementFileProcessingResult result)
+        {
+            if (!TryValidateUpsertCommon(row, out var weeklyHours, out var ministryPct, out var startDate, out var endDate, out var err))
+            {
+                result.Errors++;
+                result.ErrorList.Add($"שורה {row.RowNumber}: {err}");
+                return;
+            }
+
+            var symbol = NormalizeSymbol(row.InstitutionSymbol);
+            if (string.IsNullOrEmpty(symbol))
+            {
+                result.Errors++;
+                result.ErrorList.Add($"שורה {row.RowNumber}: סמל מוסד נדרש");
+                return;
+            }
+
+            var schoolKey = BuildSchoolKey(null, symbol, startDate);
+            if (schoolDupes.Contains(schoolKey))
+            {
+                result.Errors++;
+                result.ErrorList.Add($"שורה {row.RowNumber}: תגבור מוסדי למוסד {symbol} מתאריך {startDate:dd/MM/yyyy} מופיע יותר מפעם אחת בקובץ");
+                return;
+            }
+
+            institutionBySymbol.TryGetValue(symbol, out var institution);
+            int? institutionId = institution?.Id;
+
+            var validity = BuildSchoolValidity(row, symbol, institutionId);
+            if (!validity.IsValid)
+            {
+                result.Invalid++;
+                result.InvalidList.Add(
+                    $"שורה {row.RowNumber}: יובאה כלא תקינה — {EntitlementInvalidReasons.ToHebrewList(validity.ReasonsCsv)}");
+            }
+
+            var lookupKey = institutionId.HasValue
+                ? BuildSchoolKey(institutionId, null, startDate)
+                : BuildSchoolKey(null, symbol, startDate);
+            seenSchoolKeys.Add(lookupKey);
+            if (institutionId.HasValue)
+                seenSchoolKeys.Add(BuildSchoolKey(null, symbol, startDate));
+
+            Entitlement? current = null;
+            if (!existingBySchoolKey.TryGetValue(lookupKey, out current) && institutionId.HasValue)
+                existingBySchoolKey.TryGetValue(BuildSchoolKey(null, symbol, startDate), out current);
+
+            if (current != null)
+            {
+                var exact =
+                    current.Hours == weeklyHours &&
+                    current.HoursUnit == HoursUnits.Weekly &&
+                    current.MinistryParticipationPct == ministryPct &&
+                    current.InstitutionId == institutionId &&
+                    current.StartDate == startDate &&
+                    current.EndDate == endDate &&
+                    current.ApprovalDate == row.ApprovalDate &&
+                    current.IsValid == validity.IsValid &&
+                    string.Equals(current.InvalidReasons, validity.ReasonsCsv, StringComparison.Ordinal);
+
+                if (exact)
+                {
+                    result.Skipped++;
+                    return;
+                }
+
+                await _entitlementService.ApplySchoolHelpUploadVersionAsync(
+                    userId, current.Id, institutionId, weeklyHours, HoursUnits.Weekly,
+                    ministryPct, startDate, endDate,
+                    approvalDate: row.ApprovalDate,
+                    uploadValidity: validity);
+
+                var refreshed = await _context.Entitlements
+                    .FirstAsync(e => e.MasterEntitlementId == current.MasterEntitlementId && e.IsLastVersion);
+                existingBySchoolKey.Remove(BuildSchoolKey(null, symbol, startDate));
+                existingBySchoolKey[BuildSchoolKey(refreshed.InstitutionId, refreshed.SourceInstitutionSymbol, refreshed.StartDate)] =
+                    refreshed;
+                result.Versioned++;
+                return;
+            }
+
+            await _entitlementService.CreateEntitlementAsync(
+                entityId,
+                userId,
+                new CreateEntitlementRequest
+                {
+                    HebrewYearId = yearId,
+                    AssistantTypeId = schoolHelpTypeId,
+                    StartDate = startDate,
+                    EndDate = endDate,
+                    ApprovalDate = row.ApprovalDate,
+                    Hours = weeklyHours,
+                    HoursUnit = HoursUnits.Weekly,
+                    MinistryParticipationPct = ministryPct,
+                    InstitutionId = institutionId
+                },
+                validity);
+
+            var created = await _context.Entitlements
+                .Where(e => e.HebrewYearId == yearId
+                            && e.AssistantTypeId == schoolHelpTypeId
+                            && e.IsLastVersion
+                            && !e.IsCancelled
+                            && e.StartDate == startDate)
+                .OrderByDescending(e => e.Id)
+                .FirstAsync();
+            existingBySchoolKey[BuildSchoolKey(created.InstitutionId, created.SourceInstitutionSymbol, created.StartDate)] =
+                created;
+            result.Created++;
+        }
+
+        private async Task ProcessCancellationRowAsync(
+            int? userId,
+            int yearId,
+            PersonalEntitlementFileRow row,
+            int studentHelpTypeId,
+            Dictionary<string, Entitlement> existingByPupil,
+            PersonalEntitlementFileProcessingResult result)
+        {
+            var (pupilId, idHardError, _) = _entitlementService.EvaluatePupilId(row.PupilIdNumber);
+            if (idHardError != null || string.IsNullOrEmpty(pupilId))
+            {
+                result.Errors++;
+                result.ErrorList.Add($"שורה {row.RowNumber}: {idHardError ?? "תעודת זהות תלמיד נדרשת לביטול"}");
+                return;
+            }
+
+            if (!existingByPupil.TryGetValue(pupilId, out var current))
+            {
+                // Reload in case created earlier in same upload, or not in initial cache
+                current = await _context.Entitlements
+                    .Where(e => e.HebrewYearId == yearId
+                                && e.AssistantTypeId == studentHelpTypeId
+                                && e.PupilIdNumber == pupilId
+                                && e.IsLastVersion
+                                && !e.IsCancelled)
+                    .FirstOrDefaultAsync();
+            }
+
+            if (current == null)
+            {
+                result.Skipped++;
+                return;
+            }
+
+            await _entitlementService.DeactivateEntitlementAsync(userId, current.Id);
+            existingByPupil.Remove(pupilId);
+            result.Cancelled++;
+        }
+
+        private static bool TryValidateUpsertCommon(
+            PersonalEntitlementFileRow row,
+            out decimal weeklyHours,
+            out decimal ministryPct,
+            out DateOnly startDate,
+            out DateOnly endDate,
+            out string error)
+        {
+            weeklyHours = 0;
+            ministryPct = 0;
+            startDate = default;
+            endDate = default;
+            error = string.Empty;
+
+            if (row.Hours <= 0)
+            {
+                error = "שעות חייבות להיות גדולות מאפס";
+                return false;
+            }
+
+            if (row.AuthorityParticipationPct < 0 || row.AuthorityParticipationPct > 100)
+            {
+                error = "אחוז השתתפות הרשות חייב להיות בין 0 ל-100";
+                return false;
+            }
+
+            if (!row.StartDate.HasValue || !row.EndDate.HasValue)
+            {
+                error = "תאריכי התחלה וסיום נדרשים";
+                return false;
+            }
+
+            weeklyHours = Round2(row.Hours);
+            ministryPct = Round2(100m - row.AuthorityParticipationPct);
+            if (ministryPct < 0 || ministryPct > 100)
+            {
+                error = "אחוז השתתפות משרד מחושב אינו תקין";
+                return false;
+            }
+
+            startDate = row.StartDate.Value;
+            endDate = row.EndDate.Value;
+            return true;
+        }
+
+        private static PersonalEntitlementOrphanDto ToOrphanDto(
+            Entitlement entitlement,
+            string kind,
+            Dictionary<int, string> institutionNames) =>
+            new()
+            {
+                Id = entitlement.Id,
+                ApprovalKind = kind,
+                ApprovalKindLabel = ApprovalKinds.ToLabel(kind),
+                PupilIdNumber = entitlement.PupilIdNumber,
+                PupilFirstName = entitlement.PupilFirstName,
+                PupilLastName = entitlement.PupilLastName,
+                InstitutionName = entitlement.InstitutionId.HasValue &&
+                                  institutionNames.TryGetValue(entitlement.InstitutionId.Value, out var n)
+                    ? n
+                    : string.Empty,
+                Hours = entitlement.Hours,
+                HoursUnit = entitlement.HoursUnit,
+                MinistryParticipationPct = entitlement.MinistryParticipationPct,
+                StartDate = entitlement.StartDate.ToString("dd/MM/yyyy"),
+                EndDate = entitlement.EndDate.ToString("dd/MM/yyyy")
+            };
+
+        private static string BuildSchoolKey(int? institutionId, string? sourceSymbol, DateOnly startDate)
+        {
+            if (institutionId.HasValue)
+                return $"id:{institutionId.Value}|{startDate:yyyy-MM-dd}";
+            return $"sym:{NormalizeSymbol(sourceSymbol ?? string.Empty)}|{startDate:yyyy-MM-dd}";
+        }
+
         public async Task<int> CancelOrphansAsync(int? userId, int yearId, List<int> entitlementIds)
         {
             if (entitlementIds.Count == 0)
                 return 0;
 
-            var studentHelp = await _sharedContext.AssistantTypes.AsNoTracking()
-                .FirstOrDefaultAsync(t => t.Name == TypeStudentHelp);
+            var allowedTypes = await _sharedContext.AssistantTypes.AsNoTracking()
+                .Where(t => t.Name == TypeStudentHelp || t.Name == TypeSchoolHelp)
+                .Select(t => t.Id)
+                .ToListAsync();
 
-            if (studentHelp == null)
+            if (allowedTypes.Count == 0)
                 return 0;
 
             var ids = entitlementIds.Distinct().ToList();
@@ -486,7 +820,7 @@ namespace PetelAssistants.Api.Services
                             && e.HebrewYearId == yearId
                             && e.IsLastVersion
                             && !e.IsCancelled
-                            && e.AssistantTypeId == studentHelp.Id)
+                            && allowedTypes.Contains(e.AssistantTypeId))
                 .Select(e => e.Id)
                 .ToListAsync();
 
@@ -500,6 +834,8 @@ namespace PetelAssistants.Api.Services
             return cancelled;
         }
 
+        private sealed record InstitutionRef(int Id, string Symbol, string Name);
+
         private static EntitlementUploadValidity BuildPersonalValidity(
             bool idInvalid,
             PersonalEntitlementFileRow row,
@@ -509,6 +845,8 @@ namespace PetelAssistants.Api.Services
             var validity = new EntitlementUploadValidity
             {
                 SourceInstitutionSymbol = string.IsNullOrEmpty(symbol) ? null : symbol,
+                SourceInstitutionName = NormalizeOptionalName(row.InstitutionName),
+                SourceCouncilName = NormalizeOptionalName(row.CouncilName),
                 SourceSupportCode = string.IsNullOrWhiteSpace(row.SupportCode) ? null : row.SupportCode.Trim()
             };
 
@@ -527,6 +865,28 @@ namespace PetelAssistants.Api.Services
 
             return validity;
         }
+
+        private static EntitlementUploadValidity BuildSchoolValidity(
+            PersonalEntitlementFileRow row,
+            string symbol,
+            int? institutionId)
+        {
+            var validity = new EntitlementUploadValidity
+            {
+                SourceInstitutionSymbol = string.IsNullOrEmpty(symbol) ? null : symbol,
+                SourceInstitutionName = NormalizeOptionalName(row.InstitutionName),
+                SourceCouncilName = NormalizeOptionalName(row.CouncilName),
+                SourceSupportCode = string.IsNullOrWhiteSpace(row.SupportCode) ? null : row.SupportCode.Trim()
+            };
+
+            if (!institutionId.HasValue)
+                validity.Reasons.Add(EntitlementInvalidReasons.MissingInstitution);
+
+            return validity;
+        }
+
+        private static string? NormalizeOptionalName(string? value)
+            => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
 
         private static string NormalizeSymbol(string symbol)
         {
@@ -658,6 +1018,8 @@ namespace PetelAssistants.Api.Services
                 return values.TryGetValue(header, out var v) ? v : string.Empty;
             }
 
+            var approvalKind = ApprovalKinds.FromLabelOrName(Get("approval_kind"));
+            var isCancellation = ApprovalStatuses.IsCancellation(Get("approval_status"));
             var pupilId = Get("pupil_id_number");
             var firstName = Get("pupil_first_name");
             var lastName = Get("pupil_last_name");
@@ -666,6 +1028,7 @@ namespace PetelAssistants.Api.Services
             var pctRaw = Get("authority_participation_pct");
             var startRaw = Get("start_date");
             var endRaw = Get("end_date");
+            var approvalRaw = Get("approval_date");
             var supportCodeMapped = mapping.ContainsKey("support_code") &&
                                     !string.IsNullOrWhiteSpace(mapping["support_code"]);
             var supportCode = supportCodeMapped ? Get("support_code") : string.Empty;
@@ -674,19 +1037,37 @@ namespace PetelAssistants.Api.Services
                 string.IsNullOrWhiteSpace(firstName) &&
                 string.IsNullOrWhiteSpace(lastName) &&
                 string.IsNullOrWhiteSpace(symbol) &&
-                string.IsNullOrWhiteSpace(hoursRaw))
+                string.IsNullOrWhiteSpace(hoursRaw) &&
+                string.IsNullOrWhiteSpace(Get("approval_kind")) &&
+                string.IsNullOrWhiteSpace(Get("approval_status")))
                 return null;
 
             var row = new PersonalEntitlementFileRow
             {
                 RowNumber = rowNumber,
+                ApprovalKind = approvalKind,
+                IsCancellation = isCancellation,
                 PupilIdNumber = pupilId,
                 PupilFirstName = firstName,
                 PupilLastName = lastName,
                 InstitutionSymbol = symbol,
+                InstitutionName = Get("institution_name"),
+                CouncilName = Get("council_name"),
                 SupportCode = supportCode,
                 SupportCodeMapped = supportCodeMapped
             };
+
+            if (!string.IsNullOrWhiteSpace(approvalRaw) && TryParseDate(approvalRaw, out var approvalDate))
+                row.ApprovalDate = approvalDate;
+
+            if (isCancellation)
+            {
+                if (!string.IsNullOrWhiteSpace(hoursRaw) && TryParseDecimal(hoursRaw, out var cancelHours))
+                    row.Hours = cancelHours;
+                if (!string.IsNullOrWhiteSpace(startRaw) && TryParseDate(startRaw, out var cancelStart))
+                    row.StartDate = cancelStart;
+                return row;
+            }
 
             if (!TryParseDecimal(hoursRaw, out var hours))
             {

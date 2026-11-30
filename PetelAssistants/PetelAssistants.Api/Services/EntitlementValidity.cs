@@ -41,6 +41,8 @@ namespace PetelAssistants.Api.Services
     {
         public List<string> Reasons { get; set; } = [];
         public string? SourceInstitutionSymbol { get; set; }
+        public string? SourceInstitutionName { get; set; }
+        public string? SourceCouncilName { get; set; }
         public string? SourceSupportCode { get; set; }
 
         public bool IsValid => Reasons.Count == 0;
