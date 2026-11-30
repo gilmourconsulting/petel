@@ -58,7 +58,7 @@ PetelAssistants uses **two fixed PostgreSQL schemas** regardless of tenant count
 // appsettings.Development.json (PetelAssistants.Api)
 {
   "ConnectionStrings": {
-    "DefaultConnection": "Host=localhost;Database=petelappdb;Username=PetelAdmin;Password=..."
+    "DefaultConnection": "Host=localhost;Database=petelappdb;Username=PetelAdmin;Password=...;Maximum Pool Size=20;Minimum Pool Size=0"
   },
   "Database": {
     "SchemaName": "assist_schema"
@@ -70,6 +70,8 @@ PetelAssistants uses **two fixed PostgreSQL schemas** regardless of tenant count
 ```
 
 Never hardcode schema names in `[Table]` attributes or `ToTable()` calls. Both contexts read their schema from the respective `DatabaseSettings` / `SharedDatabaseSettings` configuration classes.
+
+`Program.cs` builds a single shared `NpgsqlDataSource` for both `AssistDbContext` and `SharedDbContext` so they do not each open a separate pool against the same Postgres. If the connection string omits `Maximum Pool Size` / `Max Pool Size`, the API defaults the pool to **20** (important on local Postgres when ATH and DB tools also connect).
 
 ### Database Bootstrap
 
