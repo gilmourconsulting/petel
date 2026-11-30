@@ -178,8 +178,10 @@ Each local authority owns institution **identity** rows in `assist_schema.instit
 | `institution_type` | `school`, `kindergarten` | Required |
 | `school_level` | `elementary` / `high_school` | Required for schools; null for kindergartens |
 | `is_special_education` | bool | חינוך מיוחד |
+| `is_external` | bool | מוסד מחוץ לרשות (personal entitlements for out-of-locality schools) |
+| `locality_name` | VARCHAR(200) nullable | רשות / ישוב — required when `is_external` |
 
-Master `institutions` keeps a last-known template of the same fields (synced on create/update). Year-aware APIs (entitlements, uploads, budget calculate, Meitar match) read the **year roster** row.
+Master `institutions` keeps a last-known template of the same fields (synced on create/update). Year-aware APIs (entitlements, uploads, budget calculate, Meitar match) read the **year roster** row. SQL: `add-external-institution-and-source-name.sql`.
 
 **UI:** `/year/{YearId}/org-units` (`api/org-units?yearId=`). Entry from the Year Management hub card **בתי ספר וגנים** (`yearmanagement_org_units`) or main dashboard **בתי ספר וגנים** (`maindashboard_org_units` → `/org-units?fromDashboard=1`). Side-menu `org_units` is inactive. The same screen includes inline calendar fields (see below).
 
@@ -307,7 +309,7 @@ Map Meitar topic codes to assistant types in System Data (`meitar_topics.assista
 - The institution must belong to the logged-in authority when set (validated at service layer via tenant filter).
 - Allocations (`entitlement_allocations.entitlement_id`) point at a **specific entitlement version**. Read paths that show allocations for the UI resolve sibling version ids via `master_entitlement_id`. Allocation create/update when entitlement dates change is a later iteration. **Do not allocate to `is_valid = false` rows.**
 
-**Validity (import-with-flag):** SQL `add-entitlement-validity.sql`. Last-version rows may be `is_valid = false` with `invalid_reasons` (`invalid_pupil_id`, `invalid_support_code`, `missing_institution`). Source snapshot: `source_institution_symbol`, `source_support_code`. Invalid rows appear on the entitlements screen (badge + filter) but are **excluded** from yearly budget calculate, new allocations, and salary allocation matching. Overlap checks still include them. Manual resolve (`entitlements_resolve_invalid` → `PUT …/resolve-validity`) creates a new version and **requires** `validity_resolved_reason` text. Re-upload re-evaluates flags (auto-heal if the institution was added or the ID/code is now valid) and does not require a reason.
+**Validity (import-with-flag):** SQL `add-entitlement-validity.sql` (+ `add-external-institution-and-source-name.sql`). Last-version rows may be `is_valid = false` with `invalid_reasons` (`invalid_pupil_id`, `invalid_support_code`, `missing_institution`). Source snapshot: `source_institution_symbol`, `source_institution_name`, `source_council_name`, `source_support_code`. Invalid rows appear on the entitlements screen (badge + filter) but are **excluded** from yearly budget calculate, new allocations, and salary allocation matching. Overlap checks still include them. Manual resolve (`entitlements_resolve_invalid` → `PUT …/resolve-validity`) creates a new version and **requires** `validity_resolved_reason` text. For `missing_institution` the UI offers: (A) link an existing year-roster institution, or (B) **register an external institution** (`is_external=true` + required `locality_name`, name/symbol prefilled from the file) then clear the flag. Re-upload re-evaluates flags (auto-heal if the institution was added or the ID/code is now valid) and does not require a reason.
 
 ### Institutional entitlements file upload
 
@@ -323,46 +325,57 @@ Ministry export (Excel/CSV) import for institutional entitlements (`class_help` 
 
 **Orphans:** after upload, return institutional entitlements for the year whose key was not in the file; UI lets the user tick and logically cancel (cancel-via-version).
 
-### Personal entitlements file upload (PDF / Excel)
+### Assistant approvals upload (PDF / Excel) — unified
 
-Import personal entitlements (`assistant_types.name = student_help`). UI: Entitlements → **העלאת זכאויות אישיות** (`PersonalEntitlementUploadModal`). SQL: `add-personal-entitlement-upload.sql` (+ PDF convert action still in `add-personal-approvals-pdf-action.sql`).
+Import Ministry approval PDFs (and Excel/CSV) for personal + school-help entitlements. UI: Entitlements → **העלאת אישורי סייעות** (`PersonalEntitlementUploadModal`). SQL: `add-personal-entitlement-upload.sql` (+ PDF convert action in `add-personal-approvals-pdf-action.sql`). Security action unchanged: `entitlements_personal_upload`.
 
-**Input:** PDF (Ministry “אישור תומכת חינוך אישית”) or Excel/CSV. PDF path: `POST api/personalapprovalspdf/convert` → optional Excel download prompt → same import pipeline as Excel. Excel path: preview + column mapping → upload.
+**Input:** one PDF may **mix** page types — personal approval (`student_help`), school-help approval (`school_help` / תגבור מוסדי), and personal cancellation (ביטול). Excel/CSV path uses the same pipeline after column mapping. PDF path: `POST api/personalapprovalspdf/convert` → optional Excel download → preview/mapping → `POST api/personalentitlementupload/upload`.
 
-**Type:** always `student_help`. Hours are weekly as-is (not annual÷12).
+**Shared field rules (approvals):** hours weekly as-is (not annual÷12). File participation is municipality % (`השתתפות הרשות`); store `ministry_participation_pct = 100 − fileValue`. Institution by `סמל מוסד` → year roster symbol only; unmatched → `missing_institution` / `is_valid = false`, store `source_institution_symbol` / `source_institution_name` / `source_council_name` (mapped from שם מוסד / שם רשות when present). Validity dates from file (`מתאריך` / `עד תאריך`). Optional Ministry letter date `תאריך אישור` → `entitlements.approval_date` (nullable; SQL `add-entitlement-approval-date.sql`).
 
-**Participation:** file column is municipality % (`השתתפות הרשות`); store `ministry_participation_pct = 100 − fileValue`.
+| Row kind | Type | Pupil fields | Natural key | Version API |
+|---|---|---|---|---|
+| Personal approval | `student_help` | required | year + type + pupil ID | `ApplyPersonalUploadVersionAsync` |
+| School-help approval | `school_help` | must be empty | year + type + institution (or source symbol) + **start date** (multi-period pages emit multiple rows) | `ApplySchoolHelpUploadVersionAsync` |
+| Personal cancellation | — | ת.ז. required | cancel matching active `student_help` by pupil ID via `DeactivateEntitlementAsync` | summary `cancelled` |
 
-**Matching:** institution by `סמל מוסד` → `institutions.symbol` only (no auto-create). Unmatched or blank סמל → import as invalid (`missing_institution`).
+**Personal ID / support code:** empty ID → row error. Failed checksum → `invalid_pupil_id`. Mapped `קוד תומכת חינוך` empty or ≠ `1` → `invalid_support_code` (skip check if column unmapped).
 
-**ID / support code:** empty ID after digit-strip → row error. Failed 9-digit / checksum (`validate_israeli_id_checksum`) → import as `invalid_pupil_id`. Mapped `קוד תומכת חינוך` empty or ≠ `1` → import as `invalid_support_code`. If the column is not mapped, skip the support-code check.
+**Upsert:** exact match → skip; diff → new historical version; missing → create v1. Duplicate keys in the same file → row errors. Upload summary reports `invalid` and `cancelled` separately from `errors`.
 
-**Upsert natural key:** year + `student_help` + pupil ID. Exact match (hours, ministry %, institution, start/end dates, first/last name, validity) → skip; diff → new historical version via `ApplyPersonalUploadVersionAsync` (upload may change hours/institution/dates/names/validity); missing → create v1. Duplicate pupil IDs in the same file → row errors. Upload summary reports `invalid` separately from `errors`.
+**Orphans:** only for types that had at least one **non-cancellation** row in the file. Return last-version non-cancelled entitlements of those types whose key was not in the file; UI tick → cancel-via-version (`cancel-orphans` allows `student_help` and `school_help`). Cancellation-only files do not open orphan review.
 
-**Orphans:** after upload, return year `student_help` last-version non-cancelled entitlements whose pupil ID was not in the file; UI lets the user tick and logically cancel (cancel-via-version).
-
-**API:** `GET/PUT api/personalentitlementupload/mapping`, `POST preview`, `POST upload`, `POST cancel-orphans`. Mapping table: `personal_entitlement_field_mappings`. Process audit reuses `entitlement_upload_processes`. Security action: `entitlements_personal_upload`.
+**API:** `GET/PUT api/personalentitlementupload/mapping`, `POST preview`, `POST upload`, `POST cancel-orphans`. Mapping table: `personal_entitlement_field_mappings` (optional columns `approval_kind` / `approval_status`). Process audit reuses `entitlement_upload_processes`.
 
 #### PDF → Excel extract (convert step)
 
-Ministry PDF → Excel extract used by the upload wizard (and downloadable for review). **Convert alone writes no entitlements.**
+Ministry PDF → Excel extract used by the upload wizard (and downloadable for review). **Convert alone writes no entitlements.** Output worksheet **אישורים**; file name prefix `assistant-approvals-`.
 
-**Source shape:** one approval per page. Hebrew in these PDFs often has empty ToUnicode CMaps; parser remaps Identity CIDs `U+02A0–U+02BA` → Hebrew (`+0x0330`), clusters letters by mid-Y, then reverses Hebrew tokens (not digit/date tokens) for logical RTL.
+**Page classification** (per page; a file may mix kinds):
+
+| Marker on page | Kind | Excel `סוג אישור` / `סטטוס` |
+|---|---|---|
+| `ביטול` / `בוטל` (personal cancel letter) | Personal cancellation | סייעת תלמיד אישית / ביטול |
+| `תגבור מוסד` | `school_help` approval | סייעת תגבור מוסדית / אישור |
+| otherwise (אישור תומכת חינוך אישית) | `student_help` approval | סייעת תלמיד אישית / אישור |
+
+Hebrew in these PDFs often has empty ToUnicode CMaps; parser remaps Identity CIDs `U+02A0–U+02BA` → Hebrew (`+0x0330`), clusters letters by mid-Y, then reverses Hebrew tokens (not digit/date tokens) for logical RTL.
 
 **Field extraction (label / line anchored):**
 
 | Excel column | Source on page |
 |---|---|
-| תאריך אישור | Top-most `dd/MM/yyyy` |
+| סוג אישור / סטטוס | From page classification |
+| תאריך אישור | Top-most `dd/MM/yyyy` → persisted as `entitlements.approval_date` on import |
 | שם רשות / סמל רשות | Addressee line (`אל` / `מקומית`); reconstruct `מועצה מקומית {שם}` when `מועצה` glyphs are missing; 7–8 digit symbol just below |
-| שם פרטי / שם משפחה | Line starting with `שם` — see name split below |
-| ת.ז. תלמיד | Line with `ת ז` / `ת.ז` + 8–9 digit id (pad to 9) |
-| קוד תומכת חינוך | Integer on the `תלמיד הלומד` / `לתלמיד הלומד` line |
-| מסגרת | Same line: `בגן` → `גן`; `בכיתה` → `כיתה`; else `חינוך מיוחד` when that phrase appears |
-| שם מוסד / סמל מוסד | Line starting with `מוסד`; **סמל = 6 digits at end of line**. If 7 digits are glued (`7672773`), take first 6 and ignore the trailing digit |
-| שעות | `בהיקף של {n}` on the validity line |
-| מתאריך / עד תאריך | Two dates on the `בהיקף` / `מתאריך` / `עד תאריך` line (logical order) |
-| השתתפות הרשות | Municipality % from the numbered terms line (`1` … `להשתתף במימון של {n}%`); written as Excel percentage |
+| שם פרטי / שם משפחה | Personal pages: line starting with `שם` — see name split below (blank for school_help) |
+| ת.ז. תלמיד | Personal pages: line with `ת ז` / `ת.ז` + 8–9 digit id (pad to 9) |
+| קוד תומכת חינוך | Integer on the `תלמיד הלומד` / `קוד תומכת חינוך` line when present |
+| מסגרת | `בגן` → `גן`; `בכיתה` → `כיתה`; else `חינוך מיוחד` when that phrase appears |
+| שם מוסד / סמל מוסד | Line with `מוסד` / `במוסד`; **סמל = 6 digits** (7 glued digits → first 6) |
+| שעות | `בהיקף של {n}` (school_help: one row per period block on the page) |
+| מתאריך / עד תאריך | Approval: two dates on validity lines. Cancellation: `תחילת הביטול … מתאריך` → מתאריך only |
+| השתתפות הרשות | Municipality % (`להשתתף במימון של {n}%`); blank on cancellation pages |
 
 **Student name split** (after logical word order):
 
@@ -372,7 +385,7 @@ Ministry PDF → Excel extract used by the upload wizard (and downloadable for r
 | 3 and middle is `בן` | first | `בן` + third |
 | 3+ otherwise | all but last | last |
 
-**Validation / errors:** per-page warnings when ת.ז., hours, or מסגרת are missing; row is still exported. `errorCount` / `errors[]` surface the first warnings to the UI. Import row failures (missing institution, bad ID, etc.) are listed at end of the entitlement upload step.
+**Validation / errors:** per-page warnings when required fields for that kind are missing; row is still exported. `errorCount` / `errors[]` surface warnings to the UI. Import row failures are listed at end of the upload step.
 
 ## Meitar data integration
 

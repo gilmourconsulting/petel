@@ -206,7 +206,15 @@ namespace PetelAssistants.Api.Controllers
                     request.File.FileName,
                     rows);
 
-                if (request.SaveMapping)
+                var saveMapping = request.SaveMapping;
+                if (!saveMapping && Request.HasFormContentType)
+                {
+                    var raw = Request.Form["saveMapping"].ToString();
+                    saveMapping = string.Equals(raw, "true", StringComparison.OrdinalIgnoreCase) ||
+                                  raw == "1";
+                }
+
+                if (saveMapping)
                     await _processor.SaveMappingAsync(entityId, userId, mapping);
 
                 return Ok(new
@@ -217,6 +225,7 @@ namespace PetelAssistants.Api.Controllers
                     created = result.Created,
                     versioned = result.Versioned,
                     skipped = result.Skipped,
+                    cancelled = result.Cancelled,
                     errors = result.Errors,
                     invalid = result.Invalid,
                     yearId = request.YearId,

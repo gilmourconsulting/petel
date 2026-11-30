@@ -19,7 +19,7 @@
                             שנה: @(_yearName != "" ? _yearName : YearId.ToString())
                         </p>
                         <p style="margin-bottom: 12px; color: #666; direction: rtl;">
-                            העלה קובץ PDF של אישורי תומכת חינוך אישית, או קובץ Excel/CSV לייבוא זכאויות אישיות.
+                            העלה קובץ PDF של אישורי סייעות (אישיות, תגבור מוסדי, וביטולים — גם בקובץ מעורב), או Excel/CSV.
                         </p>
                         <div class="form-group">
                             <label for="personalEntitlementFile">בחר קובץ (PDF, CSV, XLS, XLSX) *</label>
@@ -120,7 +120,7 @@
                 {
                     <div style="direction: rtl;">
                         <p style="font-weight: 600; margin-bottom: 10px;">
-                            נמצאו זכאויות אישיות במערכת שאינן בקובץ שהועלה.
+                            נמצאו זכאויות במערכת שאינן בקובץ שהועלה.
                         </p>
                         <p style="margin-bottom: 12px; color: #666;">
                             סמן לביטול לוגי (גרסת ביטול). זכאויות שלא יסומנו יישארו פעילות.
@@ -134,6 +134,7 @@
                                 <thead style="position: sticky; top: 0; background: #f8f9fa;">
                                     <tr style="border-bottom: 2px solid #dee2e6;">
                                         <th style="padding: 10px; width: 40px;"></th>
+                                        <th style="padding: 10px; text-align: right;">סוג</th>
                                         <th style="padding: 10px; text-align: right;">ת.ז.</th>
                                         <th style="padding: 10px; text-align: right;">שם</th>
                                         <th style="padding: 10px; text-align: right;">מוסד</th>
@@ -150,6 +151,7 @@
                                                        checked="@_selectedOrphanIds.Contains(orphan.Id)"
                                                        @onchange="e => ToggleOrphan(orphan.Id, (bool)(e.Value ?? false))" />
                                             </td>
+                                            <td style="padding: 8px;">@(string.IsNullOrWhiteSpace(orphan.ApprovalKindLabel) ? "—" : orphan.ApprovalKindLabel)</td>
                                             <td style="padding: 8px;">@(orphan.PupilIdNumber ?? "—")</td>
                                             <td style="padding: 8px;">@($"{orphan.PupilFirstName} {orphan.PupilLastName}".Trim())</td>
                                             <td style="padding: 8px;">@orphan.InstitutionName</td>
@@ -232,7 +234,7 @@
 
     private bool _isVisible;
     private UploadStep _currentStep = UploadStep.FileSelection;
-    private string _modalTitle = "העלאת זכאויות אישיות";
+    private string _modalTitle = "העלאת אישורי סייעות";
     private string _yearName = string.Empty;
     private string _fileNameDisplay = "לא נבחר קובץ";
     private string _statusMessage = string.Empty;
@@ -284,7 +286,7 @@
     private void ResetModal()
     {
         _currentStep = UploadStep.FileSelection;
-        _modalTitle = "העלאת זכאויות אישיות";
+        _modalTitle = "העלאת אישורי סייעות";
         _fileNameDisplay = "לא נבחר קובץ";
         _statusMessage = string.Empty;
         _statusType = "info";
@@ -301,7 +303,7 @@
         _orphans = new();
         _selectedOrphanIds = new();
         _convertedExcelBase64 = null;
-        _convertedExcelFileName = "personal-approvals.xlsx";
+        _convertedExcelFileName = "assistant-approvals.xlsx";
         _convertedRowCount = 0;
         _convertWarningCount = 0;
     }
@@ -517,14 +519,19 @@
                 _fileHeaders = response.Headers ?? new List<string>();
                 _availableFields = response.AvailableFields ?? new Dictionary<string, string>();
 
-                if (response.HasSavedMapping && response.SavedMapping != null && response.SavedMapping.Count > 0)
-                    _columnMappings = new Dictionary<string, string>(response.SavedMapping);
-                else if (response.SuggestedMappings != null)
-                    _columnMappings = new Dictionary<string, string>(response.SuggestedMappings);
+                // Start from suggestions, then overlay any saved header→field mappings that still match.
+                _columnMappings = response.SuggestedMappings != null
+                    ? new Dictionary<string, string>(response.SuggestedMappings)
+                    : new Dictionary<string, string>();
+                if (response.SavedMapping != null)
+                {
+                    foreach (var kvp in response.SavedMapping)
+                        _columnMappings[kvp.Key] = kvp.Value;
+                }
 
-                _saveMapping = response.HasSavedMapping;
+                _saveMapping = true;
                 _currentStep = UploadStep.ColumnMapping;
-                _modalTitle = "מיפוי עמודות זכאויות אישיות";
+                _modalTitle = "מיפוי עמודות אישורי סייעות";
                 _statusMessage = string.Empty;
             }
             else
@@ -548,7 +555,7 @@
     private void BackToFileSelection()
     {
         _currentStep = UploadStep.FileSelection;
-        _modalTitle = "העלאת זכאויות אישיות";
+        _modalTitle = "העלאת אישורי סייעות";
         _statusMessage = string.Empty;
         StateHasChanged();
     }
@@ -579,9 +586,9 @@
             var fileContent = new ByteArrayContent(_fileContent);
             fileContent.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue(_fileContentType);
             content.Add(fileContent, "file", _fileName);
-            content.Add(new StringContent(System.Text.Json.JsonSerializer.Serialize(_pendingReverseMapping)), "mappingJson");
-            content.Add(new StringContent(YearId.ToString()), "yearId");
-            content.Add(new StringContent(_saveMapping ? "true" : "false"), "saveMapping");
+            content.Add(CreateFormString(System.Text.Json.JsonSerializer.Serialize(_pendingReverseMapping)), "mappingJson");
+            content.Add(CreateFormString(YearId.ToString()), "yearId");
+            content.Add(CreateFormString(_saveMapping ? "true" : "false"), "saveMapping");
 
             var response = await ApiService.PostMultipartAsync<UploadResponse>(
                 "personalentitlementupload/upload",
@@ -596,7 +603,8 @@
                     $"📅 שנה: {_yearName}<br>" +
                     $"➕ נוצרו: {response.Created}<br>" +
                     $"🔄 עודכנו (גרסה חדשה): {response.Versioned}<br>" +
-                    $"⏭️ ללא שינוי: {response.Skipped}<br>";
+                    $"⏭️ ללא שינוי: {response.Skipped}<br>" +
+                    $"🚫 בוטלו לפי אישור ביטול: {response.Cancelled}<br>";
 
                 if (response.Invalid > 0)
                 {
@@ -626,11 +634,12 @@
                     summaryMessage += $"<br><br>⚠️ זכאויות במערכת שאינן בקובץ: {_orphans.Count}";
 
                 _statusMessage = summaryMessage;
-                _statusType = response.Errors > 0 && response.Created + response.Versioned + response.Skipped == 0
+                _statusType = response.Errors > 0 &&
+                              response.Created + response.Versioned + response.Skipped + response.Cancelled == 0
                     ? "error"
                     : "success";
                 _currentStep = UploadStep.UploadComplete;
-                _modalTitle = "סיכום העלאת זכאויות אישיות";
+                _modalTitle = "סיכום העלאת אישורי סייעות";
             }
             else
             {
@@ -655,7 +664,7 @@
     private void GoToOrphanReview()
     {
         _currentStep = UploadStep.OrphanReview;
-        _modalTitle = "זכאויות אישיות שאינן בקובץ";
+        _modalTitle = "זכאויות שאינן בקובץ";
         _statusMessage = string.Empty;
         StateHasChanged();
     }
@@ -745,9 +754,6 @@
 
         string[] required =
         [
-            "pupil_id_number",
-            "pupil_first_name",
-            "pupil_last_name",
             "institution_symbol",
             "hours",
             "authority_participation_pct",
@@ -777,7 +783,32 @@
             }
         }
 
+        if (!reverseMapping.ContainsKey("approval_kind"))
+        {
+            string[] pupilRequired = ["pupil_id_number", "pupil_first_name", "pupil_last_name"];
+            foreach (var field in pupilRequired)
+            {
+                if (!reverseMapping.ContainsKey(field))
+                {
+                    _statusMessage = $"❌ שגיאה: יש למפות את השדה {labels[field]}";
+                    _statusType = "error";
+                    StateHasChanged();
+                    return null;
+                }
+            }
+        }
+
         return reverseMapping;
+    }
+
+    /// <summary>
+    /// Form fields must not carry text/plain;charset=utf-8 — that breaks ASP.NET bool/[FromForm] binding.
+    /// </summary>
+    private static StringContent CreateFormString(string value)
+    {
+        var content = new StringContent(value);
+        content.Headers.ContentType = null;
+        return content;
     }
 
     private string GetMappingValue(string header) =>
@@ -820,6 +851,7 @@
         public int Created { get; set; }
         public int Versioned { get; set; }
         public int Skipped { get; set; }
+        public int Cancelled { get; set; }
         public int Errors { get; set; }
         public int Invalid { get; set; }
         public List<PersonalOrphanItem>? Orphans { get; set; }
@@ -835,6 +867,8 @@
     private class PersonalOrphanItem
     {
         public int Id { get; set; }
+        public string ApprovalKind { get; set; } = "student_help";
+        public string ApprovalKindLabel { get; set; } = string.Empty;
         public string? PupilIdNumber { get; set; }
         public string? PupilFirstName { get; set; }
         public string? PupilLastName { get; set; }

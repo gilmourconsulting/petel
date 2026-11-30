@@ -82,6 +82,8 @@ namespace PetelAssistants.Api.Services
             var schoolLevel = NormalizeSchoolLevel(typeName, request.SchoolLevel);
             var name = request.Name.Trim();
             var symbol = NormalizeSymbol(request.Symbol);
+            var isExternal = request.IsExternal;
+            var localityName = NormalizeLocality(request.LocalityName, isExternal);
 
             await EnsureYearNameUniqueAsync(yearId, name, excludeInstitutionId: null);
             if (symbol != null)
@@ -112,6 +114,8 @@ namespace PetelAssistants.Api.Services
                         InstitutionType = typeName,
                         SchoolLevel = schoolLevel,
                         IsSpecialEducation = request.IsSpecialEducation,
+                        IsExternal = isExternal,
+                        LocalityName = localityName,
                         IsActive = true,
                         UserId = userId,
                         UpdateUser = userId,
@@ -123,12 +127,20 @@ namespace PetelAssistants.Api.Services
                 }
             }
 
+            if (isExternal && !institution.IsExternal)
+            {
+                throw new InvalidOperationException(
+                    "סמל/שם המוסד כבר רשום כמוסד ברשות — יש לקשר אליו במקום לרשום כמוסד מחוץ לרשות");
+            }
+
             var alreadyInYear = await _context.InstitutionYearSettings
                 .AnyAsync(s => s.HebrewYearId == yearId && s.InstitutionId == institution.Id);
             if (alreadyInYear)
                 throw new InvalidOperationException("המוסד כבר קיים ברשימת השנה");
 
-            SyncMasterTemplate(institution, name, symbol, typeName, schoolLevel, request.IsSpecialEducation, userId, now);
+            SyncMasterTemplate(
+                institution, name, symbol, typeName, schoolLevel, request.IsSpecialEducation,
+                isExternal, localityName, userId, now);
 
             _context.InstitutionYearSettings.Add(new InstitutionYearSettings
             {
@@ -140,6 +152,8 @@ namespace PetelAssistants.Api.Services
                 InstitutionType = typeName,
                 SchoolLevel = schoolLevel,
                 IsSpecialEducation = request.IsSpecialEducation,
+                IsExternal = isExternal,
+                LocalityName = localityName,
                 SchoolDaysPerWeek = 0,
                 WeeklyHours = 0,
                 HasExtendedSchoolDay = false,
@@ -178,6 +192,8 @@ namespace PetelAssistants.Api.Services
             var schoolLevel = NormalizeSchoolLevel(typeName, request.SchoolLevel);
             var name = request.Name.Trim();
             var symbol = NormalizeSymbol(request.Symbol);
+            var isExternal = request.IsExternal;
+            var localityName = NormalizeLocality(request.LocalityName, isExternal);
 
             await EnsureYearNameUniqueAsync(yearId, name, excludeInstitutionId: id);
             if (symbol != null)
@@ -187,12 +203,16 @@ namespace PetelAssistants.Api.Services
             row.Name = name;
             row.Symbol = symbol;
             row.InstitutionType = typeName;
+            row.IsExternal = isExternal;
+            row.LocalityName = localityName;
             row.SchoolLevel = schoolLevel;
             row.IsSpecialEducation = request.IsSpecialEducation;
             row.UpdatedAt = now;
             row.UpdateUser = userId;
 
-            SyncMasterTemplate(institution, name, symbol, typeName, schoolLevel, request.IsSpecialEducation, userId, now);
+            SyncMasterTemplate(
+                institution, name, symbol, typeName, schoolLevel, request.IsSpecialEducation,
+                isExternal, localityName, userId, now);
 
             await _context.SaveChangesAsync();
         }
@@ -270,6 +290,8 @@ namespace PetelAssistants.Api.Services
                         InstitutionType = src.InstitutionType,
                         SchoolLevel = src.SchoolLevel,
                         IsSpecialEducation = src.IsSpecialEducation,
+                        IsExternal = src.IsExternal,
+                        LocalityName = src.LocalityName,
                         SchoolDaysPerWeek = src.SchoolDaysPerWeek,
                         WeeklyHours = src.WeeklyHours,
                         HasExtendedSchoolDay = src.HasExtendedSchoolDay,
@@ -384,7 +406,9 @@ namespace PetelAssistants.Api.Services
                         {
                             institution = existingBySymbol;
                             linkedExisting = true;
-                            SyncMasterTemplate(institution, name, symbol, typeName, schoolLevel, isSpecial, userId, now);
+                            SyncMasterTemplate(
+                                institution, name, symbol, typeName, schoolLevel, isSpecial,
+                                isExternal: false, localityName: null, userId, now);
                         }
                         else
                         {
@@ -396,6 +420,8 @@ namespace PetelAssistants.Api.Services
                                 InstitutionType = typeName,
                                 SchoolLevel = schoolLevel,
                                 IsSpecialEducation = isSpecial,
+                                IsExternal = false,
+                                LocalityName = null,
                                 IsActive = true,
                                 UserId = userId,
                                 UpdateUser = userId,
@@ -419,6 +445,8 @@ namespace PetelAssistants.Api.Services
                             InstitutionType = typeName,
                             SchoolLevel = schoolLevel,
                             IsSpecialEducation = isSpecial,
+                            IsExternal = false,
+                            LocalityName = null,
                             SchoolDaysPerWeek = 0,
                             WeeklyHours = 0,
                             HasExtendedSchoolDay = false,
@@ -492,6 +520,8 @@ namespace PetelAssistants.Api.Services
             string typeName,
             string? schoolLevel,
             bool isSpecialEducation,
+            bool isExternal,
+            string? localityName,
             int? userId,
             DateTime now)
         {
@@ -500,9 +530,19 @@ namespace PetelAssistants.Api.Services
             institution.InstitutionType = typeName;
             institution.SchoolLevel = schoolLevel;
             institution.IsSpecialEducation = isSpecialEducation;
+            institution.IsExternal = isExternal;
+            institution.LocalityName = localityName;
             institution.IsActive = true;
             institution.UpdateUser = userId;
             institution.UpdatedAt = now;
+        }
+
+        private static string? NormalizeLocality(string? localityName, bool isExternal)
+        {
+            var trimmed = string.IsNullOrWhiteSpace(localityName) ? null : localityName.Trim();
+            if (isExternal && string.IsNullOrWhiteSpace(trimmed))
+                throw new InvalidOperationException("יש להזין שם רשות / ישוב למוסד מחוץ לרשות");
+            return isExternal ? trimmed : null;
         }
 
         private static OrgUnitDto MapDto(InstitutionYearSettings s) => new()
@@ -514,6 +554,8 @@ namespace PetelAssistants.Api.Services
             OrgUnitTypeDescription = GetTypeDescription(s.InstitutionType),
             SchoolLevel = s.SchoolLevel,
             IsSpecialEducation = s.IsSpecialEducation,
+            IsExternal = s.IsExternal,
+            LocalityName = s.LocalityName,
             IsActive = true,
             SchoolDaysPerWeek = s.SchoolDaysPerWeek,
             WeeklyHours = s.WeeklyHours,

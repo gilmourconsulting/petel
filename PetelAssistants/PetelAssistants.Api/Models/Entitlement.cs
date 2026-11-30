@@ -38,6 +38,10 @@ namespace PetelAssistants.Api.Models
         [Column("end_date")]
         public DateOnly EndDate { get; set; }
 
+        /// <summary>Ministry letter approval date (תאריך אישור); null when not from an approval upload.</summary>
+        [Column("approval_date")]
+        public DateOnly? ApprovalDate { get; set; }
+
         [Required]
         [Column("hours")]
         public decimal Hours { get; set; }
@@ -101,6 +105,14 @@ namespace PetelAssistants.Api.Models
         [Column("source_institution_symbol")]
         [MaxLength(20)]
         public string? SourceInstitutionSymbol { get; set; }
+
+        [Column("source_institution_name")]
+        [MaxLength(200)]
+        public string? SourceInstitutionName { get; set; }
+
+        [Column("source_council_name")]
+        [MaxLength(200)]
+        public string? SourceCouncilName { get; set; }
 
         [Column("source_support_code")]
         [MaxLength(10)]

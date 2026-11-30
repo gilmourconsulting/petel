@@ -65,6 +65,8 @@ namespace PetelAssistants.Api.DTOs
         public string? OrgUnitTypeDescription { get; set; }
         public string? SchoolLevel { get; set; }
         public bool IsSpecialEducation { get; set; }
+        public bool IsExternal { get; set; }
+        public string? LocalityName { get; set; }
         public bool IsActive { get; set; }
         public decimal SchoolDaysPerWeek { get; set; }
         public decimal WeeklyHours { get; set; }
@@ -78,6 +80,8 @@ namespace PetelAssistants.Api.DTOs
         public string OrgUnitType { get; set; } = string.Empty;
         public string? SchoolLevel { get; set; }
         public bool IsSpecialEducation { get; set; }
+        public bool IsExternal { get; set; }
+        public string? LocalityName { get; set; }
     }
 
     public class UpdateOrgUnitRequest
@@ -87,6 +91,8 @@ namespace PetelAssistants.Api.DTOs
         public string? OrgUnitType { get; set; }
         public string? SchoolLevel { get; set; }
         public bool IsSpecialEducation { get; set; }
+        public bool IsExternal { get; set; }
+        public string? LocalityName { get; set; }
     }
 
     public class OrgUnitCopyStatusDto
@@ -162,6 +168,7 @@ namespace PetelAssistants.Api.DTOs
         public string? AssistantTypeCode { get; set; }
         public DateOnly StartDate { get; set; }
         public DateOnly EndDate { get; set; }
+        public DateOnly? ApprovalDate { get; set; }
         public decimal Hours { get; set; }
         public string HoursUnit { get; set; } = string.Empty;
         public decimal MinistryParticipationPct { get; set; }
@@ -182,7 +189,11 @@ namespace PetelAssistants.Api.DTOs
         public string? InvalidReasons { get; set; }
         public string? InvalidReasonsDisplay { get; set; }
         public string? SourceInstitutionSymbol { get; set; }
+        public string? SourceInstitutionName { get; set; }
+        public string? SourceCouncilName { get; set; }
         public string? SourceSupportCode { get; set; }
+        public bool IsExternalInstitution { get; set; }
+        public string? InstitutionLocalityName { get; set; }
         public string? ValidityResolvedReason { get; set; }
         public DateTime? ValidityResolvedAt { get; set; }
         // Allocation status
@@ -196,7 +207,16 @@ namespace PetelAssistants.Api.DTOs
         public string? PupilIdNumber { get; set; }
         public bool ApproveInvalidPupilId { get; set; }
         public bool ApproveSupportCode { get; set; }
+        /// <summary>Link to an existing year-roster institution (mutually exclusive with <see cref="CreateExternalInstitution"/>).</summary>
         public int? InstitutionId { get; set; }
+        /// <summary>When true, create an external institution and link it.</summary>
+        public bool CreateExternalInstitution { get; set; }
+        public string? ExternalInstitutionName { get; set; }
+        public string? ExternalInstitutionSymbol { get; set; }
+        public string? ExternalLocalityName { get; set; }
+        public string? ExternalOrgUnitType { get; set; }
+        public string? ExternalSchoolLevel { get; set; }
+        public bool ExternalIsSpecialEducation { get; set; }
     }
 
     public class EntitlementDetailDto : EntitlementListItemDto
@@ -209,6 +229,7 @@ namespace PetelAssistants.Api.DTOs
         public int AssistantTypeId { get; set; }
         public DateOnly? StartDate { get; set; }
         public DateOnly? EndDate { get; set; }
+        public DateOnly? ApprovalDate { get; set; }
         public decimal Hours { get; set; }
         public string HoursUnit { get; set; } = string.Empty;
         public decimal MinistryParticipationPct { get; set; }

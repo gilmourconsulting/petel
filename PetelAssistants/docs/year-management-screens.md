@@ -46,7 +46,7 @@ Side menu
 - **Meitar data** (`MeitarData.razor`, `/meitar-data`): MUTAVIM / MUCARIM / SHARATIM / CHESHBONIT tabs. **שליפת נתוני מיתר** context button (`MeitarRetrieveModal`; `yearmanagement_meitar_retrieve` when `?fromYear=`, else `maindashboard_meitar_retrieve`). Month buttons match salaries. From `?fromGregorianYear=`, months are Jan–Dec (no Hebrew-year dropdown; back to `/gregorian/{Year}`). From main dashboard, Hebrew-year dropdown + calc/effective date filter.
 - **Meitar month summary** (`MeitarMonthSummary.razor`, `/meitar-data/month-summary`): debug Meitar income vs last locked budget.
 - **Assistants** (`Assistants.razor`, `/year/{YearId}/assistants`): person CRUD for the logged-in authority. Table IDs elsewhere (salaries, salary anomalies, entitlement allocations) link here via `EntityFocusLink` (`?focusId={persons.id}`), which selects and scrolls to that row. Selecting a person opens a resizable bottom dock with tabs **הקצאות** (allocations for the year; view button navigates to `/year/{YearId}/entitlements?focusId={entitlementId}&allocationFocusId={allocationId}`) and **היסטוריית שכר** (matched salary rows for school-year months via `GET api/persons/{id}/salaries`).
-- **Entitlements** (`Entitlements.razor`, `/year/{YearId}/entitlements`): combined personal + institutional entitlements for the year. Summary: total + allocated %, plus one wide card with all assistant-type counts and allocated %. Table includes **סוג מוסד** (גן / יסודי / תיכון); class name, pupil name, ID, and class classification appear on the **פרטי זכאות** dock tab (default). The dock is height-resizable. Supports deep links `?focusId={entitlementId}` and `?allocationFocusId={allocationId}` (opens allocations tab and scrolls to the row). Context button **העלאת זכאויות אישיות** (`PersonalEntitlementUploadModal`) imports personal (`student_help`) entitlements from PDF or Excel (PDF convert → optional download → upsert + orphan review). Context button **זכאויות לסייעת שניה** (`SecondHelpEntitlementsModal`) grants/cancels `second_help` entitlements per active kindergarten via a dual-pane pick list.
+- **Entitlements** (`Entitlements.razor`, `/year/{YearId}/entitlements`): combined personal + institutional entitlements for the year. Summary: total + allocated %, plus one wide card with all assistant-type counts and allocated %. Table includes **סוג מוסד** (גן / יסודי / תיכון); class name, pupil name, ID, and class classification appear on the **פרטי זכאות** dock tab (default). The dock is height-resizable. Supports deep links `?focusId={entitlementId}` and `?allocationFocusId={allocationId}` (opens allocations tab and scrolls to the row). Context button **העלאת אישורי סייעות** (`PersonalEntitlementUploadModal`) imports Ministry approval PDFs/Excel that may mix personal (`student_help`), school-help (`school_help`), and personal cancellations (PDF convert → optional download → upsert/cancel + orphan review for types present as approvals). Context button **זכאויות לסייעת שניה** (`SecondHelpEntitlementsModal`) grants/cancels `second_help` entitlements per active kindergarten via a dual-pane pick list.
 - **Org units** (`OrgUnits.razor`, `/year/{YearId}/org-units`): year-scoped institution roster + calendar grid; opened from the year hub or main dashboard (`?fromDashboard=1`). `/org-units` redirects to the current Hebrew year (bookmark safety). Side menu item deactivated.
 - **Yearly budget** (`YearlyBudget.razor`, `/year/{YearId}/yearly-budget`): versioned yearly budget by assistant type, with equal monthly split and **חשב תקציב** on open versions. **תקציב** view only (year + month lines). Vs-budget summary (`yearly_budget_comparisons` chart/table) lives on the school-year hub. Context button **חשב סיכומים מחדש** force-rebuilds salary and Meitar month summaries for the Hebrew year (current mappings) and refreshes comparisons for the hub panel.
 
@@ -96,7 +96,7 @@ Downstream pages should read year from the route parameter `{YearId}` and/or ses
 | `POST api/entitlements` | Create entitlement |
 | `PUT api/entitlements/{id}` | Update entitlement |
 | `PUT api/entitlements/{id}/deactivate` | Soft-delete entitlement |
-| `PUT api/entitlements/{id}/resolve-validity` | Fix/approve an invalid entitlement (required reason text) |
+| `PUT api/entitlements/{id}/resolve-validity` | Fix/approve an invalid entitlement (required reason text); `missing_institution` may link existing or create external institution + locality |
 | `POST api/personalapprovalspdf/convert` | Personal approvals PDF → Excel (`contentBase64`); no DB writes |
 | `GET api/persons` | List persons for tenant (latest snapshot each) |
 | `GET api/persons/search?term=` | Search by name or national ID |
@@ -194,6 +194,7 @@ After user-management scripts:
 18. `PetelAssistants/SQL/add-personal-entitlement-upload.sql` — personal entitlement upload (`entitlements_personal_upload` + mappings table)
 18a. `PetelAssistants/SQL/add-second-help-entitlements-action.sql` — `entitlements_second_help` pick-list button
 19. `PetelAssistants/SQL/add-entitlement-validity.sql` — entitlement `is_valid` / source snapshot + `entitlements_resolve_invalid`
+19a. `PetelAssistants/SQL/add-entitlement-approval-date.sql` — `entitlements.approval_date` (Ministry letter date)
 20. `PetelAssistants/SQL/add-maindashboard-org-units.sql` — dashboard org-units action (`maindashboard_org_units`; also ensured by `merge-orgunits-calendar-settings.sql`)
 21. `PetelAssistants/SQL/add-monthly-ops.sql` — statuses, department mapping, Meitar topic→type, month summaries, salary anomalies + debug screen actions
 22. `PetelAssistants/SQL/add-meitar-mucarim-retrieve.sql` — `meitar_mucarim` table + best-effort tracking columns on `meitar_retrieve_processes` (MUCARIM pulled alongside MUTAVIM, viewable via a tab on `/meitar-data`)
@@ -230,7 +231,7 @@ After user-management scripts:
 | `MeitarMonthSummary.razor` | `/meitar-data/month-summary` |
 | `Assistants.razor` | `/year/{YearId:int}/assistants` |
 | `Entitlements.razor` | `/year/{YearId:int}/entitlements` |
-| `PersonalEntitlementUploadModal.razor` | (modal from entitlements — personal PDF/Excel upload) |
+| `PersonalEntitlementUploadModal.razor` | (modal from entitlements — assistant approvals PDF/Excel upload) |
 | `YearlyBudget.razor` | `/year/{YearId:int}/yearly-budget` |
 | `OrgUnits.razor` | `/org-units`, `/year/{YearId:int}/org-units` (also redirects `/year/{YearId}/institution-year-settings`) |
 | `AssistantTypes.razor` | `/assistant-types` |
