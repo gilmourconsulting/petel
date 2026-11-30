@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
+using Npgsql;
 using Petel.Core.Abstractions;
 using Petel.Core.Security;
 using Petel.Core.Session;
@@ -42,12 +43,24 @@ builder.Services.AddScoped<ITenantContext, HttpTenantContext>();
 // ── Data encryption (required before AssistDbContext) ─────────────────────
 builder.Services.AddSingleton<DataEncryptionService>();
 
+// ── Shared Npgsql data source (one pool for AssistDbContext + SharedDbContext) ──
+var connectionString = builder.Configuration.GetConnectionString("DefaultConnection")
+    ?? throw new InvalidOperationException("Connection string 'DefaultConnection' is not configured.");
+var dataSourceBuilder = new NpgsqlDataSourceBuilder(connectionString);
+// Cap pool unless the connection string already sets Maximum/Max Pool Size (avoids
+// exhausting local Postgres when ATH, tools, and multiple API instances also connect).
+if (!ConnectionStringSpecifiesMaxPoolSize(connectionString))
+    dataSourceBuilder.ConnectionStringBuilder.MaxPoolSize = 20;
+var dataSource = dataSourceBuilder.Build();
+builder.Services.AddSingleton(dataSource);
+
 // ── assist_schema DbContext (tenant-scoped, global query filters active) ──
 builder.Services.AddDbContext<AssistDbContext>((serviceProvider, options) =>
 {
     var dbSettings = serviceProvider.GetRequiredService<IOptions<DatabaseSettings>>().Value;
+    var npgsqlDataSource = serviceProvider.GetRequiredService<NpgsqlDataSource>();
     options.UseNpgsql(
-        builder.Configuration.GetConnectionString("DefaultConnection"),
+        npgsqlDataSource,
         npgsqlOptions => npgsqlOptions.MigrationsHistoryTable(
             "__EFMigrationsHistory",
             dbSettings.SchemaName
@@ -58,9 +71,8 @@ builder.Services.AddDbContext<AssistDbContext>((serviceProvider, options) =>
 // ── shared_schema DbContext (global reference data, no tenant filter) ─────
 builder.Services.AddDbContext<SharedDbContext>((serviceProvider, options) =>
 {
-    options.UseNpgsql(
-        builder.Configuration.GetConnectionString("DefaultConnection")
-    );
+    var npgsqlDataSource = serviceProvider.GetRequiredService<NpgsqlDataSource>();
+    options.UseNpgsql(npgsqlDataSource);
 });
 
 // ── Session / auth services ────────────────────────────────────────────────
@@ -132,3 +144,7 @@ app.UseCors("AllowBlazorClient");
 app.MapControllers();
 
 app.Run();
+
+static bool ConnectionStringSpecifiesMaxPoolSize(string connectionString) =>
+    connectionString.Contains("Maximum Pool Size", StringComparison.OrdinalIgnoreCase)
+    || connectionString.Contains("Max Pool Size", StringComparison.OrdinalIgnoreCase);
