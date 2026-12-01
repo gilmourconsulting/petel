@@ -17,17 +17,20 @@ namespace PetelAssistants.Api.Services
         private readonly AssistDbContext _context;
         private readonly SharedDbContext _sharedContext;
         private readonly EntitlementService _entitlementService;
+        private readonly ApprovalTypeWordingResolver _wordingResolver;
         private readonly ILogger<PersonalEntitlementFileProcessor> _logger;
 
         public PersonalEntitlementFileProcessor(
             AssistDbContext context,
             SharedDbContext sharedContext,
             EntitlementService entitlementService,
+            ApprovalTypeWordingResolver wordingResolver,
             ILogger<PersonalEntitlementFileProcessor> logger)
         {
             _context = context;
             _sharedContext = sharedContext;
             _entitlementService = entitlementService;
+            _wordingResolver = wordingResolver;
             _logger = logger;
         }
 
@@ -216,16 +219,20 @@ namespace PetelAssistants.Api.Services
             throw new InvalidOperationException("פורמט קובץ לא נתמך. יש להשתמש ב-CSV, XLS או XLSX");
         }
 
-        public List<PersonalEntitlementFileRow> ParseFile(IFormFile file, Dictionary<string, string> mapping)
+        public async Task<List<PersonalEntitlementFileRow>> ParseFileAsync(
+            IFormFile file,
+            Dictionary<string, string> mapping,
+            CancellationToken cancellationToken = default)
         {
+            var wordingEntries = await _wordingResolver.LoadActiveAsync(cancellationToken);
             var ext = Path.GetExtension(file.FileName).ToLowerInvariant();
             using var stream = file.OpenReadStream();
 
             if (ext == ".csv")
-                return ParseCsv(stream, mapping);
+                return ParseCsv(stream, mapping, wordingEntries);
 
             if (ext is ".xls" or ".xlsx")
-                return ParseExcel(stream, mapping);
+                return ParseExcel(stream, mapping, wordingEntries);
 
             throw new InvalidOperationException("פורמט קובץ לא נתמך. יש להשתמש ב-CSV, XLS או XLSX");
         }
@@ -244,13 +251,16 @@ namespace PetelAssistants.Api.Services
             if (!year.StartDate.HasValue || !year.EndDate.HasValue)
                 throw new InvalidOperationException("יש להגדיר תאריכי התחלה וסיום לשנה העברית");
 
-            var studentHelp = await _sharedContext.AssistantTypes.AsNoTracking()
-                .FirstOrDefaultAsync(t => t.Name == TypeStudentHelp && t.IsActive)
-                ?? throw new InvalidOperationException("סוג סייעת student_help לא נמצא במערכת");
-
             var schoolHelp = await _sharedContext.AssistantTypes.AsNoTracking()
                 .FirstOrDefaultAsync(t => t.Name == TypeSchoolHelp && t.IsActive)
                 ?? throw new InvalidOperationException("סוג סייעת school_help לא נמצא במערכת");
+
+            var assistantTypes = await _sharedContext.AssistantTypes.AsNoTracking()
+                .Where(t => t.IsActive)
+                .ToListAsync();
+            var typeByName = assistantTypes
+                .GroupBy(t => t.Name, StringComparer.OrdinalIgnoreCase)
+                .ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
 
             var institutions = await _context.InstitutionYearSettings.AsNoTracking()
                 .Where(s => s.HebrewYearId == yearId && s.Symbol != null && s.Symbol != string.Empty)
@@ -261,7 +271,28 @@ namespace PetelAssistants.Api.Services
                 .GroupBy(i => NormalizeSymbol(i.Symbol), StringComparer.OrdinalIgnoreCase)
                 .ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
 
-            var typeIds = new[] { studentHelp.Id, schoolHelp.Id };
+            var upsertRows = rows.Where(r => !r.IsCancellation).ToList();
+            var cancelRows = rows.Where(r => r.IsCancellation).ToList();
+
+            var personalTypeNames = upsertRows
+                .Concat(cancelRows)
+                .Where(r => !string.Equals(r.ApprovalKind, ApprovalKinds.SchoolHelp, StringComparison.OrdinalIgnoreCase))
+                .Select(r => r.ApprovalKind)
+                .Where(n => !string.IsNullOrWhiteSpace(n))
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .ToList();
+            if (!personalTypeNames.Contains(TypeStudentHelp, StringComparer.OrdinalIgnoreCase))
+                personalTypeNames.Add(TypeStudentHelp);
+
+            foreach (var name in personalTypeNames)
+            {
+                if (!typeByName.ContainsKey(name))
+                    throw new InvalidOperationException($"סוג סייעת לא נמצא במערכת: {name}");
+            }
+
+            var personalTypeIds = personalTypeNames.Select(n => typeByName[n].Id).Distinct().ToList();
+            var typeIds = personalTypeIds.Append(schoolHelp.Id).Distinct().ToArray();
+
             var existing = await _context.Entitlements
                 .Where(e => e.HebrewYearId == yearId
                             && typeIds.Contains(e.AssistantTypeId)
@@ -269,9 +300,10 @@ namespace PetelAssistants.Api.Services
                             && !e.IsCancelled)
                 .ToListAsync();
 
+            // Keyed by "{assistantTypeId}|{pupilId}" so integration_help / student_help don't collide.
             var existingByPupil = existing
-                .Where(e => e.AssistantTypeId == studentHelp.Id && !string.IsNullOrWhiteSpace(e.PupilIdNumber))
-                .GroupBy(e => e.PupilIdNumber!, StringComparer.Ordinal)
+                .Where(e => personalTypeIds.Contains(e.AssistantTypeId) && !string.IsNullOrWhiteSpace(e.PupilIdNumber))
+                .GroupBy(e => $"{e.AssistantTypeId}|{e.PupilIdNumber}", StringComparer.Ordinal)
                 .ToDictionary(g => g.Key, g => g.First(), StringComparer.Ordinal);
 
             var existingBySchoolKey = existing
@@ -301,22 +333,29 @@ namespace PetelAssistants.Api.Services
             var seenStudentKeys = new HashSet<string>(StringComparer.Ordinal);
             var seenSchoolKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
-            var upsertRows = rows.Where(r => !r.IsCancellation).ToList();
-            var cancelRows = rows.Where(r => r.IsCancellation).ToList();
-            var hadStudentApproval = upsertRows.Any(r => r.ApprovalKind == ApprovalKinds.StudentHelp);
-            var hadSchoolApproval = upsertRows.Any(r => r.ApprovalKind == ApprovalKinds.SchoolHelp);
+            var hadPersonalApproval = upsertRows.Any(r =>
+                !string.Equals(r.ApprovalKind, ApprovalKinds.SchoolHelp, StringComparison.OrdinalIgnoreCase));
+            var hadSchoolApproval = upsertRows.Any(r =>
+                string.Equals(r.ApprovalKind, ApprovalKinds.SchoolHelp, StringComparison.OrdinalIgnoreCase));
 
             var studentDupes = new HashSet<string>(
-                upsertRows.Where(r => !r.ParseError && r.ApprovalKind == ApprovalKinds.StudentHelp)
-                    .Select(r => NormalizePupilId(r.PupilIdNumber))
-                    .Where(id => !string.IsNullOrEmpty(id))
+                upsertRows.Where(r => !r.ParseError
+                                      && !string.Equals(r.ApprovalKind, ApprovalKinds.SchoolHelp, StringComparison.OrdinalIgnoreCase))
+                    .Select(r =>
+                    {
+                        var id = NormalizePupilId(r.PupilIdNumber);
+                        return string.IsNullOrEmpty(id) ? null : $"{r.ApprovalKind}|{id}";
+                    })
+                    .Where(id => id != null)
+                    .Select(id => id!)
                     .GroupBy(id => id, StringComparer.Ordinal)
                     .Where(g => g.Count() > 1)
                     .Select(g => g.Key),
                 StringComparer.Ordinal);
 
             var schoolDupes = new HashSet<string>(
-                upsertRows.Where(r => !r.ParseError && r.ApprovalKind == ApprovalKinds.SchoolHelp)
+                upsertRows.Where(r => !r.ParseError
+                                      && string.Equals(r.ApprovalKind, ApprovalKinds.SchoolHelp, StringComparison.OrdinalIgnoreCase))
                     .Select(r => BuildSchoolKey(
                         null,
                         NormalizeSymbol(r.InstitutionSymbol),
@@ -337,7 +376,7 @@ namespace PetelAssistants.Api.Services
                         continue;
                     }
 
-                    if (row.ApprovalKind == ApprovalKinds.SchoolHelp)
+                    if (string.Equals(row.ApprovalKind, ApprovalKinds.SchoolHelp, StringComparison.OrdinalIgnoreCase))
                     {
                         await ProcessSchoolHelpRowAsync(
                             entityId, userId, yearId, row, schoolHelp.Id,
@@ -346,8 +385,11 @@ namespace PetelAssistants.Api.Services
                     }
                     else
                     {
+                        if (!typeByName.TryGetValue(row.ApprovalKind, out var personalType))
+                            throw new InvalidOperationException($"סוג סייעת לא נמצא במערכת: {row.ApprovalKind}");
+
                         await ProcessStudentHelpRowAsync(
-                            entityId, userId, yearId, row, studentHelp.Id,
+                            entityId, userId, yearId, row, personalType.Id,
                             institutionBySymbol, existingByPupil,
                             studentDupes, seenStudentKeys, result);
                     }
@@ -377,8 +419,14 @@ namespace PetelAssistants.Api.Services
                         continue;
                     }
 
+                    var cancelTypeName = string.IsNullOrWhiteSpace(row.ApprovalKind)
+                        ? TypeStudentHelp
+                        : row.ApprovalKind;
+                    if (!typeByName.TryGetValue(cancelTypeName, out var cancelType))
+                        throw new InvalidOperationException($"סוג סייעת לא נמצא במערכת: {cancelTypeName}");
+
                     await ProcessCancellationRowAsync(
-                        userId, yearId, row, studentHelp.Id, existingByPupil, result);
+                        userId, yearId, row, cancelType.Id, existingByPupil, result);
                 }
                 catch (InvalidOperationException ex)
                 {
@@ -395,7 +443,7 @@ namespace PetelAssistants.Api.Services
             }
 
             var institutionNames = institutions.ToDictionary(i => i.Id, i => i.Name);
-            if (hadStudentApproval || hadSchoolApproval)
+            if (hadPersonalApproval || hadSchoolApproval)
             {
                 var orphanCandidates = await _context.Entitlements.AsNoTracking()
                     .Where(e => e.HebrewYearId == yearId
@@ -406,18 +454,7 @@ namespace PetelAssistants.Api.Services
 
                 foreach (var entitlement in orphanCandidates)
                 {
-                    if (entitlement.AssistantTypeId == studentHelp.Id)
-                    {
-                        if (!hadStudentApproval)
-                            continue;
-                        var key = entitlement.PupilIdNumber;
-                        if (string.IsNullOrWhiteSpace(key) || seenStudentKeys.Contains(key))
-                            continue;
-
-                        result.Orphans.Add(ToOrphanDto(
-                            entitlement, ApprovalKinds.StudentHelp, institutionNames));
-                    }
-                    else if (entitlement.AssistantTypeId == schoolHelp.Id)
+                    if (entitlement.AssistantTypeId == schoolHelp.Id)
                     {
                         if (!hadSchoolApproval)
                             continue;
@@ -430,6 +467,20 @@ namespace PetelAssistants.Api.Services
 
                         result.Orphans.Add(ToOrphanDto(
                             entitlement, ApprovalKinds.SchoolHelp, institutionNames));
+                    }
+                    else if (personalTypeIds.Contains(entitlement.AssistantTypeId))
+                    {
+                        if (!hadPersonalApproval)
+                            continue;
+                        var key = entitlement.PupilIdNumber;
+                        if (string.IsNullOrWhiteSpace(key) || seenStudentKeys.Contains(key))
+                            continue;
+
+                        var orphanType = assistantTypes.FirstOrDefault(t => t.Id == entitlement.AssistantTypeId);
+                        var typeName = orphanType?.Name ?? TypeStudentHelp;
+                        result.Orphans.Add(ToOrphanDto(
+                            entitlement, typeName, institutionNames,
+                            orphanType?.DisplayName));
                     }
                 }
             }
@@ -465,7 +516,9 @@ namespace PetelAssistants.Api.Services
                 return;
             }
 
-            if (studentDupes.Contains(pupilId))
+            var pupilTypeKey = $"{studentHelpTypeId}|{pupilId}";
+            var dupeKey = $"{row.ApprovalKind}|{pupilId}";
+            if (studentDupes.Contains(dupeKey))
             {
                 result.Errors++;
                 result.ErrorList.Add($"שורה {row.RowNumber}: ת.ז. {pupilId} מופיעה יותר מפעם אחת בקובץ");
@@ -502,7 +555,7 @@ namespace PetelAssistants.Api.Services
 
             seenStudentKeys.Add(pupilId);
 
-            if (existingByPupil.TryGetValue(pupilId, out var current))
+            if (existingByPupil.TryGetValue(pupilTypeKey, out var current))
             {
                 var exact =
                     current.Hours == weeklyHours &&
@@ -531,7 +584,7 @@ namespace PetelAssistants.Api.Services
 
                 var refreshed = await _context.Entitlements
                     .FirstAsync(e => e.MasterEntitlementId == current.MasterEntitlementId && e.IsLastVersion);
-                existingByPupil[pupilId] = refreshed;
+                existingByPupil[pupilTypeKey] = refreshed;
                 result.Versioned++;
                 return;
             }
@@ -562,7 +615,7 @@ namespace PetelAssistants.Api.Services
                                  && e.PupilIdNumber == pupilId
                                  && e.IsLastVersion
                                  && !e.IsCancelled);
-            existingByPupil[pupilId] = created;
+            existingByPupil[pupilTypeKey] = created;
             result.Created++;
         }
 
@@ -703,7 +756,8 @@ namespace PetelAssistants.Api.Services
                 return;
             }
 
-            if (!existingByPupil.TryGetValue(pupilId, out var current))
+            var pupilTypeKey = $"{studentHelpTypeId}|{pupilId}";
+            if (!existingByPupil.TryGetValue(pupilTypeKey, out var current))
             {
                 // Reload in case created earlier in same upload, or not in initial cache
                 current = await _context.Entitlements
@@ -722,7 +776,7 @@ namespace PetelAssistants.Api.Services
             }
 
             await _entitlementService.DeactivateEntitlementAsync(userId, current.Id);
-            existingByPupil.Remove(pupilId);
+            existingByPupil.Remove(pupilTypeKey);
             result.Cancelled++;
         }
 
@@ -774,12 +828,13 @@ namespace PetelAssistants.Api.Services
         private static PersonalEntitlementOrphanDto ToOrphanDto(
             Entitlement entitlement,
             string kind,
-            Dictionary<int, string> institutionNames) =>
+            Dictionary<int, string> institutionNames,
+            string? kindLabel = null) =>
             new()
             {
                 Id = entitlement.Id,
                 ApprovalKind = kind,
-                ApprovalKindLabel = ApprovalKinds.ToLabel(kind),
+                ApprovalKindLabel = kindLabel ?? ApprovalKinds.ToLabel(kind),
                 PupilIdNumber = entitlement.PupilIdNumber,
                 PupilFirstName = entitlement.PupilFirstName,
                 PupilLastName = entitlement.PupilLastName,
@@ -915,7 +970,10 @@ namespace PetelAssistants.Api.Services
 
         private static decimal Round2(decimal value) => Math.Round(value, 2, MidpointRounding.AwayFromZero);
 
-        private List<PersonalEntitlementFileRow> ParseExcel(Stream stream, Dictionary<string, string> mapping)
+        private List<PersonalEntitlementFileRow> ParseExcel(
+            Stream stream,
+            Dictionary<string, string> mapping,
+            IReadOnlyList<ApprovalTypeWordingEntry> wordingEntries)
         {
             var rows = new List<PersonalEntitlementFileRow>();
             using var workbook = new XLWorkbook(stream);
@@ -940,7 +998,7 @@ namespace PetelAssistants.Api.Services
                         ?? string.Empty;
                 });
 
-                var row = BuildRow(rowNumber, values, mapping);
+                var row = BuildRow(rowNumber, values, mapping, wordingEntries);
                 if (row != null)
                     rows.Add(row);
             }
@@ -948,7 +1006,10 @@ namespace PetelAssistants.Api.Services
             return rows;
         }
 
-        private List<PersonalEntitlementFileRow> ParseCsv(Stream stream, Dictionary<string, string> mapping)
+        private List<PersonalEntitlementFileRow> ParseCsv(
+            Stream stream,
+            Dictionary<string, string> mapping,
+            IReadOnlyList<ApprovalTypeWordingEntry> wordingEntries)
         {
             using var reader = new StreamReader(stream, Encoding.UTF8, detectEncodingFromByteOrderMarks: true);
             var headerLine = reader.ReadLine();
@@ -971,7 +1032,7 @@ namespace PetelAssistants.Api.Services
 
                 var cells = SplitCsvLine(line, delimiter);
                 var values = BuildValueMap(headers, i => i < cells.Count ? cells[i].Trim().Trim('"') : string.Empty);
-                var row = BuildRow(rowNumber, values, mapping);
+                var row = BuildRow(rowNumber, values, mapping, wordingEntries);
                 if (row != null)
                     rows.Add(row);
             }
@@ -1006,10 +1067,11 @@ namespace PetelAssistants.Api.Services
             return values;
         }
 
-        private static PersonalEntitlementFileRow? BuildRow(
+        private PersonalEntitlementFileRow? BuildRow(
             int rowNumber,
             Dictionary<string, string> values,
-            Dictionary<string, string> mapping)
+            Dictionary<string, string> mapping,
+            IReadOnlyList<ApprovalTypeWordingEntry> wordingEntries)
         {
             string Get(string field)
             {
@@ -1018,8 +1080,19 @@ namespace PetelAssistants.Api.Services
                 return values.TryGetValue(header, out var v) ? v : string.Empty;
             }
 
-            var approvalKind = ApprovalKinds.FromLabelOrName(Get("approval_kind"));
-            var isCancellation = ApprovalStatuses.IsCancellation(Get("approval_status"));
+            var kindMatch = _wordingResolver.ResolveKind(wordingEntries, Get("approval_kind"));
+            var isCancellation = _wordingResolver.IsCancellation(wordingEntries, Get("approval_status"));
+            var approvalKind = kindMatch.AssistantTypeName;
+            var requiredFields = isCancellation
+                ? wordingEntries
+                    .Where(e => e.IsCancellation
+                                && string.Equals(e.AssistantTypeName, approvalKind, StringComparison.OrdinalIgnoreCase))
+                    .OrderBy(e => e.SortOrder)
+                    .Select(e => e.RequiredFields)
+                    .FirstOrDefault()
+                  ?? kindMatch.RequiredFields
+                : kindMatch.RequiredFields;
+
             var pupilId = Get("pupil_id_number");
             var firstName = Get("pupil_first_name");
             var lastName = Get("pupil_last_name");
@@ -1059,6 +1132,16 @@ namespace PetelAssistants.Api.Services
 
             if (!string.IsNullOrWhiteSpace(approvalRaw) && TryParseDate(approvalRaw, out var approvalDate))
                 row.ApprovalDate = approvalDate;
+
+            var missingRequired = GetMissingRequiredFields(row, requiredFields, Get, isCancellation);
+            if (missingRequired.Count > 0)
+            {
+                var labels = GetAvailableFields();
+                row.ParseError = true;
+                row.ParseErrorMessage = "חסרים שדות חובה: " +
+                    string.Join(", ", missingRequired.Select(f => labels.GetValueOrDefault(f, f)));
+                return row;
+            }
 
             if (isCancellation)
             {
@@ -1102,6 +1185,48 @@ namespace PetelAssistants.Api.Services
             row.StartDate = startDate;
             row.EndDate = endDate;
             return row;
+        }
+
+        private static List<string> GetMissingRequiredFields(
+            PersonalEntitlementFileRow row,
+            IReadOnlyList<string> requiredFields,
+            Func<string, string> getRaw,
+            bool isCancellation)
+        {
+            var missing = new List<string>();
+            foreach (var field in requiredFields)
+            {
+                if (string.IsNullOrWhiteSpace(field))
+                    continue;
+
+                var key = field.Trim();
+                var empty = key.ToLowerInvariant() switch
+                {
+                    "pupil_id_number" => string.IsNullOrWhiteSpace(row.PupilIdNumber),
+                    "pupil_first_name" => string.IsNullOrWhiteSpace(row.PupilFirstName),
+                    "pupil_last_name" => string.IsNullOrWhiteSpace(row.PupilLastName),
+                    "institution_symbol" => string.IsNullOrWhiteSpace(row.InstitutionSymbol),
+                    "institution_name" => string.IsNullOrWhiteSpace(row.InstitutionName),
+                    "council_name" => string.IsNullOrWhiteSpace(row.CouncilName),
+                    "hours" => string.IsNullOrWhiteSpace(getRaw("hours")),
+                    "authority_participation_pct" => string.IsNullOrWhiteSpace(getRaw("authority_participation_pct")),
+                    "start_date" => string.IsNullOrWhiteSpace(getRaw("start_date")),
+                    "end_date" => string.IsNullOrWhiteSpace(getRaw("end_date")),
+                    "approval_date" => !row.ApprovalDate.HasValue && string.IsNullOrWhiteSpace(getRaw("approval_date")),
+                    "support_code" => string.IsNullOrWhiteSpace(row.SupportCode),
+                    "approval_kind" => string.IsNullOrWhiteSpace(getRaw("approval_kind")),
+                    "approval_status" => string.IsNullOrWhiteSpace(getRaw("approval_status")),
+                    "framework" => false, // Excel import has no framework column mapping
+                    _ => string.IsNullOrWhiteSpace(getRaw(key))
+                };
+
+                // Cancellation rows often omit hours/dates — only enforce listed keys.
+                if (empty)
+                    missing.Add(key);
+            }
+
+            _ = isCancellation;
+            return missing;
         }
 
         private static bool TryParseDecimal(string raw, out decimal value)

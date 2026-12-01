@@ -351,13 +351,16 @@ Import Ministry approval PDFs (and Excel/CSV) for personal + school-help entitle
 
 Ministry PDF → Excel extract used by the upload wizard (and downloadable for review). **Convert alone writes no entitlements.** Output worksheet **אישורים**; file name prefix `assistant-approvals-`.
 
-**Page classification** (per page; a file may mix kinds):
+**Page classification** (per page; a file may mix kinds) is driven by `shared_schema.approval_type_wordings` (System Data → נוסחי אישורים), not hardcoded markers:
 
-| Marker on page | Kind | Excel `סוג אישור` / `סטטוס` |
-|---|---|---|
-| `ביטול` / `בוטל` (personal cancel letter) | Personal cancellation | סייעת תלמיד אישית / ביטול |
-| `תגבור מוסד` | `school_help` approval | סייעת תגבור מוסדית / אישור |
-| otherwise (אישור תומכת חינוך אישית) | `student_help` approval | סייעת תלמיד אישית / אישור |
+| Mapping columns | Behavior |
+|---|---|
+| `wording` + `match_mode` (`contains` / `exact`) | Unique wording; many wordings may share one `assistant_type_id` |
+| `is_cancellation` | Cancellation path (`סטטוס` = ביטול) when matched |
+| `required_fields` | JSON field keys validated on PDF convert and Excel import |
+| `excel_label` / `sort_order` | Excel `סוג אישור` label; lower `sort_order` wins when several `contains` hits apply |
+
+Seed covers the historical markers (`ביטול` / `בוטל` → cancellation + `student_help`; `תגבור מוסדית` / `תגבור מוסדי` / `תגבור מוסד` → `school_help`; default unmatched → `student_help`). Excel `סוג אישור` / `סטטוס` resolve through the same table via `ApprovalTypeWordingResolver`.
 
 Hebrew in these PDFs often has empty ToUnicode CMaps; parser remaps Identity CIDs `U+02A0–U+02BA` → Hebrew (`+0x0330`), clusters letters by mid-Y, then reverses Hebrew tokens (not digit/date tokens) for logical RTL.
 
@@ -372,7 +375,7 @@ Hebrew in these PDFs often has empty ToUnicode CMaps; parser remaps Identity CID
 | ת.ז. תלמיד | Personal pages: line with `ת ז` / `ת.ז` + 8–9 digit id (pad to 9) |
 | קוד תומכת חינוך | Integer on the `תלמיד הלומד` / `קוד תומכת חינוך` line when present |
 | מסגרת | `בגן` → `גן`; `בכיתה` → `כיתה`; else `חינוך מיוחד` when that phrase appears |
-| שם מוסד / סמל מוסד | Line with `מוסד` / `במוסד`; **סמל = 6 digits** (7 glued digits → first 6) |
+| שם מוסד / סמל מוסד | Prefer `במוסד` / `למוסד` / `מוסד` (not `מוסדית`); **סמל = 6 digits** from the body line when present (CC `למוסד` address tails trimmed) |
 | שעות | `בהיקף של {n}` (school_help: one row per period block on the page) |
 | מתאריך / עד תאריך | Approval: two dates on validity lines. Cancellation: `תחילת הביטול … מתאריך` → מתאריך only |
 | השתתפות הרשות | Municipality % (`להשתתף במימון של {n}%`); blank on cancellation pages |

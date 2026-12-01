@@ -26,6 +26,7 @@ namespace PetelAssistants.Api.Data
         public DbSet<MinistryParticipationOption> MinistryParticipationOptions { get; set; }
         public DbSet<MeitarDataFilterValue>       MeitarDataFilterValues       { get; set; }
         public DbSet<MeitarTopic>                 MeitarTopics                 { get; set; }
+        public DbSet<ApprovalTypeWording>         ApprovalTypeWordings         { get; set; }
         public DbSet<ClassClassification>         ClassClassifications         { get; set; }
         public DbSet<ClassAssistantBudgetHours>   ClassAssistantBudgetHours    { get; set; }
         public DbSet<BudgetHourValue>             BudgetHourValues             { get; set; }
@@ -147,6 +148,18 @@ namespace PetelAssistants.Api.Data
             {
                 entity.ToTable("meitar_topics");
                 entity.HasKey(e => e.Id);
+            });
+
+            modelBuilder.Entity<ApprovalTypeWording>(entity =>
+            {
+                entity.ToTable("approval_type_wordings");
+                entity.HasKey(e => e.Id);
+                entity.HasIndex(e => e.Wording).IsUnique();
+
+                entity.HasOne(e => e.AssistantType)
+                    .WithMany()
+                    .HasForeignKey(e => e.AssistantTypeId)
+                    .OnDelete(DeleteBehavior.Restrict);
             });
 
             modelBuilder.Entity<ClassClassification>(entity =>

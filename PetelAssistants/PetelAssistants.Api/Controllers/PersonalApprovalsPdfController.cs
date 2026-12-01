@@ -40,7 +40,7 @@ namespace PetelAssistants.Api.Controllers
                 return BadRequest(new { success = false, message = "גודל הקובץ חורג מהמותר (20MB)" });
 
             await using var stream = file.OpenReadStream();
-            var result = _parser.ConvertToExcel(stream, file.FileName);
+            var result = await _parser.ConvertToExcelAsync(stream, file.FileName);
 
             if (!result.Success)
                 return BadRequest(new

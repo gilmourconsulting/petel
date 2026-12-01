@@ -1,0 +1,317 @@
+@inject ApiService ApiService
+
+@if (_isLoading)
+{
+    <div class="loading-spinner">טוען...</div>
+}
+else
+{
+    <TableExcelExport>
+        <div class="table-container">
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th>פעולות</th>
+                        <th>נוסח</th>
+                        <th>מצב התאמה</th>
+                        <th>סוג סייעת</th>
+                        <th>ביטול</th>
+                        <th>שדות חובה</th>
+                        <th>תווית אקסל</th>
+                        <th>סדר</th>
+                        <th>סטטוס</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var item in _items)
+                    {
+                        <tr class="@(item.IsActive ? "" : "row-inactive")">
+                            <td>
+                                <SecureButton ActionName="system_data_approval_wordings_edit" ScreenName="@ScreenName" FunctionName="Edit"
+                                              OnClick="() => ShowEditDialog(item)" CssClass="btn-icon" Title="ערוך" HideIfNoAccess="true">
+                                    <img src="/images/edit_icon.png" alt="ערוך" class="action-icon-natural">
+                                </SecureButton>
+                            </td>
+                            <td>@item.Wording</td>
+                            <td>@FormatMatchMode(item.MatchMode)</td>
+                            <td>@(item.AssistantTypeDisplayName ?? item.AssistantTypeName ?? "—")</td>
+                            <td>@(item.IsCancellation ? "כן" : "לא")</td>
+                            <td>@FormatRequiredFields(item.RequiredFields)</td>
+                            <td>@(item.ExcelLabel ?? "—")</td>
+                            <td>@item.SortOrder</td>
+                            <td>@(item.IsActive ? "פעיל" : "לא פעיל")</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </TableExcelExport>
+}
+
+@if (_showFormDialog)
+{
+    <div class="modal-overlay" @onclick="CloseDialog">
+        <div class="modal-content" @onclick:stopPropagation="true">
+            <div class="modal-header">
+                <h3>@(_editItem == null ? "הוספת מיפוי נוסח" : "עריכת מיפוי נוסח")</h3>
+                <button class="modal-close" @onclick="CloseDialog">✕</button>
+            </div>
+            <div class="modal-body">
+                <div class="form-group">
+                    <label>נוסח <span class="required">*</span></label>
+                    <input class="form-control" @bind="_formWording" />
+                </div>
+                <div class="form-group">
+                    <label>מצב התאמה <span class="required">*</span></label>
+                    <select class="form-control" @bind="_formMatchMode">
+                        <option value="contains">מכיל</option>
+                        <option value="exact">התאמה מדויקת</option>
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label>סוג סייעת <span class="required">*</span></label>
+                    <select class="form-control" @bind="_formAssistantTypeId">
+                        <option value="0">—</option>
+                        @foreach (var type in _assistantTypes)
+                        {
+                            <option value="@type.Id">@type.DisplayName</option>
+                        }
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label>
+                        <input type="checkbox" @bind="_formIsCancellation" /> ביטול
+                    </label>
+                </div>
+                <div class="form-group">
+                    <label>שדות חובה</label>
+                    <div class="checkbox-list" style="max-height: 180px; overflow-y: auto; border: 1px solid #ddd; padding: 0.5rem;">
+                        @foreach (var field in _availableFields)
+                        {
+                            <label style="display: block; margin-bottom: 0.25rem;">
+                                <input type="checkbox"
+                                       checked="@_formRequiredFields.Contains(field.Key)"
+                                       @onchange="e => ToggleRequiredField(field.Key, e.Value)" />
+                                @field.Label
+                            </label>
+                        }
+                    </div>
+                </div>
+                <div class="form-group">
+                    <label>תווית באקסל (סוג אישור)</label>
+                    <input class="form-control" @bind="_formExcelLabel" />
+                </div>
+                <div class="form-group">
+                    <label>סדר עדיפות</label>
+                    <input class="form-control" type="number" @bind="_formSortOrder" />
+                </div>
+                @if (_editItem != null)
+                {
+                    <div class="form-group">
+                        <label>
+                            <input type="checkbox" @bind="_formIsActive" /> פעיל
+                        </label>
+                    </div>
+                }
+                @if (!string.IsNullOrEmpty(_formError))
+                {
+                    <div class="error-message">@_formError</div>
+                }
+            </div>
+            <div class="modal-footer">
+                <button class="btn btn-secondary" @onclick="CloseDialog">ביטול</button>
+                <button class="btn btn-primary" @onclick="Save" disabled="@_isSaving">@(_isSaving ? "שומר..." : "שמור")</button>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    [Parameter] public string ScreenName { get; set; } = "system_data";
+
+    private List<ApprovalTypeWordingDto> _items = new();
+    private List<AssistantTypeDto> _assistantTypes = new();
+    private List<FieldOption> _availableFields = new();
+    private bool _isLoading = true;
+    private bool _showFormDialog;
+    private bool _isSaving;
+    private string _formError = string.Empty;
+    private ApprovalTypeWordingDto? _editItem;
+    private string _formWording = string.Empty;
+    private string _formMatchMode = "contains";
+    private int _formAssistantTypeId;
+    private bool _formIsCancellation;
+    private HashSet<string> _formRequiredFields = new(StringComparer.OrdinalIgnoreCase);
+    private string? _formExcelLabel;
+    private int _formSortOrder = 100;
+    private bool _formIsActive = true;
+
+    private sealed class FieldOption
+    {
+        public string Key { get; set; } = string.Empty;
+        public string Label { get; set; } = string.Empty;
+    }
+
+    protected override async Task OnInitializedAsync() => await LoadDataAsync();
+
+    public async Task RefreshAsync() => await LoadDataAsync();
+
+    public void ShowCreateDialog()
+    {
+        _editItem = null;
+        _formWording = string.Empty;
+        _formMatchMode = "contains";
+        _formAssistantTypeId = 0;
+        _formIsCancellation = false;
+        _formRequiredFields = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        _formExcelLabel = null;
+        _formSortOrder = 100;
+        _formIsActive = true;
+        _formError = string.Empty;
+        _showFormDialog = true;
+        StateHasChanged();
+    }
+
+    private static string FormatMatchMode(string? mode) =>
+        string.Equals(mode, "exact", StringComparison.OrdinalIgnoreCase) ? "התאמה מדויקת" : "מכיל";
+
+    private string FormatRequiredFields(List<string>? fields)
+    {
+        if (fields == null || fields.Count == 0)
+            return "—";
+
+        return string.Join(", ", fields.Select(f =>
+            _availableFields.FirstOrDefault(a => string.Equals(a.Key, f, StringComparison.OrdinalIgnoreCase))?.Label ?? f));
+    }
+
+    private void ToggleRequiredField(string key, object? value)
+    {
+        var isChecked = value is bool b && b
+            || value is string s && bool.TryParse(s, out var parsed) && parsed;
+        if (isChecked)
+            _formRequiredFields.Add(key);
+        else
+            _formRequiredFields.Remove(key);
+        StateHasChanged();
+    }
+
+    private async Task LoadDataAsync()
+    {
+        _isLoading = true;
+        var wordingsTask = ApiService.GetAsync<ApiResponse<List<ApprovalTypeWordingDto>>>("approval-type-wordings?includeInactive=true");
+        var typesTask = ApiService.GetAsync<ApiResponse<List<AssistantTypeDto>>>("assistant-types?includeInactive=true");
+        var fieldsTask = ApiService.GetAsync<ApiResponse<List<ApprovalFieldOptionDto>>>("approval-type-wordings/available-fields");
+        await Task.WhenAll(wordingsTask, typesTask, fieldsTask);
+
+        _items = wordingsTask.Result?.Data ?? new();
+        _assistantTypes = typesTask.Result?.Data ?? new();
+
+        var fieldRows = fieldsTask.Result?.Data;
+        if (fieldRows != null && fieldRows.Count > 0)
+        {
+            _availableFields = fieldRows
+                .Where(f => !string.IsNullOrWhiteSpace(f.Key))
+                .Select(f => new FieldOption { Key = f.Key, Label = f.Label })
+                .ToList();
+        }
+        else
+        {
+            _availableFields = new List<FieldOption>
+            {
+                new() { Key = "pupil_id_number", Label = "ת.ז. תלמיד" },
+                new() { Key = "pupil_first_name", Label = "שם פרטי" },
+                new() { Key = "pupil_last_name", Label = "שם משפחה" },
+                new() { Key = "institution_symbol", Label = "סמל מוסד" },
+                new() { Key = "hours", Label = "שעות" },
+                new() { Key = "authority_participation_pct", Label = "השתתפות הרשות" },
+                new() { Key = "start_date", Label = "מתאריך" },
+                new() { Key = "end_date", Label = "עד תאריך" },
+                new() { Key = "approval_date", Label = "תאריך אישור" },
+                new() { Key = "support_code", Label = "קוד תומכת חינוך" }
+            };
+        }
+
+        _isLoading = false;
+        StateHasChanged();
+    }
+
+    private void ShowEditDialog(ApprovalTypeWordingDto item)
+    {
+        _editItem = item;
+        _formWording = item.Wording;
+        _formMatchMode = string.IsNullOrWhiteSpace(item.MatchMode) ? "contains" : item.MatchMode;
+        _formAssistantTypeId = item.AssistantTypeId;
+        _formIsCancellation = item.IsCancellation;
+        _formRequiredFields = new HashSet<string>(item.RequiredFields ?? new(), StringComparer.OrdinalIgnoreCase);
+        _formExcelLabel = item.ExcelLabel;
+        _formSortOrder = item.SortOrder;
+        _formIsActive = item.IsActive;
+        _formError = string.Empty;
+        _showFormDialog = true;
+    }
+
+    private void CloseDialog() => _showFormDialog = false;
+
+    private async Task Save()
+    {
+        _isSaving = true;
+        _formError = string.Empty;
+        try
+        {
+            if (_formAssistantTypeId <= 0)
+            {
+                _formError = "יש לבחור סוג סייעת";
+                return;
+            }
+
+            var required = _formRequiredFields.OrderBy(f => f).ToList();
+            ApiResponse<object>? response;
+
+            if (_editItem == null)
+            {
+                response = await ApiService.PostAsync<CreateApprovalTypeWordingRequest, ApiResponse<object>>(
+                    "approval-type-wordings",
+                    new CreateApprovalTypeWordingRequest
+                    {
+                        Wording = _formWording,
+                        MatchMode = _formMatchMode,
+                        AssistantTypeId = _formAssistantTypeId,
+                        IsCancellation = _formIsCancellation,
+                        RequiredFields = required,
+                        ExcelLabel = _formExcelLabel,
+                        SortOrder = _formSortOrder
+                    });
+            }
+            else
+            {
+                response = await ApiService.PutAsync<UpdateApprovalTypeWordingRequest, ApiResponse<object>>(
+                    $"approval-type-wordings/{_editItem.Id}",
+                    new UpdateApprovalTypeWordingRequest
+                    {
+                        Wording = _formWording,
+                        MatchMode = _formMatchMode,
+                        AssistantTypeId = _formAssistantTypeId,
+                        IsCancellation = _formIsCancellation,
+                        RequiredFields = required,
+                        ExcelLabel = _formExcelLabel,
+                        SortOrder = _formSortOrder,
+                        IsActive = _formIsActive
+                    });
+            }
+
+            if (response?.Success == true)
+            {
+                CloseDialog();
+                await LoadDataAsync();
+            }
+            else
+            {
+                _formError = response?.Message ?? "שגיאה בשמירה";
+            }
+        }
+        finally
+        {
+            _isSaving = false;
+        }
+    }
+}

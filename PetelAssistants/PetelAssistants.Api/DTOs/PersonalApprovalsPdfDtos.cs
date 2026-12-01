@@ -12,37 +12,12 @@ namespace PetelAssistants.Api.DTOs
             string.Equals(kind, SchoolHelp, StringComparison.OrdinalIgnoreCase)
                 ? SchoolHelpLabel
                 : StudentHelpLabel;
-
-        public static string FromLabelOrName(string? raw)
-        {
-            if (string.IsNullOrWhiteSpace(raw))
-                return StudentHelp;
-
-            var t = raw.Trim();
-            if (t.Contains("תגבור", StringComparison.Ordinal) ||
-                t.Contains("מוסד", StringComparison.Ordinal) ||
-                string.Equals(t, SchoolHelp, StringComparison.OrdinalIgnoreCase))
-                return SchoolHelp;
-
-            return StudentHelp;
-        }
     }
 
     public static class ApprovalStatuses
     {
         public const string Active = "אישור";
         public const string Cancelled = "ביטול";
-
-        public static bool IsCancellation(string? raw)
-        {
-            if (string.IsNullOrWhiteSpace(raw))
-                return false;
-            var t = raw.Trim();
-            return t.Contains("ביטול", StringComparison.Ordinal) ||
-                   t.Contains("בוטל", StringComparison.Ordinal) ||
-                   string.Equals(t, "cancel", StringComparison.OrdinalIgnoreCase) ||
-                   string.Equals(t, "cancelled", StringComparison.OrdinalIgnoreCase);
-        }
     }
 
     public class PersonalApprovalRow

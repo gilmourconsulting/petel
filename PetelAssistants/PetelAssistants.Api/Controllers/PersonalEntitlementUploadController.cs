@@ -195,7 +195,7 @@ namespace PetelAssistants.Api.Controllers
 
             try
             {
-                var rows = _processor.ParseFile(request.File, mapping);
+                var rows = await _processor.ParseFileAsync(request.File, mapping);
                 if (rows.Count == 0)
                     return BadRequest(new { success = false, message = "לא נמצאו שורות נתונים בקובץ" });
 

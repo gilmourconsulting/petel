@@ -80,6 +80,7 @@ namespace PetelAssistants.Api.Data
             modelBuilder.Ignore<HebrewYear>();
             modelBuilder.Ignore<Status>();
             modelBuilder.Ignore<MeitarTopic>();
+            modelBuilder.Ignore<ApprovalTypeWording>();
 
             modelBuilder.Entity<User>(entity =>
             {

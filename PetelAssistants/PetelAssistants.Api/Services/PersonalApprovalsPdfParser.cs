@@ -13,6 +13,13 @@ namespace PetelAssistants.Api.Services
         private const long MaxFileBytes = 20 * 1024 * 1024;
         private static readonly Regex DateRegex = new(@"\d{2}/\d{2}/\d{4}", RegexOptions.Compiled);
 
+        private readonly ApprovalTypeWordingResolver _wordingResolver;
+
+        public PersonalApprovalsPdfParser(ApprovalTypeWordingResolver wordingResolver)
+        {
+            _wordingResolver = wordingResolver;
+        }
+
         private sealed class TextRun
         {
             public double Y { get; init; }
@@ -20,18 +27,22 @@ namespace PetelAssistants.Api.Services
             public string Text { get; init; } = string.Empty;
         }
 
-        public PersonalApprovalsPdfConvertResult ConvertToExcel(Stream pdfStream, string? originalFileName)
+        public async Task<PersonalApprovalsPdfConvertResult> ConvertToExcelAsync(
+            Stream pdfStream,
+            string? originalFileName,
+            CancellationToken cancellationToken = default)
         {
             if (pdfStream.CanSeek)
                 pdfStream.Position = 0;
 
             using var ms = new MemoryStream();
-            pdfStream.CopyTo(ms);
+            await pdfStream.CopyToAsync(ms, cancellationToken);
             if (ms.Length == 0)
                 return Fail("הקובץ ריק");
             if (ms.Length > MaxFileBytes)
                 return Fail("גודל הקובץ חורג מהמותר (20MB)");
 
+            var wordingEntries = await _wordingResolver.LoadActiveAsync(cancellationToken);
             var rows = new List<PersonalApprovalRow>();
             var errors = new List<string>();
 
@@ -42,7 +53,7 @@ namespace PetelAssistants.Api.Services
                 for (var pageNumber = 1; pageNumber <= document.NumberOfPages; pageNumber++)
                 {
                     var page = document.GetPage(pageNumber);
-                    var pageRows = ParsePage(page, pageNumber);
+                    var pageRows = ParsePage(page, pageNumber, wordingEntries);
                     foreach (var row in pageRows)
                     {
                         rows.Add(row);
@@ -59,7 +70,7 @@ namespace PetelAssistants.Api.Services
             if (rows.Count == 0)
                 return Fail("לא נמצאו עמודים בקובץ");
 
-            var excelBytes = BuildExcel(rows);
+            var excelBytes = BuildExcel(rows, wordingEntries);
             var stamp = DateTime.Now.ToString("yyyyMMdd-HHmm", CultureInfo.InvariantCulture);
             var fileName = $"assistant-approvals-{stamp}.xlsx";
 
@@ -84,49 +95,33 @@ namespace PetelAssistants.Api.Services
             Errors = new List<string> { message }
         };
 
-        private static List<PersonalApprovalRow> ParsePage(Page page, int pageNumber)
+        private List<PersonalApprovalRow> ParsePage(
+            Page page,
+            int pageNumber,
+            IReadOnlyList<ApprovalTypeWordingEntry> wordingEntries)
         {
             var runs = ExtractRuns(page);
             var pageText = string.Join(' ', runs.Select(r => r.Text));
-            var kind = ClassifyPage(pageText);
+            var match = _wordingResolver.ResolveFromText(wordingEntries, pageText);
 
-            return kind switch
-            {
-                PageKind.PersonalCancellation => [ParsePersonalCancellation(runs, pageNumber)],
-                PageKind.SchoolHelp => ParseSchoolHelp(runs, pageNumber),
-                _ => [ParsePersonalApproval(runs, pageNumber)]
-            };
+            if (match.IsCancellation)
+                return [ParsePersonalCancellation(runs, pageNumber, match)];
+
+            if (string.Equals(match.AssistantTypeName, ApprovalKinds.SchoolHelp, StringComparison.OrdinalIgnoreCase))
+                return ParseSchoolHelp(runs, pageNumber, match);
+
+            return [ParsePersonalApproval(runs, pageNumber, match)];
         }
 
-        private enum PageKind
-        {
-            PersonalApproval,
-            PersonalCancellation,
-            SchoolHelp
-        }
-
-        private static PageKind ClassifyPage(string pageText)
-        {
-            var isCancel = pageText.Contains("ביטול", StringComparison.Ordinal) ||
-                           pageText.Contains("בוטל", StringComparison.Ordinal);
-            var isSchool = pageText.Contains("תגבור מוסד", StringComparison.Ordinal) ||
-                           pageText.Contains("תגבור מוסדי", StringComparison.Ordinal);
-
-            if (isCancel && isSchool)
-                return PageKind.SchoolHelp; // rare; treat as school cancel via status on school path if needed
-            if (isCancel)
-                return PageKind.PersonalCancellation;
-            if (isSchool)
-                return PageKind.SchoolHelp;
-            return PageKind.PersonalApproval;
-        }
-
-        private static PersonalApprovalRow ParsePersonalApproval(List<TextRun> runs, int pageNumber)
+        private static PersonalApprovalRow ParsePersonalApproval(
+            List<TextRun> runs,
+            int pageNumber,
+            ApprovalTypeWordingMatch match)
         {
             var row = new PersonalApprovalRow
             {
                 PageNumber = pageNumber,
-                ApprovalKind = ApprovalKinds.StudentHelp,
+                ApprovalKind = match.AssistantTypeName,
                 ApprovalStatus = ApprovalStatuses.Active
             };
             var issues = new List<string>();
@@ -140,12 +135,7 @@ namespace PetelAssistants.Api.Services
             ParseParticipation(runs, row, issues);
             ParseCouncil(runs, row);
 
-            if (string.IsNullOrWhiteSpace(row.StudentId))
-                issues.Add("חסר ת.ז.");
-            if (string.IsNullOrWhiteSpace(row.Hours))
-                issues.Add("חסרות שעות");
-            if (string.IsNullOrWhiteSpace(row.Framework))
-                issues.Add("חסרה מסגרת (גן/כיתה)");
+            ApplyRequiredFieldIssues(row, match.RequiredFields, issues);
 
             if (issues.Count > 0)
                 row.Error = string.Join("; ", issues.Distinct());
@@ -153,12 +143,15 @@ namespace PetelAssistants.Api.Services
             return row;
         }
 
-        private static PersonalApprovalRow ParsePersonalCancellation(List<TextRun> runs, int pageNumber)
+        private static PersonalApprovalRow ParsePersonalCancellation(
+            List<TextRun> runs,
+            int pageNumber,
+            ApprovalTypeWordingMatch match)
         {
             var row = new PersonalApprovalRow
             {
                 PageNumber = pageNumber,
-                ApprovalKind = ApprovalKinds.StudentHelp,
+                ApprovalKind = match.AssistantTypeName,
                 ApprovalStatus = ApprovalStatuses.Cancelled
             };
             var issues = new List<string>();
@@ -171,8 +164,7 @@ namespace PetelAssistants.Api.Services
             ParseCancellationStartAndHours(runs, row, issues);
             ParseCouncil(runs, row);
 
-            if (string.IsNullOrWhiteSpace(row.StudentId))
-                issues.Add("חסר ת.ז.");
+            ApplyRequiredFieldIssues(row, match.RequiredFields, issues);
 
             if (issues.Count > 0)
                 row.Error = string.Join("; ", issues.Distinct());
@@ -180,12 +172,15 @@ namespace PetelAssistants.Api.Services
             return row;
         }
 
-        private static List<PersonalApprovalRow> ParseSchoolHelp(List<TextRun> runs, int pageNumber)
+        private static List<PersonalApprovalRow> ParseSchoolHelp(
+            List<TextRun> runs,
+            int pageNumber,
+            ApprovalTypeWordingMatch match)
         {
             var template = new PersonalApprovalRow
             {
                 PageNumber = pageNumber,
-                ApprovalKind = ApprovalKinds.SchoolHelp,
+                ApprovalKind = match.AssistantTypeName,
                 ApprovalStatus = ApprovalStatuses.Active
             };
             var issues = new List<string>();
@@ -198,7 +193,9 @@ namespace PetelAssistants.Api.Services
             var periods = ExtractSchoolHelpPeriods(runs);
             if (periods.Count == 0)
             {
-                issues.Add("חסרים שעות ותאריכי תוקף");
+                ApplyRequiredFieldIssues(template, match.RequiredFields, issues);
+                if (issues.Count == 0)
+                    issues.Add("חסרים שעות ותאריכי תוקף");
                 template.Error = string.Join("; ", issues.Distinct());
                 return [template];
             }
@@ -209,7 +206,7 @@ namespace PetelAssistants.Api.Services
                 var row = new PersonalApprovalRow
                 {
                     PageNumber = pageNumber,
-                    ApprovalKind = ApprovalKinds.SchoolHelp,
+                    ApprovalKind = match.AssistantTypeName,
                     ApprovalStatus = ApprovalStatuses.Active,
                     ApprovalDate = template.ApprovalDate,
                     CouncilName = template.CouncilName,
@@ -223,14 +220,7 @@ namespace PetelAssistants.Api.Services
                 };
 
                 var rowIssues = new List<string>(issues);
-                if (string.IsNullOrWhiteSpace(row.InstitutionSymbol))
-                    rowIssues.Add("חסר סמל מוסד");
-                if (string.IsNullOrWhiteSpace(row.Hours))
-                    rowIssues.Add("חסרות שעות");
-                if (string.IsNullOrWhiteSpace(row.StartDate) || string.IsNullOrWhiteSpace(row.EndDate))
-                    rowIssues.Add("חסרים תאריכי תוקף");
-                if (!row.ParticipationPct.HasValue)
-                    rowIssues.Add("חסר אחוז השתתפות");
+                ApplyRequiredFieldIssues(row, match.RequiredFields, rowIssues);
 
                 if (rowIssues.Count > 0)
                     row.Error = string.Join("; ", rowIssues.Distinct());
@@ -240,6 +230,48 @@ namespace PetelAssistants.Api.Services
 
             return rows;
         }
+
+        private static void ApplyRequiredFieldIssues(
+            PersonalApprovalRow row,
+            IReadOnlyList<string> requiredFields,
+            List<string> issues)
+        {
+            if (requiredFields.Count == 0)
+                return;
+
+            var labels = PersonalEntitlementFileProcessor.GetAvailableFields();
+            labels["framework"] = "מסגרת";
+
+            foreach (var field in requiredFields)
+            {
+                if (string.IsNullOrWhiteSpace(field))
+                    continue;
+                if (!IsPdfFieldMissing(row, field))
+                    continue;
+
+                var label = labels.GetValueOrDefault(field, field);
+                issues.Add($"חסר {label}");
+            }
+        }
+
+        private static bool IsPdfFieldMissing(PersonalApprovalRow row, string field) =>
+            field.Trim().ToLowerInvariant() switch
+            {
+                "pupil_id_number" => string.IsNullOrWhiteSpace(row.StudentId),
+                "pupil_first_name" => string.IsNullOrWhiteSpace(row.StudentFirstName),
+                "pupil_last_name" => string.IsNullOrWhiteSpace(row.StudentLastName),
+                "institution_symbol" => string.IsNullOrWhiteSpace(row.InstitutionSymbol),
+                "institution_name" => string.IsNullOrWhiteSpace(row.InstitutionName),
+                "council_name" => string.IsNullOrWhiteSpace(row.CouncilName),
+                "hours" => string.IsNullOrWhiteSpace(row.Hours),
+                "start_date" => string.IsNullOrWhiteSpace(row.StartDate),
+                "end_date" => string.IsNullOrWhiteSpace(row.EndDate),
+                "authority_participation_pct" => !row.ParticipationPct.HasValue,
+                "approval_date" => string.IsNullOrWhiteSpace(row.ApprovalDate),
+                "support_code" => string.IsNullOrWhiteSpace(row.SupportCode),
+                "framework" => string.IsNullOrWhiteSpace(row.Framework),
+                _ => false
+            };
 
         private sealed class PeriodBlock
         {
@@ -524,58 +556,29 @@ namespace PetelAssistants.Api.Services
 
         private static void ParseInstitution(List<TextRun> runs, PersonalApprovalRow row, List<string> issues)
         {
-            // Personal: "מוסד {name} {symbol}"; school/cancel often "במוסד" with name/symbol on nearby lines.
-            // Leading apostrophe/geresh before the label (PDF glyph quirks) is stripped by TryExtractAfterLabel.
-            string? rest = null;
-            TextRun? line = null;
-            foreach (var run in runs)
-            {
-                if (TryExtractAfterLabel(run.Text, "במוסד", out var afterBemosad))
-                {
-                    line = run;
-                    rest = afterBemosad;
-                    break;
-                }
-
-                if (TryExtractAfterLabel(run.Text, "מוסד", out var afterMosad) &&
-                    !afterMosad.StartsWith("ית", StringComparison.Ordinal)) // avoid "מוסדית"
-                {
-                    line = run;
-                    rest = afterMosad;
-                    break;
-                }
-
-                if (run.Text.Contains(" במוסד", StringComparison.Ordinal))
-                {
-                    line = run;
-                    var idx = run.Text.IndexOf("במוסד", StringComparison.Ordinal);
-                    rest = idx >= 0 ? run.Text[(idx + "במוסד".Length)..].Trim() : run.Text;
-                    break;
-                }
-            }
-
-            if (line == null)
+            // Body line is usually "במוסד {name} {6-digit}"; CC line may be "למוסד {name} {address} {7-digit}".
+            // Prefer במסד, then למסד, then מוסד — never treat "מוסדית" (as in תגבור מוסדית) as an institution label.
+            if (!TryFindInstitutionLine(runs, out var line, out var rest))
             {
                 issues.Add("לא נמצא מוסד");
                 return;
             }
 
-            rest ??= string.Empty;
+            ApplyInstitutionFromText(rest, row, preferSixDigitSymbol: true);
 
-            // Symbol may be on same line or adjacent run
-            ApplyInstitutionFromText(rest, row);
-
-            if (string.IsNullOrWhiteSpace(row.InstitutionSymbol))
+            if (string.IsNullOrWhiteSpace(row.InstitutionSymbol) ||
+                string.IsNullOrWhiteSpace(row.InstitutionName))
             {
                 var nearby = runs
-                    .Where(r => Math.Abs(r.Y - line.Y) < 40)
-                    .OrderByDescending(r => r.Y)
+                    .Where(r => Math.Abs(r.Y - line.Y) < 60)
+                    .OrderBy(r => Math.Abs(r.Y - line.Y))
                     .Select(r => r.Text)
                     .ToList();
                 foreach (var text in nearby)
                 {
-                    ApplyInstitutionFromText(text, row);
-                    if (!string.IsNullOrWhiteSpace(row.InstitutionSymbol))
+                    ApplyInstitutionFromText(text, row, preferSixDigitSymbol: true);
+                    if (!string.IsNullOrWhiteSpace(row.InstitutionSymbol) &&
+                        !string.IsNullOrWhiteSpace(row.InstitutionName))
                         break;
                 }
             }
@@ -586,17 +589,99 @@ namespace PetelAssistants.Api.Services
                 issues.Add("חסר שם מוסד");
         }
 
-        private static void ApplyInstitutionFromText(string rest, PersonalApprovalRow row)
+        private static bool TryFindInstitutionLine(
+            List<TextRun> runs,
+            out TextRun line,
+            out string rest)
+        {
+            line = null!;
+            rest = string.Empty;
+
+            foreach (var label in new[] { "במוסד", "למוסד", "מוסד" })
+            {
+                foreach (var run in runs)
+                {
+                    if (!TryExtractInstitutionRest(run.Text, label, out var after))
+                        continue;
+                    line = run;
+                    rest = after;
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        private static bool TryExtractInstitutionRest(string text, string label, out string rest)
+        {
+            rest = string.Empty;
+            if (string.IsNullOrWhiteSpace(text) || string.IsNullOrWhiteSpace(label))
+                return false;
+
+            if (TryExtractAfterLabel(text, label, out rest))
+            {
+                if (label == "מוסד" && rest.StartsWith("ית", StringComparison.Ordinal))
+                    return false; // "מוסדית"
+                return true;
+            }
+
+            var cleaned = StripLeadingLabelJunk(text);
+            var idx = cleaned.IndexOf(label, StringComparison.Ordinal);
+            while (idx >= 0)
+            {
+                var afterIdx = idx + label.Length;
+                if (label == "מוסד" &&
+                    afterIdx + 1 < cleaned.Length &&
+                    cleaned.Substring(afterIdx, Math.Min(2, cleaned.Length - afterIdx)) == "ית")
+                {
+                    idx = cleaned.IndexOf(label, afterIdx, StringComparison.Ordinal);
+                    continue;
+                }
+
+                if (afterIdx < cleaned.Length)
+                {
+                    var next = cleaned[afterIdx];
+                    if (!char.IsWhiteSpace(next) && next is not (':' or '-' or '–' or '—' or '.'))
+                    {
+                        idx = cleaned.IndexOf(label, afterIdx, StringComparison.Ordinal);
+                        continue;
+                    }
+                }
+
+                // Avoid matching מוסד inside a longer Hebrew token start (e.g. mid-word).
+                if (idx > 0 && ContainsHebrew(cleaned[idx - 1].ToString()) &&
+                    label == "מוסד" &&
+                    cleaned[idx - 1] is not ('ב' or 'ל' or 'ה' or 'ו' or 'מ' or 'ש'))
+                {
+                    idx = cleaned.IndexOf(label, afterIdx, StringComparison.Ordinal);
+                    continue;
+                }
+
+                rest = StripLeadingLabelJunk(cleaned[afterIdx..].TrimStart(':', '-', '–', '—', '.', ' '));
+                return true;
+            }
+
+            return false;
+        }
+
+        private static void ApplyInstitutionFromText(
+            string rest,
+            PersonalApprovalRow row,
+            bool preferSixDigitSymbol = false)
         {
             if (string.IsNullOrWhiteSpace(rest))
                 return;
 
+            // Prefer an exact 6-digit symbol when the line does not also end with a 7-digit run.
+            // 7-digit runs are common (leading junk digit before the real 6-digit סמל, e.g. 3+672773).
             var endNum = Regex.Match(rest, @"(\d{6,7})\s*$");
             if (endNum.Success)
             {
                 var digits = endNum.Groups[1].Value;
-                row.InstitutionSymbol ??= digits.Length >= 7 ? digits[..6] : digits;
+                row.InstitutionSymbol ??= NormalizeInstitutionSymbolDigits(digits);
+
                 var name = rest[..^digits.Length].Trim();
+                name = TrimInstitutionNameNoise(name);
                 if (!string.IsNullOrWhiteSpace(name) &&
                     !name.Contains("בהיקף", StringComparison.Ordinal) &&
                     !DateRegex.IsMatch(name))
@@ -604,25 +689,63 @@ namespace PetelAssistants.Api.Services
                 return;
             }
 
-            var symMatch = Regex.Match(rest, @"\b(\d{6})\b");
-            if (symMatch.Success)
+            var six = Regex.Match(rest, @"\b(\d{6})\b");
+            if (six.Success)
             {
-                row.InstitutionSymbol ??= symMatch.Groups[1].Value;
-                var name = rest.Replace(symMatch.Groups[1].Value, "").Trim();
+                row.InstitutionSymbol ??= six.Groups[1].Value;
+                var name = rest.Replace(six.Groups[1].Value, " ").Trim();
+                name = Regex.Replace(name, @"\s+", " ").Trim();
+                name = TrimInstitutionNameNoise(name);
                 if (!string.IsNullOrWhiteSpace(name) &&
                     !name.Contains("בהיקף", StringComparison.Ordinal) &&
+                    !DateRegex.IsMatch(name) &&
                     !Regex.IsMatch(name, @"^\d+$"))
                     row.InstitutionName ??= name;
                 return;
             }
+
+            _ = preferSixDigitSymbol;
 
             if (!string.IsNullOrWhiteSpace(rest) &&
                 !rest.Contains("בהיקף", StringComparison.Ordinal) &&
                 !DateRegex.IsMatch(rest) &&
                 ContainsHebrew(rest))
             {
-                row.InstitutionName ??= rest;
+                row.InstitutionName ??= TrimInstitutionNameNoise(rest);
             }
+        }
+
+        /// <summary>
+        /// Ministry letters sometimes glue a leading junk digit onto the 6-digit symbol (often "3").
+        /// </summary>
+        private static string NormalizeInstitutionSymbolDigits(string digits)
+        {
+            if (string.IsNullOrWhiteSpace(digits))
+                return digits;
+            digits = digits.Trim();
+            if (digits.Length == 6)
+                return digits;
+            if (digits.Length == 7 && digits[0] == '3')
+                return digits[1..];
+            if (digits.Length == 7)
+                return digits[1..]; // leading junk digit before סמל
+            if (digits.Length > 7)
+                return digits[^6..];
+            return digits;
+        }
+
+        /// <summary>
+        /// CC lines look like "פסגת אמיר אורן 60 חריש" — keep the school name, drop street/city tail.
+        /// </summary>
+        private static string TrimInstitutionNameNoise(string name)
+        {
+            if (string.IsNullOrWhiteSpace(name))
+                return name;
+
+            name = Regex.Replace(name, @"\s+", " ").Trim();
+            // Strip a trailing street-number + locality pattern: "… אורן 60 חריש"
+            name = Regex.Replace(name, @"\s+\S+\s+\d{1,4}\s+\S+$", "").Trim();
+            return name;
         }
 
         private static void ParseHoursAndDates(
@@ -926,7 +1049,9 @@ namespace PetelAssistants.Api.Services
         private static bool ContainsHebrew(string text) =>
             text.Any(c => c is >= '\u05D0' and <= '\u05EA');
 
-        private static byte[] BuildExcel(List<PersonalApprovalRow> rows)
+        private byte[] BuildExcel(
+            List<PersonalApprovalRow> rows,
+            IReadOnlyList<ApprovalTypeWordingEntry> wordingEntries)
         {
             using var workbook = new XLWorkbook();
             var ws = workbook.Worksheets.Add("אישורים");
@@ -959,7 +1084,10 @@ namespace PetelAssistants.Api.Services
             var r = 2;
             foreach (var row in rows)
             {
-                ws.Cell(r, 1).Value = ApprovalKinds.ToLabel(row.ApprovalKind);
+                var isCancel = string.Equals(
+                    row.ApprovalStatus, ApprovalStatuses.Cancelled, StringComparison.Ordinal);
+                ws.Cell(r, 1).Value = _wordingResolver.ToExcelLabel(
+                    wordingEntries, row.ApprovalKind, isCancel);
                 ws.Cell(r, 2).Value = row.ApprovalStatus;
                 ws.Cell(r, 3).Value = row.ApprovalDate ?? "";
                 ws.Cell(r, 4).Value = row.CouncilName ?? "";

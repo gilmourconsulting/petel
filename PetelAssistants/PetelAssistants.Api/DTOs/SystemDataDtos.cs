@@ -124,4 +124,48 @@ namespace PetelAssistants.Api.DTOs
         public int? AssistantTypeId { get; set; }
         public bool IsActive { get; set; } = true;
     }
+
+    public class ApprovalFieldOptionDto
+    {
+        public string Key { get; set; } = string.Empty;
+        public string Label { get; set; } = string.Empty;
+    }
+
+    public class ApprovalTypeWordingDto
+    {
+        public int Id { get; set; }
+        public string Wording { get; set; } = string.Empty;
+        public string MatchMode { get; set; } = "contains";
+        public int AssistantTypeId { get; set; }
+        public string? AssistantTypeName { get; set; }
+        public string? AssistantTypeDisplayName { get; set; }
+        public bool IsCancellation { get; set; }
+        public List<string> RequiredFields { get; set; } = new();
+        public string? ExcelLabel { get; set; }
+        public int SortOrder { get; set; }
+        public bool IsActive { get; set; }
+    }
+
+    public class CreateApprovalTypeWordingRequest
+    {
+        public string Wording { get; set; } = string.Empty;
+        public string MatchMode { get; set; } = "contains";
+        public int AssistantTypeId { get; set; }
+        public bool IsCancellation { get; set; }
+        public List<string> RequiredFields { get; set; } = new();
+        public string? ExcelLabel { get; set; }
+        public int SortOrder { get; set; } = 100;
+    }
+
+    public class UpdateApprovalTypeWordingRequest
+    {
+        public string Wording { get; set; } = string.Empty;
+        public string MatchMode { get; set; } = "contains";
+        public int AssistantTypeId { get; set; }
+        public bool IsCancellation { get; set; }
+        public List<string> RequiredFields { get; set; } = new();
+        public string? ExcelLabel { get; set; }
+        public int SortOrder { get; set; } = 100;
+        public bool IsActive { get; set; } = true;
+    }
 }
