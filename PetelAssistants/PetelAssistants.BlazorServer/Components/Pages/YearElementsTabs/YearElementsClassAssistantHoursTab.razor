@@ -44,7 +44,7 @@ else if (_classifications.Count == 0)
 else
 {
     <p style="color: var(--text-muted); font-size: 0.9em; margin-bottom: 12px;">
-        רשומת תמחור לפי שנה, סיווג כיתה ורמת בית ספר — כולל שעות ואחוז השתתפות משרד.
+        טבלת משרד החינוך: שעות ואחוז השתתפות לפי סיווג × מסגרת (יסודי/חטיבה רגיל או מיוחד, וחטיבה עליונה חנ״מ בלבד).
         בחישוב התקציב השעות מוכפלות באחוז ההשתתפות של הזכאות. ערך כספי לשעה מוגדר בטאב ערך שעה.
     </p>
     <div class="table-responsive">
@@ -53,14 +53,18 @@ else
                 <thead>
                     <tr>
                         <th rowspan="2">סיווג כיתה</th>
-                        <th colspan="2" style="text-align: center;">@SchoolLevelLabels.ElementaryDisplay</th>
-                        <th colspan="2" style="text-align: center;">@SchoolLevelLabels.HighSchoolDisplay</th>
+                        <th colspan="2" style="text-align: center;">יסודי רגיל</th>
+                        <th colspan="2" style="text-align: center;">יסודי מיוחד</th>
+                        <th colspan="2" style="text-align: center;">חטיבה רגיל</th>
+                        <th colspan="2" style="text-align: center;">חטיבה מיוחד</th>
+                        <th colspan="2" style="text-align: center;">חטיבה עליונה</th>
                     </tr>
                     <tr>
-                        <th>שעות</th>
-                        <th>השתתפות %</th>
-                        <th>שעות</th>
-                        <th>השתתפות %</th>
+                        <th>שעות</th><th>השתתפות %</th>
+                        <th>שעות</th><th>השתתפות %</th>
+                        <th>שעות</th><th>השתתפות %</th>
+                        <th>שעות</th><th>השתתפות %</th>
+                        <th>שעות</th><th>השתתפות %</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -68,44 +72,42 @@ else
                     {
                         <tr>
                             <td>@row.Name</td>
-                            <td>
-                                <input type="number" class="form-control" step="0.01" min="0"
-                                       style="width: 100px;"
-                                       @bind="row.ElementaryHours" @bind:event="onchange" />
-                            </td>
-                            <td>
-                                <select class="form-control" style="width: 100px;"
-                                        @bind="row.ElementaryParticipation" @bind:event="onchange">
-                                    @foreach (var pct in _participationOptions)
-                                    {
-                                        <option value="@pct">@pct.ToString("0.##")%</option>
-                                    }
-                                </select>
-                            </td>
-                            <td>
-                                <input type="number" class="form-control" step="0.01" min="0"
-                                       style="width: 100px;"
-                                       @bind="row.HighSchoolHours" @bind:event="onchange" />
-                            </td>
-                            <td>
-                                <select class="form-control" style="width: 100px;"
-                                        @bind="row.HighSchoolParticipation" @bind:event="onchange">
-                                    @foreach (var pct in _participationOptions)
-                                    {
-                                        <option value="@pct">@pct.ToString("0.##")%</option>
-                                    }
-                                </select>
-                            </td>
+                            @foreach (var cell in row.Cells)
+                            {
+                                <td>
+                                    <input type="number" class="form-control" step="0.01" min="0"
+                                           style="width: 90px;"
+                                           @bind="cell.Hours" @bind:event="onchange" />
+                                </td>
+                                <td>
+                                    <select class="form-control" style="width: 90px;"
+                                            @bind="cell.Participation" @bind:event="onchange">
+                                        @foreach (var pct in _participationOptions)
+                                        {
+                                            <option value="@pct">@pct.ToString("0.##")%</option>
+                                        }
+                                    </select>
+                                </td>
+                            }
                         </tr>
                     }
                 </tbody>
-            </table></TableExcelExport>
-
+            </table>
+        </TableExcelExport>
     </div>
 }
 
 @code {
     [Parameter] public string ScreenName { get; set; } = "year_elements";
+
+    private static readonly (string Level, bool Special)[] Slots =
+    [
+        (SchoolLevelLabels.Elementary, false),
+        (SchoolLevelLabels.Elementary, true),
+        (SchoolLevelLabels.Middle, false),
+        (SchoolLevelLabels.Middle, true),
+        (SchoolLevelLabels.Upper, true)
+    ];
 
     private List<YearDto> _years = new();
     private List<decimal> _participationOptions = new();
@@ -130,23 +132,14 @@ else
             var request = new UpsertClassAssistantBudgetHoursRequest
             {
                 HebrewYearId = _selectedYearId,
-                Lines = _classifications.SelectMany(r => new[]
+                Lines = _classifications.SelectMany(r => r.Cells.Select(c => new ClassAssistantBudgetHoursLineRequest
                 {
-                    new ClassAssistantBudgetHoursLineRequest
-                    {
-                        SchoolLevel = "elementary",
-                        ClassClassificationId = r.Id,
-                        Hours = r.ElementaryHours,
-                        MinistryParticipationPct = ResolveParticipation(r.ElementaryParticipation)
-                    },
-                    new ClassAssistantBudgetHoursLineRequest
-                    {
-                        SchoolLevel = "high_school",
-                        ClassClassificationId = r.Id,
-                        Hours = r.HighSchoolHours,
-                        MinistryParticipationPct = ResolveParticipation(r.HighSchoolParticipation)
-                    }
-                }).ToList()
+                    SchoolLevel = c.SchoolLevel,
+                    IsSpecialEducation = c.IsSpecialEducation,
+                    ClassClassificationId = r.Id,
+                    Hours = c.Hours,
+                    MinistryParticipationPct = ResolveParticipation(c.Participation)
+                })).ToList()
             };
 
             var response = await ApiService.PutAsync<UpsertClassAssistantBudgetHoursRequest, ApiResponse<List<ClassAssistantBudgetHoursDto>>>(
@@ -263,16 +256,24 @@ else
             .OrderBy(g => g.Key.ClassClassificationName)
             .Select(g =>
             {
-                var elementary = g.FirstOrDefault(x => x.SchoolLevel == "elementary");
-                var highSchool = g.FirstOrDefault(x => x.SchoolLevel == "high_school");
+                var bySlot = g.ToDictionary(
+                    x => (SchoolLevelLabels.Normalize(x.SchoolLevel) ?? x.SchoolLevel, x.IsSpecialEducation),
+                    x => x);
                 return new ClassificationHoursRow
                 {
                     Id = g.Key.ClassClassificationId,
                     Name = g.Key.ClassClassificationName,
-                    ElementaryHours = elementary?.Hours ?? 0,
-                    ElementaryParticipation = ResolveParticipation(elementary?.MinistryParticipationPct),
-                    HighSchoolHours = highSchool?.Hours ?? 0,
-                    HighSchoolParticipation = ResolveParticipation(highSchool?.MinistryParticipationPct)
+                    Cells = Slots.Select(slot =>
+                    {
+                        bySlot.TryGetValue(slot, out var dto);
+                        return new SlotCell
+                        {
+                            SchoolLevel = slot.Level,
+                            IsSpecialEducation = slot.Special,
+                            Hours = dto?.Hours ?? 0,
+                            Participation = ResolveParticipation(dto?.MinistryParticipationPct)
+                        };
+                    }).ToList()
                 };
             })
             .ToList();
@@ -295,9 +296,14 @@ else
     {
         public int Id { get; set; }
         public string Name { get; set; } = string.Empty;
-        public decimal ElementaryHours { get; set; }
-        public decimal ElementaryParticipation { get; set; }
-        public decimal HighSchoolHours { get; set; }
-        public decimal HighSchoolParticipation { get; set; }
+        public List<SlotCell> Cells { get; set; } = new();
+    }
+
+    private sealed class SlotCell
+    {
+        public string SchoolLevel { get; set; } = string.Empty;
+        public bool IsSpecialEducation { get; set; }
+        public decimal Hours { get; set; }
+        public decimal Participation { get; set; }
     }
 }

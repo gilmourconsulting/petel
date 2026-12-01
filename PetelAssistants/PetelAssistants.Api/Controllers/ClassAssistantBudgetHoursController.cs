@@ -12,11 +12,17 @@ namespace PetelAssistants.Api.Controllers
     [Route("api/class-assistant-budget-hours")]
     public class ClassAssistantBudgetHoursController : BaseController
     {
-        private static readonly HashSet<string> AllowedSchoolLevels = new(StringComparer.OrdinalIgnoreCase)
-        {
-            SchoolLevels.Elementary,
-            SchoolLevels.HighSchool
-        };
+        /// <summary>
+        /// PDF MoE columns: elementary/middle regular+special, upper special only.
+        /// </summary>
+        private static readonly (string Level, bool Special)[] MatrixSlots =
+        [
+            (SchoolLevels.Elementary, false),
+            (SchoolLevels.Elementary, true),
+            (SchoolLevels.Middle, false),
+            (SchoolLevels.Middle, true),
+            (SchoolLevels.Upper, true)
+        ];
 
         private readonly SharedDbContext _sharedContext;
 
@@ -77,12 +83,17 @@ namespace PetelAssistants.Api.Controllers
                 .Select(c => c.Id)
                 .ToListAsync();
             var activeSet = activeClassificationIds.ToHashSet();
+            var allowedSlots = MatrixSlots.ToHashSet();
 
-            var normalized = new Dictionary<(string Level, int ClassificationId), (decimal Hours, decimal Participation)>();
+            var normalized = new Dictionary<(string Level, bool Special, int ClassificationId), (decimal Hours, decimal Participation)>();
             foreach (var line in request.Lines ?? new())
             {
-                if (string.IsNullOrWhiteSpace(line.SchoolLevel) || !AllowedSchoolLevels.Contains(line.SchoolLevel))
+                var level = SchoolLevels.Normalize(line.SchoolLevel);
+                if (level == null)
                     return BadRequest(new { success = false, message = "רמת בית ספר לא תקינה" });
+
+                if (!allowedSlots.Contains((level, line.IsSpecialEducation)))
+                    return BadRequest(new { success = false, message = "שילוב רמת בית ספר / חינוך מיוחד אינו תקין" });
 
                 if (!activeSet.Contains(line.ClassClassificationId))
                     return BadRequest(new { success = false, message = "סיווג כיתה לא תקין או לא פעיל" });
@@ -98,11 +109,7 @@ namespace PetelAssistants.Api.Controllers
                 if (matchedParticipation is null)
                     return BadRequest(new { success = false, message = $"אחוז השתתפות משרד לא תקין ({participation})" });
 
-                var level = line.SchoolLevel.Equals(SchoolLevels.HighSchool, StringComparison.OrdinalIgnoreCase)
-                    ? SchoolLevels.HighSchool
-                    : SchoolLevels.Elementary;
-
-                normalized[(level, line.ClassClassificationId)] = (
+                normalized[(level, line.IsSpecialEducation, line.ClassClassificationId)] = (
                     Math.Round(line.Hours, 2, MidpointRounding.AwayFromZero),
                     matchedParticipation.Value);
             }
@@ -112,14 +119,16 @@ namespace PetelAssistants.Api.Controllers
                 .ToListAsync();
 
             var existingByKey = existing.ToDictionary(
-                r => (r.SchoolLevel, r.ClassClassificationId),
+                r => (SchoolLevels.Normalize(r.SchoolLevel) ?? r.SchoolLevel, r.IsSpecialEducation, r.ClassClassificationId),
                 r => r);
 
             var now = DateTime.UtcNow;
-            foreach (var ((level, classificationId), (hours, participation)) in normalized)
+            foreach (var ((level, special, classificationId), (hours, participation)) in normalized)
             {
-                if (existingByKey.TryGetValue((level, classificationId), out var row))
+                if (existingByKey.TryGetValue((level, special, classificationId), out var row))
                 {
+                    row.SchoolLevel = level;
+                    row.IsSpecialEducation = special;
                     row.Hours = hours;
                     row.MinistryParticipationPct = participation;
                     row.UpdatedAt = now;
@@ -131,6 +140,7 @@ namespace PetelAssistants.Api.Controllers
                     {
                         HebrewYearId = request.HebrewYearId,
                         SchoolLevel = level,
+                        IsSpecialEducation = special,
                         ClassClassificationId = classificationId,
                         MinistryParticipationPct = participation,
                         Hours = hours,
@@ -168,20 +178,21 @@ namespace PetelAssistants.Api.Controllers
                 .ToListAsync();
 
             var byKey = existing.ToDictionary(
-                r => (r.SchoolLevel, r.ClassClassificationId),
+                r => (SchoolLevels.Normalize(r.SchoolLevel) ?? r.SchoolLevel, r.IsSpecialEducation, r.ClassClassificationId),
                 r => r);
 
             var items = new List<ClassAssistantBudgetHoursDto>();
             foreach (var classification in classifications)
             {
-                foreach (var level in new[] { SchoolLevels.Elementary, SchoolLevels.HighSchool })
+                foreach (var (level, special) in MatrixSlots)
                 {
-                    byKey.TryGetValue((level, classification.Id), out var row);
+                    byKey.TryGetValue((level, special, classification.Id), out var row);
                     items.Add(new ClassAssistantBudgetHoursDto
                     {
                         Id = row?.Id ?? 0,
                         HebrewYearId = yearId,
                         SchoolLevel = level,
+                        IsSpecialEducation = special,
                         ClassClassificationId = classification.Id,
                         ClassClassificationName = $"{classification.Id} - {classification.Name}",
                         MinistryParticipationPct = row?.MinistryParticipationPct ?? defaultParticipation,

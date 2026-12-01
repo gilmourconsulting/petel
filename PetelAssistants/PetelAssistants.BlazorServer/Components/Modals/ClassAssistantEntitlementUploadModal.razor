@@ -1,0 +1,625 @@
+@using Microsoft.AspNetCore.Components.Forms
+@using Petel.BlazorCore.Services
+@inject ApiService ApiService
+@inject IJSRuntime JSRuntime
+
+@if (_isVisible)
+{
+    <div class="modal-overlay" style="display: flex;">
+        <div class="modal-content" style="max-width: 960px; width: 94%;">
+            <div class="modal-header">
+                <div>@_modalTitle</div>
+                <button class="modal-close" @onclick="CloseModal">&times;</button>
+            </div>
+            <div class="modal-body">
+                @if (_currentStep == UploadStep.FileSelection)
+                {
+                    <div>
+                        <p style="margin-bottom: 12px; color: #666; direction: rtl;">
+                            שנה: @(_yearName != "" ? _yearName : YearId.ToString())
+                        </p>
+                        <p style="margin-bottom: 12px; color: #666; direction: rtl; font-size: 0.92em;">
+                            קובץ סייעות כיתתיות בפורמט קבוע (סמל מוסד / שכבה / מס כיתות / סוג כיתה / ש״ש מאושרות).
+                            לכל שורת כיתה נוצרות זכאויות <code>class_help</code> לפי מספר הכיתות, עם שם כיתה מספרי (למשל ג1, ג2).
+                            אחוז השתתפות משרד נלקח מטבלת ניהול שנה.
+                        </p>
+                        <div class="form-group">
+                            <label for="classAssistantEntitlementFile">בחר קובץ (XLS, XLSX) *</label>
+                            <div class="file-input-wrapper">
+                                <InputFile id="classAssistantEntitlementFile" OnChange="OnFileSelected" accept=".xls,.xlsx" style="display: none;" />
+                                <button type="button" class="btn-file-select" @onclick="TriggerFileInput">
+                                    <span>@_fileNameDisplay</span>
+                                </button>
+                            </div>
+                        </div>
+                        @if (!string.IsNullOrEmpty(_statusMessage))
+                        {
+                            <div class="upload-status upload-status-@_statusType" style="margin-top: 10px;">
+                                @((MarkupString)_statusMessage.Replace("\n", "<br>"))
+                            </div>
+                        }
+                    </div>
+                }
+                else if (_currentStep == UploadStep.Preview)
+                {
+                    <div style="direction: rtl;">
+                        <p style="margin-bottom: 10px; color: #666;">
+                            שנה: @_yearName — סיכום לפני העלאה.
+                        </p>
+                        <div class="summary-grid" style="margin-bottom: 14px;">
+                            <div class="summary-card">
+                                <div class="summary-info">
+                                    <div class="summary-label">מוסדות</div>
+                                    <div class="summary-value">@_preview.InstituteCount</div>
+                                </div>
+                            </div>
+                            <div class="summary-card">
+                                <div class="summary-info">
+                                    <div class="summary-label">שורות כיתה</div>
+                                    <div class="summary-value">@_preview.ClassRowCount</div>
+                                </div>
+                            </div>
+                            <div class="summary-card">
+                                <div class="summary-info">
+                                    <div class="summary-label">זכאויות מורחבות</div>
+                                    <div class="summary-value">@_preview.ExpandedEntitlementCount</div>
+                                </div>
+                            </div>
+                        </div>
+
+                        @if (_preview.ParseErrors.Count > 0)
+                        {
+                            <div style="margin-bottom: 12px;">
+                                <div style="font-weight: 600; margin-bottom: 6px;">שגיאות תצוגה מקדימה (@_preview.ParseErrors.Count)</div>
+                                <div style="max-height: 160px; overflow-y: auto; border: 1px solid #dee2e6; border-radius: 8px; background: #f8d7da;">
+                                    @foreach (var err in _preview.ParseErrors.Take(50))
+                                    {
+                                        <div style="padding: 8px; border-bottom: 1px solid #f0f0f0;">@err</div>
+                                    }
+                                </div>
+                            </div>
+                        }
+
+                        @if (_preview.SampleRows.Count > 0)
+                        {
+                            <div style="margin-bottom: 8px; font-weight: 600;">דוגמת זכאויות מורחבות</div>
+                            <div style="max-height: 280px; overflow-y: auto; border: 1px solid #dee2e6; border-radius: 8px;">
+                                <table style="width: 100%; border-collapse: collapse;">
+                                    <thead style="position: sticky; top: 0; background: #f8f9fa;">
+                                        <tr style="border-bottom: 2px solid #dee2e6;">
+                                            <th style="padding: 8px; text-align: right;">סמל</th>
+                                            <th style="padding: 8px; text-align: right;">מוסד</th>
+                                            <th style="padding: 8px; text-align: right;">כיתה</th>
+                                            <th style="padding: 8px; text-align: right;">סוג כיתה</th>
+                                            <th style="padding: 8px; text-align: right;">שעות</th>
+                                            <th style="padding: 8px; text-align: right;">השתתפות</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        @foreach (var row in _preview.SampleRows)
+                                        {
+                                            <tr style="border-bottom: 1px solid #eee;">
+                                                <td style="padding: 6px;">@row.InstitutionSymbol</td>
+                                                <td style="padding: 6px;">@row.InstitutionName</td>
+                                                <td style="padding: 6px;">@row.ClassName</td>
+                                                <td style="padding: 6px;">@row.ClassTypeName</td>
+                                                <td style="padding: 6px;">@row.WeeklyHours</td>
+                                                <td style="padding: 6px;">@(row.MinistryParticipationPct?.ToString("0.##") ?? "—")%</td>
+                                            </tr>
+                                        }
+                                    </tbody>
+                                </table>
+                            </div>
+                        }
+
+                        @if (!string.IsNullOrEmpty(_statusMessage))
+                        {
+                            <div class="upload-status upload-status-@_statusType" style="margin-top: 12px;">
+                                @((MarkupString)_statusMessage.Replace("\n", "<br>"))
+                            </div>
+                        }
+                    </div>
+                }
+                else if (_currentStep == UploadStep.UploadComplete)
+                {
+                    <div class="upload-status upload-status-@_statusType">
+                        @((MarkupString)_statusMessage.Replace("\n", "<br>"))
+                    </div>
+                }
+                else if (_currentStep == UploadStep.OrphanReview)
+                {
+                    <div style="direction: rtl;">
+                        <p style="font-weight: 600; margin-bottom: 10px;">
+                            נמצאו זכאויות סייעת כיתתית במערכת שאינן בקובץ שהועלה.
+                        </p>
+                        <p style="margin-bottom: 12px; color: #666;">
+                            סמן לביטול לוגי (גרסת ביטול). זכאויות שלא יסומנו יישארו פעילות.
+                        </p>
+                        <div style="margin-bottom: 10px;">
+                            <button type="button" class="btn-secondary" @onclick="SelectAllOrphans">סמן הכל</button>
+                            <button type="button" class="btn-secondary" @onclick="ClearOrphanSelection">נקה סימון</button>
+                        </div>
+                        <div style="max-height: 360px; overflow-y: auto; border: 1px solid #dee2e6; border-radius: 8px;">
+                            <table style="width: 100%; border-collapse: collapse;">
+                                <thead style="position: sticky; top: 0; background: #f8f9fa;">
+                                    <tr style="border-bottom: 2px solid #dee2e6;">
+                                        <th style="padding: 10px; width: 40px;"></th>
+                                        <th style="padding: 10px; text-align: right;">מוסד</th>
+                                        <th style="padding: 10px; text-align: right;">כיתה</th>
+                                        <th style="padding: 10px; text-align: right;">שעות</th>
+                                        <th style="padding: 10px; text-align: right;">השתתפות</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    @foreach (var orphan in _orphans)
+                                    {
+                                        <tr style="border-bottom: 1px solid #eee;">
+                                            <td style="padding: 8px; text-align: center;">
+                                                <input type="checkbox"
+                                                       checked="@_selectedOrphanIds.Contains(orphan.Id)"
+                                                       @onchange="e => ToggleOrphan(orphan.Id, (bool)(e.Value ?? false))" />
+                                            </td>
+                                            <td style="padding: 8px;">@orphan.InstitutionName</td>
+                                            <td style="padding: 8px;">@(orphan.ClassName ?? "—")</td>
+                                            <td style="padding: 8px;">@orphan.Hours @(orphan.HoursUnit switch { "monthly" => "חודשי", "daily" => "יומי", _ => "שבועי" })</td>
+                                            <td style="padding: 8px;">@orphan.MinistryParticipationPct%</td>
+                                        </tr>
+                                    }
+                                </tbody>
+                            </table>
+                        </div>
+                        @if (!string.IsNullOrEmpty(_statusMessage))
+                        {
+                            <div class="upload-status upload-status-@_statusType" style="margin-top: 12px;">
+                                @((MarkupString)_statusMessage.Replace("\n", "<br>"))
+                            </div>
+                        }
+                    </div>
+                }
+            </div>
+            <div class="modal-footer">
+                @if (_currentStep == UploadStep.FileSelection)
+                {
+                    <button type="button" class="btn-secondary" @onclick="CloseModal">ביטול</button>
+                    <button type="button" class="btn-primary" @onclick="HandlePreview" disabled="@_isProcessing">
+                        @(_isProcessing ? "מעבד..." : "תצוגה מקדימה")
+                    </button>
+                }
+                else if (_currentStep == UploadStep.Preview)
+                {
+                    <button type="button" class="btn-secondary" @onclick="CloseModal">ביטול</button>
+                    <button type="button" class="btn-secondary" @onclick="BackToFileSelection">חזרה</button>
+                    <button type="button" class="btn-primary" @onclick="ExecuteUpload"
+                            disabled="@(_isProcessing || _preview.ExpandedEntitlementCount == 0)">
+                        @(_isProcessing ? "מעלה..." : "העלה קובץ")
+                    </button>
+                }
+                else if (_currentStep == UploadStep.UploadComplete)
+                {
+                    @if (_orphans.Count > 0)
+                    {
+                        <button type="button" class="btn-secondary" @onclick="CloseAndRefresh">סגור ללא ביטול</button>
+                        <button type="button" class="btn-primary" @onclick="GoToOrphanReview">המשך לביטול יתומים</button>
+                    }
+                    else
+                    {
+                        <button type="button" class="btn-primary" @onclick="CloseAndRefresh">אישור</button>
+                    }
+                }
+                else if (_currentStep == UploadStep.OrphanReview)
+                {
+                    <button type="button" class="btn-secondary" @onclick="CloseAndRefresh" disabled="@_isProcessing">סגור</button>
+                    <button type="button" class="btn-primary" @onclick="CancelSelectedOrphans" disabled="@(_isProcessing || _selectedOrphanIds.Count == 0)">
+                        @(_isProcessing ? "מבטל..." : $"בטל נבחרים ({_selectedOrphanIds.Count})")
+                    </button>
+                }
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    private enum UploadStep
+    {
+        FileSelection,
+        Preview,
+        UploadComplete,
+        OrphanReview
+    }
+
+    [Parameter] public int YearId { get; set; }
+    [Parameter] public string YearName { get; set; } = string.Empty;
+    [Parameter] public EventCallback OnUploadComplete { get; set; }
+
+    private bool _isVisible;
+    private UploadStep _currentStep = UploadStep.FileSelection;
+    private string _modalTitle = "העלאת סייעות כיתתיות";
+    private string _yearName = string.Empty;
+    private string _fileNameDisplay = "לא נבחר קובץ";
+    private string _statusMessage = string.Empty;
+    private string _statusType = "info";
+    private bool _isProcessing;
+
+    private IBrowserFile? _selectedFile;
+    private byte[]? _fileContent;
+    private string _fileContentType = string.Empty;
+    private string _fileName = string.Empty;
+    private PreviewData _preview = new();
+    private List<OrphanItem> _orphans = new();
+    private HashSet<int> _selectedOrphanIds = new();
+
+    public void Show(int yearId, string? yearName = null)
+    {
+        YearId = yearId;
+        _yearName = !string.IsNullOrWhiteSpace(yearName) ? yearName! : YearName;
+        _isVisible = true;
+        ResetModal();
+        StateHasChanged();
+    }
+
+    private void CloseModal()
+    {
+        _isVisible = false;
+        ResetModal();
+        StateHasChanged();
+    }
+
+    private async Task CloseAndRefresh()
+    {
+        _isVisible = false;
+        ResetModal();
+        if (OnUploadComplete.HasDelegate)
+            await OnUploadComplete.InvokeAsync();
+        StateHasChanged();
+    }
+
+    private void ResetModal()
+    {
+        _currentStep = UploadStep.FileSelection;
+        _modalTitle = "העלאת סייעות כיתתיות";
+        _fileNameDisplay = "לא נבחר קובץ";
+        _statusMessage = string.Empty;
+        _statusType = "info";
+        _isProcessing = false;
+        _selectedFile = null;
+        _fileContent = null;
+        _fileContentType = string.Empty;
+        _fileName = string.Empty;
+        _preview = new();
+        _orphans = new();
+        _selectedOrphanIds = new();
+    }
+
+    private async Task OnFileSelected(InputFileChangeEventArgs e)
+    {
+        _selectedFile = e.File;
+        _fileName = e.File.Name;
+        _fileNameDisplay = e.File.Name;
+        _fileContentType = string.IsNullOrWhiteSpace(e.File.ContentType)
+            ? "application/octet-stream"
+            : e.File.ContentType;
+        _statusMessage = string.Empty;
+        await Task.CompletedTask;
+    }
+
+    private async Task TriggerFileInput()
+    {
+        try
+        {
+            await JSRuntime.InvokeVoidAsync("FileUploadHelper.triggerFileInput", "classAssistantEntitlementFile");
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error triggering file input: {ex.Message}");
+        }
+    }
+
+    private async Task HandlePreview()
+    {
+        if (_selectedFile == null)
+        {
+            _statusMessage = "אנא בחר קובץ";
+            _statusType = "error";
+            StateHasChanged();
+            return;
+        }
+
+        if (YearId <= 0)
+        {
+            _statusMessage = "שנה עברית לא תקינה";
+            _statusType = "error";
+            StateHasChanged();
+            return;
+        }
+
+        _isProcessing = true;
+        _statusMessage = "קורא קובץ...";
+        _statusType = "loading";
+        StateHasChanged();
+
+        try
+        {
+            const long maxFileSize = 10 * 1024 * 1024;
+            using var stream = _selectedFile.OpenReadStream(maxFileSize);
+            using var memoryStream = new MemoryStream();
+            await stream.CopyToAsync(memoryStream);
+            _fileContent = memoryStream.ToArray();
+
+            using var content = new MultipartFormDataContent();
+            var fileContent = new ByteArrayContent(_fileContent);
+            fileContent.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue(_fileContentType);
+            content.Add(fileContent, "file", _fileName);
+            content.Add(new StringContent(YearId.ToString()), "yearId");
+
+            var response = await ApiService.PostMultipartAsync<PreviewResponse>(
+                "classassistantentitlementupload/preview",
+                content);
+
+            if (response != null && response.Success)
+            {
+                _preview = new PreviewData
+                {
+                    InstituteCount = response.InstituteCount,
+                    ClassRowCount = response.ClassRowCount,
+                    ExpandedEntitlementCount = response.ExpandedEntitlementCount,
+                    SampleRows = response.SampleRows ?? new(),
+                    ParseErrors = response.ParseErrors ?? new()
+                };
+                _currentStep = UploadStep.Preview;
+                _modalTitle = "תצוגה מקדימה — סייעות כיתתיות";
+                _statusMessage = _preview.ExpandedEntitlementCount == 0
+                    ? "לא נמצאו זכאויות תקינות להעלאה"
+                    : string.Empty;
+                _statusType = _preview.ExpandedEntitlementCount == 0 ? "error" : "info";
+            }
+            else
+            {
+                _statusMessage = $"❌ שגיאה: {response?.Message ?? "לא ניתן לקרוא את הקובץ"}";
+                _statusType = "error";
+            }
+        }
+        catch (Exception ex)
+        {
+            _statusMessage = $"❌ שגיאה בקריאת הקובץ: {ex.Message}";
+            _statusType = "error";
+        }
+        finally
+        {
+            _isProcessing = false;
+            StateHasChanged();
+        }
+    }
+
+    private void BackToFileSelection()
+    {
+        _currentStep = UploadStep.FileSelection;
+        _modalTitle = "העלאת סייעות כיתתיות";
+        _statusMessage = string.Empty;
+        StateHasChanged();
+    }
+
+    private async Task ExecuteUpload()
+    {
+        if (_fileContent == null)
+        {
+            _statusMessage = "לא נבחר קובץ";
+            _statusType = "error";
+            StateHasChanged();
+            return;
+        }
+
+        _isProcessing = true;
+        _statusMessage = "מעלה קובץ...";
+        _statusType = "loading";
+        StateHasChanged();
+
+        try
+        {
+            using var content = new MultipartFormDataContent();
+            var fileContent = new ByteArrayContent(_fileContent);
+            fileContent.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue(_fileContentType);
+            content.Add(fileContent, "file", _fileName);
+            content.Add(new StringContent(YearId.ToString()), "yearId");
+
+            var response = await ApiService.PostMultipartAsync<UploadResponse>(
+                "classassistantentitlementupload/upload",
+                content);
+
+            if (response != null && response.Success)
+            {
+                _orphans = response.Orphans ?? new List<OrphanItem>();
+                _selectedOrphanIds = new HashSet<int>();
+
+                var summaryMessage = $"✅ הקובץ עובד בהצלחה!<br><br>" +
+                    $"📅 שנה: {_yearName}<br>" +
+                    $"➕ נוצרו: {response.Created}<br>" +
+                    $"🔄 עודכנו (גרסה חדשה): {response.Versioned}<br>" +
+                    $"⏭️ ללא שינוי: {response.Skipped}<br>";
+
+                if (response.Errors > 0)
+                {
+                    summaryMessage += $"<br>❌ שגיאות: {response.Errors}";
+                    if (response.Details?.ErrorList != null && response.Details.ErrorList.Any())
+                    {
+                        var items = string.Join("", response.Details.ErrorList.Take(50).Select(e =>
+                            $"<div style='padding: 8px; border-bottom: 1px solid #f0f0f0; background: #f8d7da;'>{e}</div>"));
+                        summaryMessage += $"<br><br><div style='font-weight: bold; margin-bottom: 10px;'>רשימת שגיאות:</div>" +
+                            $"<div style='max-height: 200px; overflow-y: auto; border: 1px solid #dee2e6; border-radius: 8px; background: white; direction: rtl;'>{items}</div>";
+                    }
+                }
+
+                if (_orphans.Count > 0)
+                    summaryMessage += $"<br><br>⚠️ זכאויות במערכת שאינן בקובץ: {_orphans.Count}";
+
+                _statusMessage = summaryMessage;
+                _statusType = response.Errors > 0 && response.Created + response.Versioned + response.Skipped == 0
+                    ? "error"
+                    : "success";
+                _currentStep = UploadStep.UploadComplete;
+                _modalTitle = "סיכום העלאת סייעות כיתתיות";
+            }
+            else
+            {
+                _statusMessage = $"❌ שגיאה: {response?.Message ?? "העלאת הקובץ נכשלה"}";
+                _statusType = "error";
+                _currentStep = UploadStep.Preview;
+            }
+        }
+        catch (Exception ex)
+        {
+            _statusMessage = $"❌ שגיאה בהעלאת הקובץ: {ex.Message}";
+            _statusType = "error";
+            _currentStep = UploadStep.Preview;
+        }
+        finally
+        {
+            _isProcessing = false;
+            StateHasChanged();
+        }
+    }
+
+    private void GoToOrphanReview()
+    {
+        _currentStep = UploadStep.OrphanReview;
+        _modalTitle = "זכאויות שאינן בקובץ";
+        _statusMessage = string.Empty;
+        StateHasChanged();
+    }
+
+    private void ToggleOrphan(int id, bool selected)
+    {
+        if (selected)
+            _selectedOrphanIds.Add(id);
+        else
+            _selectedOrphanIds.Remove(id);
+    }
+
+    private void SelectAllOrphans()
+    {
+        _selectedOrphanIds = _orphans.Select(o => o.Id).ToHashSet();
+        StateHasChanged();
+    }
+
+    private void ClearOrphanSelection()
+    {
+        _selectedOrphanIds.Clear();
+        StateHasChanged();
+    }
+
+    private async Task CancelSelectedOrphans()
+    {
+        if (_selectedOrphanIds.Count == 0)
+            return;
+
+        _isProcessing = true;
+        _statusMessage = "מבטל זכאויות...";
+        _statusType = "loading";
+        StateHasChanged();
+
+        try
+        {
+            var response = await ApiService.PostAsync<CancelOrphansRequest, CancelOrphansResponse>(
+                "classassistantentitlementupload/cancel-orphans",
+                new CancelOrphansRequest
+                {
+                    YearId = YearId,
+                    EntitlementIds = _selectedOrphanIds.ToList()
+                });
+
+            if (response?.Success == true)
+            {
+                _statusMessage = $"✅ {response.Message}";
+                _statusType = "success";
+                await Task.Delay(600);
+                await CloseAndRefresh();
+            }
+            else
+            {
+                _statusMessage = $"❌ שגיאה: {response?.Message ?? "ביטול הזכאויות נכשל"}";
+                _statusType = "error";
+            }
+        }
+        catch (Exception ex)
+        {
+            _statusMessage = $"❌ שגיאה בביטול: {ex.Message}";
+            _statusType = "error";
+        }
+        finally
+        {
+            _isProcessing = false;
+            StateHasChanged();
+        }
+    }
+
+    private sealed class PreviewData
+    {
+        public int InstituteCount { get; set; }
+        public int ClassRowCount { get; set; }
+        public int ExpandedEntitlementCount { get; set; }
+        public List<SampleRow> SampleRows { get; set; } = new();
+        public List<string> ParseErrors { get; set; } = new();
+    }
+
+    private sealed class SampleRow
+    {
+        public string InstitutionSymbol { get; set; } = string.Empty;
+        public string InstitutionName { get; set; } = string.Empty;
+        public string ClassName { get; set; } = string.Empty;
+        public string ClassTypeName { get; set; } = string.Empty;
+        public decimal WeeklyHours { get; set; }
+        public decimal? MinistryParticipationPct { get; set; }
+    }
+
+    private sealed class PreviewResponse
+    {
+        public bool Success { get; set; }
+        public string? Message { get; set; }
+        public int InstituteCount { get; set; }
+        public int ClassRowCount { get; set; }
+        public int ExpandedEntitlementCount { get; set; }
+        public List<SampleRow>? SampleRows { get; set; }
+        public List<string>? ParseErrors { get; set; }
+    }
+
+    private sealed class UploadResponse
+    {
+        public bool Success { get; set; }
+        public string? Message { get; set; }
+        public int Created { get; set; }
+        public int Versioned { get; set; }
+        public int Skipped { get; set; }
+        public int Errors { get; set; }
+        public int Invalid { get; set; }
+        public List<OrphanItem>? Orphans { get; set; }
+        public UploadDetails? Details { get; set; }
+    }
+
+    private sealed class UploadDetails
+    {
+        public List<string>? ErrorList { get; set; }
+        public List<string>? InvalidList { get; set; }
+    }
+
+    private sealed class OrphanItem
+    {
+        public int Id { get; set; }
+        public string InstitutionName { get; set; } = string.Empty;
+        public string? ClassName { get; set; }
+        public decimal Hours { get; set; }
+        public string HoursUnit { get; set; } = string.Empty;
+        public decimal MinistryParticipationPct { get; set; }
+    }
+
+    private sealed class CancelOrphansRequest
+    {
+        public int YearId { get; set; }
+        public List<int> EntitlementIds { get; set; } = new();
+    }
+
+    private sealed class CancelOrphansResponse
+    {
+        public bool Success { get; set; }
+        public string? Message { get; set; }
+        public int Cancelled { get; set; }
+    }
+}

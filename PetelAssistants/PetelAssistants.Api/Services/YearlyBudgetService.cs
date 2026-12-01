@@ -89,7 +89,7 @@ namespace PetelAssistants.Api.Services
                 .Where(r => r.HebrewYearId == budget.HebrewYearId)
                 .ToListAsync();
             var rateLookup = rates.ToDictionary(
-                r => (r.SchoolLevel, r.ClassClassificationId),
+                r => (SchoolLevels.Normalize(r.SchoolLevel) ?? r.SchoolLevel, r.IsSpecialEducation, r.ClassClassificationId),
                 r => r);
 
             var classEntitlements = await _context.Entitlements
@@ -122,9 +122,9 @@ namespace PetelAssistants.Api.Services
                 var institutionName = yearInst?.Name;
                 var className = entitlement.ClassName;
 
-                if (yearInst == null || string.IsNullOrWhiteSpace(yearInst.SchoolLevel))
+                if (yearInst == null)
                 {
-                    failures.Add(MakeFailure(entitlement, institutionName, className, "חסרה רמת בית ספר במוסד"));
+                    failures.Add(MakeFailure(entitlement, institutionName, className, "מוסד לא נמצא ברשימת השנה"));
                     continue;
                 }
 
@@ -134,24 +134,28 @@ namespace PetelAssistants.Api.Services
                     continue;
                 }
 
-                var schoolLevel = yearInst.SchoolLevel;
-                if (!string.Equals(schoolLevel, SchoolLevels.Elementary, StringComparison.OrdinalIgnoreCase)
-                    && !string.Equals(schoolLevel, SchoolLevels.HighSchool, StringComparison.OrdinalIgnoreCase))
+                // Rate band from class name / שכבה (א–ו / ז–ט / י–יב), not institution school_level.
+                var normalizedLevel = SchoolLevels.FromGradeLayer(entitlement.ClassName);
+                if (normalizedLevel == null)
                 {
-                    failures.Add(MakeFailure(entitlement, institutionName, className, "רמת בית ספר במוסד אינה תקינה"));
+                    failures.Add(MakeFailure(entitlement, institutionName, className,
+                        "לא ניתן לקבוע רמה משם הכיתה (שכבה א–ו / ז–ט / י–יב)"));
                     continue;
                 }
 
-                var normalizedLevel = schoolLevel.Equals(SchoolLevels.HighSchool, StringComparison.OrdinalIgnoreCase)
-                    ? SchoolLevels.HighSchool
-                    : SchoolLevels.Elementary;
+                if (normalizedLevel == SchoolLevels.Upper && !yearInst.IsSpecialEducation)
+                {
+                    failures.Add(MakeFailure(entitlement, institutionName, className,
+                        "לשכבות י–יב אין שעות תקציב במסגרת רגילה (חנ״מ בלבד)"));
+                    continue;
+                }
 
                 if (!rateLookup.TryGetValue(
-                        (normalizedLevel, entitlement.ClassClassificationId.Value),
+                        (normalizedLevel, yearInst.IsSpecialEducation, entitlement.ClassClassificationId.Value),
                         out var rate))
                 {
                     failures.Add(MakeFailure(entitlement, institutionName, className,
-                        "לא הוגדרו שעות תקציב לרמת בית ספר ולסיווג כיתה אלה בניהול שנה"));
+                        "לא הוגדרו שעות תקציב לרמה לפי שכבה / חינוך מיוחד / סיווג כיתה אלה בניהול שנה"));
                     continue;
                 }
 

@@ -130,7 +130,7 @@ Tenant-owned budget per Hebrew year with versions. Entry: Year Management nav ca
 
 | Type | Hours formula |
 |---|---|
-| `class_help` | Shared rate-matrix hours (`class_assistant_budget_hours` by institution `school_level` + entitlement `class_classification_id`) × entitlement `ministry_participation_pct / 100`. Only `is_last_version && !is_cancelled && is_valid` |
+| `class_help` | Shared rate-matrix hours (`class_assistant_budget_hours` by **class grade band** from `class_name`/`שכבה` — א–ו `elementary`, ז–ט `middle`, י–יב `upper` — + institution `is_special_education` + entitlement `class_classification_id`) × entitlement `ministry_participation_pct / 100`. Only `is_last_version && !is_cancelled && is_valid` |
 | Personal (`assistant_types.level = personal`) | Sum per type of entitlement `hours × ministry_participation_pct / 100` (`is_last_version && !is_cancelled && is_valid`) |
 
 Requires a row in `shared_schema.budget_hour_values` for the budget year; if missing, calculate fails with a Hebrew error (nothing saved). After hours are written for calculated types, set `amount = hours × hour_value` for those types and re-split their month rows. Unchanged types (e.g. `school_help`) keep existing FTE/hours/amount. Class-help missing school level / classification / rate → per-entitlement failure (does not block successful rows). Response includes summary (`TotalHours`, `TotalAmount`, counts) + class-help failure list.
@@ -153,7 +153,7 @@ SQL: `PetelAssistants/SQL/add-class-assistant-budget-hours.sql`, `add-budget-hou
 
 | Tab | Purpose |
 |---|---|
-| שעות תקציב סייעת כיתתית | `shared_schema.class_assistant_budget_hours` — one record per `(hebrew_year_id, school_level, class_classification_id)` with fields `hours` and `ministry_participation_pct` |
+| שעות תקציב סייעת כיתתית | `shared_schema.class_assistant_budget_hours` — one record per `(hebrew_year_id, school_level, is_special_education, class_classification_id)` with fields `hours` and `ministry_participation_pct`. School levels: `elementary` / `middle` / `upper`. MoE PDF columns: יסודי רגיל/מיוחד, חטיבה רגיל/מיוחד, חטיבה עליונה (special only). |
 | ערך שעה | `shared_schema.budget_hour_values` — one monetary hour rate per `hebrew_year_id` |
 | ימי לימוד בחודש | `shared_schema.hebrew_year_month_study_days` — `study_days` per `(hebrew_year_id, period_year, period_month)`. UI auto-lists Gregorian months of the school year (typically Sep Y–Aug Y+1 from `hebrew_years` dates); only days are editable; missing DB rows show empty (null), not zero. Input for later MoE-style monthly hour calcs (e.g. topic 502); not yet consumed by budget calculate. |
 
@@ -163,7 +163,7 @@ Future tabs (other assistant-type rate matrices, etc.) are added here as year el
 
 **Security:** `year_elements_page_action`, `year_elements_back`, `year_elements_refresh`, `year_elements_class_hours_save`, `year_elements_hour_value_save`, `year_elements_study_days_save`.
 
-SQL alter for participation field: `add-class-assistant-budget-hours-participation.sql`. Seed for תשפו: `seed-class-assistant-budget-hours-tashpu.sql`.
+SQL alter for participation field: `add-class-assistant-budget-hours-participation.sql`. Seeds: `seed-class-assistant-budget-hours-tashpu.sql`, `seed-class-assistant-budget-hours-tashpaz.sql` (same MoE matrix).
 
 ## Institutions (schools and kindergartens)
 
@@ -176,8 +176,8 @@ Each local authority owns institution **identity** rows in `assist_schema.instit
 | `name` | string | Display name for that year (may change year to year) |
 | `symbol` | VARCHAR(20) nullable | סמל מוסד; unique per entity × year when set |
 | `institution_type` | `school`, `kindergarten` | Required |
-| `school_level` | `elementary` / `high_school` | Required for schools; null for kindergartens |
-| `is_special_education` | bool | חינוך מיוחד |
+| `school_level` | `elementary` / `middle` / `upper` | Required for schools; null for kindergartens. Legacy `high_school` migrates to `upper`. |
+| `is_special_education` | bool | חינוך מיוחד — with `school_level` selects the MoE rate column |
 | `is_external` | bool | מוסד מחוץ לרשות (personal entitlements for out-of-locality schools) |
 | `locality_name` | VARCHAR(200) nullable | רשות / ישוב — required when `is_external` |
 
@@ -324,6 +324,20 @@ Ministry export (Excel/CSV) import for institutional entitlements (`class_help` 
 **Upsert:** natural key = year + assistant type + institution (+ class name for `class_help`), or source symbol while unmatched. Exact match → skip; diff (hours / participation / classification / institution / validity) → new historical version (upload may change hours); missing → create v1. Upload summary reports `invalid` separately from `errors`.
 
 **Orphans:** after upload, return institutional entitlements for the year whose key was not in the file; UI lets the user tick and logically cancel (cancel-via-version).
+
+### Class assistants file upload (סייעות כיתתיות)
+
+Fixed-format Excel (no column mapping) for automatic class-help allocation by school. UI: Year Management and Entitlements → **העלאת סייעות כיתתיות** (`ClassAssistantEntitlementUploadModal`). API: `api/classassistantentitlementupload`. SQL: `add-class-assistants-entitlement-upload-action.sql` (`yearmanagement_class_assistants_upload`, `entitlements_class_assistants_upload`).
+
+**Layout:** row 1 institute headers once (`סמל מוסד`, `שם מוסד`, `מעמד משפטי`, `ש"ש מאושרות`); then repeating blocks of institute detail → class header (`שכבה`) → class data rows (`שכבה`, `מס כיתות`, `סוג כיתה`, `ש"ש מאושרות`).
+
+**Expansion:** each class data row creates `מס כיתות` entitlements of type `class_help`. `class_name = {שכבה}{n}` with continuous numeric index per institute+שכבה (e.g. `ג1`, `ג2`). Weekly hours = row `ש"ש מאושרות` ÷ `מס כיתות`. Dates = full Hebrew year.
+
+**Matching:** institution by `סמל מוסד` → year roster symbol (needs `is_special_education` for the rate column). `סוג כיתה` → `class_classifications` by normalized Hebrew name (+ aliases to MoE characterization codes). Unmatched institution / classification / missing Year Elements rate → row error (not imported as invalid).
+
+**Participation:** `ministry_participation_pct` from shared `class_assistant_budget_hours` for `(hebrew_year_id, school_level_from_שכבה, is_special_education, class_classification_id)`. School level from class grade: א–ו → elementary, ז–ט → middle, י–יב → upper (not from the institution’s `school_level`). Special/regular still from the institution. Same Year Elements matrix for all localities; snapshotted onto the entitlement. Upper + non-special has no MoE column (row error).
+
+**Upsert / orphans:** natural key = year + `class_help` + institution + `class_name`. Exact match → skip; diff → new version; missing → create. Orphans scoped to `class_help` only for the year; UI cancel-via-version.
 
 ### Assistant approvals upload (PDF / Excel) — unified
 

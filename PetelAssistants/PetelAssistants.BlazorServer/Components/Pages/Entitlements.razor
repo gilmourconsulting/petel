@@ -29,6 +29,10 @@
                   OnClick="ShowPersonalEntitlementUploadDialog" CssClass="context-btn">
         העלאת אישורי סייעות
     </SecureButton>
+    <SecureButton ActionName="entitlements_class_assistants_upload" ScreenName="@PageName" FunctionName="ShowClassAssistantUploadDialog"
+                  OnClick="ShowClassAssistantUploadDialog" CssClass="context-btn" HideIfNoAccess="true">
+        העלאת סייעות כיתתיות
+    </SecureButton>
     <SecureButton ActionName="entitlements_second_help" ScreenName="@PageName" FunctionName="ShowSecondHelpEntitlementsDialog"
                   OnClick="ShowSecondHelpEntitlementsDialog" CssClass="context-btn">
         זכאויות לסייעת שניה
@@ -43,6 +47,11 @@
                                 YearId="YearId"
                                 YearName="@_yearName"
                                 OnUploadComplete="RefreshData" />
+
+<ClassAssistantEntitlementUploadModal @ref="_classAssistantUploadModal"
+                                      YearId="YearId"
+                                      YearName="@_yearName"
+                                      OnUploadComplete="RefreshData" />
 
 <SecondHelpEntitlementsModal @ref="_secondHelpEntitlementsModal"
                              YearId="YearId"
@@ -953,7 +962,8 @@
                                     <label>שלב חינוך</label>
                                     <select class="form-control" @bind="_resolveExternalSchoolLevel">
                                         <option value="elementary">יסודי</option>
-                                        <option value="high_school">חט״ב + עליונה</option>
+                                        <option value="middle">חטיבה</option>
+                                        <option value="upper">חטיבה עליונה</option>
                                     </select>
                                 </div>
                             }
@@ -1307,6 +1317,7 @@
     private string _formError = string.Empty;
     private EntitlementListItemDto? _editItem;
     private PersonalEntitlementUploadModal? _personalEntitlementUploadModal;
+    private ClassAssistantEntitlementUploadModal? _classAssistantUploadModal;
     private SecondHelpEntitlementsModal? _secondHelpEntitlementsModal;
 
     // Filter state
@@ -2602,6 +2613,9 @@
 
     private void ShowPersonalEntitlementUploadDialog() =>
         _personalEntitlementUploadModal?.Show(YearId, _yearName);
+
+    private void ShowClassAssistantUploadDialog() =>
+        _classAssistantUploadModal?.Show(YearId, _yearName);
 
     private async Task ShowSecondHelpEntitlementsDialog()
     {

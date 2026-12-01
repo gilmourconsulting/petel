@@ -93,7 +93,8 @@
                         <select class="form-control" style="min-width: 140px;" @bind="_filterSchoolLevel">
                             <option value="">הכל</option>
                             <option value="elementary">@SchoolLevelLabels.ElementaryDisplay</option>
-                            <option value="high_school">@SchoolLevelLabels.HighSchoolDisplay</option>
+                            <option value="middle">@SchoolLevelLabels.MiddleDisplay</option>
+                            <option value="upper">@SchoolLevelLabels.UpperDisplay</option>
                         </select>
                     </div>
                     @if (HasActiveFilters)
@@ -206,7 +207,8 @@
                         <label>רמת בית ספר <span class="required">*</span></label>
                         <select class="form-control" @bind="_formSchoolLevel">
                             <option value="elementary">@SchoolLevelLabels.ElementaryDisplay</option>
-                            <option value="high_school">@SchoolLevelLabels.HighSchoolDisplay</option>
+                            <option value="middle">@SchoolLevelLabels.MiddleDisplay</option>
+                            <option value="upper">@SchoolLevelLabels.UpperDisplay</option>
                         </select>
                     </div>
                 }

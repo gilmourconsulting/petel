@@ -13,28 +13,89 @@ namespace PetelAssistants.Api.Models
     public static class SchoolLevels
     {
         public const string Elementary = "elementary";
+        public const string Middle = "middle";
+        public const string Upper = "upper";
+
+        /// <summary>Legacy value; treat as <see cref="Upper"/> after migration.</summary>
         public const string HighSchool = "high_school";
 
         /// <summary>Ministry שלב חינוך phrase for elementary (Excel / UI).</summary>
-        public const string ElementaryDisplay = "יסודי בלבד";
+        public const string ElementaryDisplay = "יסודי";
 
-        /// <summary>Ministry שלב חינוך phrase for high school / חט״ב+עליונה (Excel / UI).</summary>
+        /// <summary>Ministry שלב חינוך phrase for middle school / חט״ב.</summary>
+        public const string MiddleDisplay = "חטיבה";
+
+        /// <summary>Ministry שלב חינוך phrase for upper secondary / חטיבה עליונה.</summary>
+        public const string UpperDisplay = "חטיבה עליונה";
+
+        /// <summary>Legacy combined label.</summary>
         public const string HighSchoolDisplay = "חט\"ב + עליונה";
 
         /// <summary>Ministry שלב חינוך phrase for kindergartens (Excel / UI).</summary>
         public const string KindergartenDisplay = "גן ילדים בלבד";
+
+        public static readonly string[] All =
+        [
+            Elementary,
+            Middle,
+            Upper
+        ];
+
+        public static string? Normalize(string? schoolLevel)
+        {
+            if (string.IsNullOrWhiteSpace(schoolLevel))
+                return null;
+
+            if (schoolLevel.Equals(Elementary, StringComparison.OrdinalIgnoreCase))
+                return Elementary;
+            if (schoolLevel.Equals(Middle, StringComparison.OrdinalIgnoreCase))
+                return Middle;
+            if (schoolLevel.Equals(Upper, StringComparison.OrdinalIgnoreCase)
+                || schoolLevel.Equals(HighSchool, StringComparison.OrdinalIgnoreCase))
+                return Upper;
+
+            return null;
+        }
+
+        /// <summary>
+        /// MoE class-help band from Hebrew grade (שכבה): א–ו elementary, ז–ט middle, י–יב upper.
+        /// Accepts a grade alone or a class name like ג1 / יא2 (trailing digits stripped).
+        /// </summary>
+        public static string? FromGradeLayer(string? gradeOrClassName)
+        {
+            if (string.IsNullOrWhiteSpace(gradeOrClassName))
+                return null;
+
+            var grade = gradeOrClassName.Trim();
+            while (grade.Length > 0 && char.IsDigit(grade[^1]))
+                grade = grade[..^1];
+            grade = grade.Trim();
+            if (grade.Length == 0)
+                return null;
+
+            // Longer grades first (יב / יא before י)
+            if (grade is "יב" or "יא" or "י")
+                return Upper;
+            if (grade is "ז" or "ח" or "ט")
+                return Middle;
+            if (grade is "א" or "ב" or "ג" or "ד" or "ה" or "ו")
+                return Elementary;
+
+            return null;
+        }
 
         public static string GetDisplayName(string? schoolLevel, string? institutionType = null)
         {
             if (string.Equals(institutionType, InstitutionTypes.Kindergarten, StringComparison.OrdinalIgnoreCase))
                 return KindergartenDisplay;
 
-            if (string.Equals(schoolLevel, Elementary, StringComparison.OrdinalIgnoreCase))
-                return ElementaryDisplay;
-            if (string.Equals(schoolLevel, HighSchool, StringComparison.OrdinalIgnoreCase))
-                return HighSchoolDisplay;
-
-            return "—";
+            return Normalize(schoolLevel) switch
+            {
+                Elementary => ElementaryDisplay,
+                Middle => MiddleDisplay,
+                Upper => UpperDisplay,
+                _ => "—"
+            };
         }
     }
 

@@ -7,6 +7,7 @@ namespace PetelAssistants.Api.DTOs
         public int Id { get; set; }
         public int HebrewYearId { get; set; }
         public string SchoolLevel { get; set; } = string.Empty;
+        public bool IsSpecialEducation { get; set; }
         public int ClassClassificationId { get; set; }
         public string ClassClassificationName { get; set; } = string.Empty;
         public decimal MinistryParticipationPct { get; set; }
@@ -27,6 +28,8 @@ namespace PetelAssistants.Api.DTOs
     {
         [Required]
         public string SchoolLevel { get; set; } = string.Empty;
+
+        public bool IsSpecialEducation { get; set; }
 
         [Required]
         [Range(1, int.MaxValue)]
