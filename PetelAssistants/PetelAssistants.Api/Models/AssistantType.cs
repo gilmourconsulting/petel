@@ -34,7 +34,7 @@ namespace PetelAssistants.Api.Models
         [MaxLength(30)]
         public string? Level { get; set; }
 
-        /// <summary>weekly, monthly, or daily (סוג משרה).</summary>
+        /// <summary>weekly, monthly, daily, or percentage (סוג משרה).</summary>
         [Column("position_type")]
         [MaxLength(20)]
         public string? PositionType { get; set; }
@@ -42,5 +42,9 @@ namespace PetelAssistants.Api.Models
         /// <summary>שעות משרה.</summary>
         [Column("position_hours")]
         public decimal? PositionHours { get; set; }
+
+        /// <summary>Default ministry participation % for bulk entitlement creates.</summary>
+        [Column("ministry_participation_pct")]
+        public decimal? MinistryParticipationPct { get; set; }
     }
 }

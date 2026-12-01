@@ -118,6 +118,110 @@ namespace PetelAssistants.Api.Controllers
             }
         }
 
+        [HttpGet("kindergarden-help-status")]
+        public async Task<IActionResult> GetKindergardenHelpStatus([FromQuery] int yearId)
+        {
+            var session = GetCurrentSession();
+            if (session == null)
+                return Unauthorized(new { success = false, message = "נדרש אימות" });
+
+            if (!int.TryParse(session.EntityId, out int entityId))
+                return BadRequest(new { success = false, message = "מזהה רשות לא תקין" });
+
+            if (yearId <= 0)
+                return BadRequest(new { success = false, message = "שנה לא תקינה" });
+
+            try
+            {
+                var items = await _entitlementService.GetKindergardenHelpStatusAsync(entityId, yearId);
+                return Ok(new { success = true, data = items });
+            }
+            catch (InvalidOperationException ex)
+            {
+                return BadRequest(new { success = false, message = ex.Message });
+            }
+        }
+
+        [HttpPost("kindergarden-help-apply")]
+        public async Task<IActionResult> ApplyKindergardenHelp([FromBody] ApplyKindergardenHelpEntitlementsRequest request)
+        {
+            var session = GetCurrentSession();
+            if (session == null)
+                return Unauthorized(new { success = false, message = "נדרש אימות" });
+
+            if (!int.TryParse(session.EntityId, out int entityId))
+                return BadRequest(new { success = false, message = "מזהה רשות לא תקין" });
+
+            int? userId = int.TryParse(session.UserId, out int uid) ? uid : null;
+
+            try
+            {
+                var result = await _entitlementService.ApplyKindergardenHelpAsync(entityId, userId, request);
+                return Ok(new
+                {
+                    success = true,
+                    message = $"נוספו {result.AddedCount}, עודכנו {result.UpdatedCount}, בוטלו {result.CancelledCount}",
+                    data = result
+                });
+            }
+            catch (InvalidOperationException ex)
+            {
+                return BadRequest(new { success = false, message = ex.Message });
+            }
+        }
+
+        [HttpGet("kindergarden-teacher-status")]
+        public async Task<IActionResult> GetKindergardenTeacherStatus([FromQuery] int yearId)
+        {
+            var session = GetCurrentSession();
+            if (session == null)
+                return Unauthorized(new { success = false, message = "נדרש אימות" });
+
+            if (!int.TryParse(session.EntityId, out int entityId))
+                return BadRequest(new { success = false, message = "מזהה רשות לא תקין" });
+
+            if (yearId <= 0)
+                return BadRequest(new { success = false, message = "שנה לא תקינה" });
+
+            try
+            {
+                var status = await _entitlementService.GetKindergardenTeacherStatusAsync(entityId, yearId);
+                return Ok(new { success = true, data = status });
+            }
+            catch (InvalidOperationException ex)
+            {
+                return BadRequest(new { success = false, message = ex.Message });
+            }
+        }
+
+        [HttpPost("kindergarden-teacher-sync")]
+        public async Task<IActionResult> SyncKindergardenTeacher([FromBody] SyncKindergardenTeacherEntitlementsRequest request)
+        {
+            var session = GetCurrentSession();
+            if (session == null)
+                return Unauthorized(new { success = false, message = "נדרש אימות" });
+
+            if (!int.TryParse(session.EntityId, out int entityId))
+                return BadRequest(new { success = false, message = "מזהה רשות לא תקין" });
+
+            int? userId = int.TryParse(session.UserId, out int uid) ? uid : null;
+
+            try
+            {
+                var result = await _entitlementService.SyncKindergardenTeacherAsync(entityId, userId, request);
+                return Ok(new
+                {
+                    success = true,
+                    message = $"נוספו {result.AddedCount}, בוטלו {result.CancelledCount}",
+                    data = result
+                });
+            }
+            catch (InvalidOperationException ex)
+            {
+                return BadRequest(new { success = false, message = ex.Message });
+            }
+        }
+
         [HttpGet("{id:int}")]
         public async Task<IActionResult> GetById(int id)
         {

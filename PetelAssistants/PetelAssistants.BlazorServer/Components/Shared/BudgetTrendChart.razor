@@ -2,71 +2,6 @@
 @implements IAsyncDisposable
 
 <div class="trend-chart">
-    <div class="trend-chart-toolbar">
-        @if (ShowBudget)
-        {
-            <div class="trend-seg" role="group" aria-label="השוואה">
-                <button type="button"
-                        class="trend-seg-btn @(_pair == PairBudgetIncome ? "active" : null)"
-                        disabled="@FteBlocksMeitar"
-                        @onclick="() => SetPair(PairBudgetIncome)">
-                    תקציב מול הכנסה
-                </button>
-                <button type="button"
-                        class="trend-seg-btn @(_pair == PairBudgetExpense ? "active" : null)"
-                        @onclick="() => SetPair(PairBudgetExpense)">
-                    תקציב מול הוצאות
-                </button>
-                <button type="button"
-                        class="trend-seg-btn @(_pair == PairIncomeExpense ? "active" : null)"
-                        disabled="@FteBlocksMeitar"
-                        @onclick="() => SetPair(PairIncomeExpense)">
-                    הכנסה מול הוצאות
-                </button>
-            </div>
-        }
-
-        <div class="trend-seg" role="group" aria-label="יחידה">
-            <button type="button"
-                    class="trend-seg-btn @(_unit == UnitMoney ? "active" : null)"
-                    @onclick="() => SetUnit(UnitMoney)">
-                כסף
-            </button>
-            @if (ShowBudget)
-            {
-                <button type="button"
-                        class="trend-seg-btn @(_unit == UnitFte ? "active" : null)"
-                        @onclick="() => SetUnit(UnitFte)">
-                    משרות
-                </button>
-            }
-        </div>
-
-        <div class="trend-seg" role="group" aria-label="סדרה">
-            <button type="button"
-                    class="trend-seg-btn @(_seriesMode == ModeCumulative ? "active" : null)"
-                    @onclick="() => _seriesMode = ModeCumulative">
-                מצטבר
-            </button>
-            <button type="button"
-                    class="trend-seg-btn @(_seriesMode == ModeMonthly ? "active" : null)"
-                    @onclick="() => _seriesMode = ModeMonthly">
-                חודשי
-            </button>
-        </div>
-
-        <select class="form-control trend-chart-type"
-                value="@_typeFilter"
-                @onchange="OnTypeChanged"
-                aria-label="סוג סייעת">
-            <option value="@TypeAll">הכל</option>
-            @foreach (var type in TypeOptions)
-            {
-                <option value="@type.Key">@type.Name</option>
-            }
-        </select>
-    </div>
-
     @if (FteBlocksMeitar)
     {
         <p class="trend-chart-note">הכנסת מיתר אינה נמדדת במשרות.</p>
@@ -84,61 +19,30 @@
     private const string UnitMoney = "money";
     private const string UnitFte = "fte";
     private const string ModeCumulative = "cumulative";
-    private const string ModeMonthly = "monthly";
-    private const string TypeAll = "all";
-    private const string TypeUnmapped = "unmapped";
     private const string ColorBudget = "#007bff";
     private const string ColorSalary = "#e67e22";
     private const string ColorMeitar = "#28a745";
+    private const string ColorExpectedIncome = "#6f42c1";
 
     [Parameter] public List<YearlyBudgetComparisonDto> Comparisons { get; set; } = new();
     [Parameter] public List<(int PeriodYear, int PeriodMonth)> Months { get; set; } = new();
     [Parameter] public bool ShowBudget { get; set; }
+    [Parameter] public string Pair { get; set; } = PairIncomeExpense;
+    [Parameter] public string Unit { get; set; } = UnitMoney;
+    [Parameter] public string SeriesMode { get; set; } = ModeCumulative;
     [Parameter] public EventCallback<(int PeriodYear, int PeriodMonth)> MonthSelected { get; set; }
 
     private readonly string _canvasId = $"budget-trend-{Guid.NewGuid():N}";
     private DotNetObjectReference<BudgetTrendChart>? _dotNetRef;
-    private string _pair = PairIncomeExpense;
-    private string _unit = UnitMoney;
-    private string _seriesMode = ModeCumulative;
-    private string _typeFilter = TypeAll;
 
-    private bool FteBlocksMeitar => _unit == UnitFte;
-    private bool PairUsesMeitar => _pair is PairBudgetIncome or PairIncomeExpense;
+    private bool FteBlocksMeitar => Unit == UnitFte;
 
-    private IEnumerable<YearlyBudgetComparisonDto> FilteredComparisons
-    {
-        get
-        {
-            if (_typeFilter == TypeAll)
-                return Comparisons;
-            if (_typeFilter == TypeUnmapped)
-                return Comparisons.Where(c => c.AssistantTypeId is null);
-            if (int.TryParse(_typeFilter, out var typeId))
-                return Comparisons.Where(c => c.AssistantTypeId == typeId);
-            return Comparisons;
-        }
-    }
+    private string EffectivePair =>
+        !ShowBudget ? PairIncomeExpense
+        : (FteBlocksMeitar && Pair is PairBudgetIncome or PairIncomeExpense) ? PairBudgetExpense
+        : Pair;
 
-    private List<(string Key, string Name)> TypeOptions =>
-        Comparisons
-            .GroupBy(c => c.AssistantTypeId)
-            .OrderBy(g => g.Key is null)
-            .ThenBy(g => g.Select(x => x.AssistantTypeName).FirstOrDefault(n => !string.IsNullOrEmpty(n)) ?? "")
-            .Select(g => (
-                Key: g.Key is null ? TypeUnmapped : g.Key.Value.ToString(),
-                Name: g.Select(x => x.AssistantTypeName).FirstOrDefault(n => !string.IsNullOrEmpty(n))
-                    ?? "לא ממופה"))
-            .ToList();
-
-    protected override void OnParametersSet()
-    {
-        if (!ShowBudget)
-        {
-            _pair = PairIncomeExpense;
-            _unit = UnitMoney;
-        }
-    }
+    private string EffectiveUnit => !ShowBudget ? UnitMoney : Unit;
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
@@ -153,29 +57,6 @@
     {
         if (MonthSelected.HasDelegate)
             await MonthSelected.InvokeAsync((periodYear, periodMonth));
-    }
-
-    private void SetPair(string pair)
-    {
-        if (!ShowBudget && pair != PairIncomeExpense)
-            return;
-        if (FteBlocksMeitar && pair != PairBudgetExpense)
-            return;
-        _pair = pair;
-    }
-
-    private void SetUnit(string unit)
-    {
-        if (!ShowBudget && unit == UnitFte)
-            return;
-        _unit = unit;
-        if (unit == UnitFte && PairUsesMeitar)
-            _pair = PairBudgetExpense;
-    }
-
-    private void OnTypeChanged(ChangeEventArgs e)
-    {
-        _typeFilter = e.Value?.ToString() ?? TypeAll;
     }
 
     private async Task RenderChartAsync()
@@ -202,7 +83,7 @@
     private ChartPayload BuildPayload()
     {
         var includeYear = Months.Select(m => m.PeriodYear).Distinct().Count() > 1;
-        var byMonth = FilteredComparisons
+        var byMonth = Comparisons
             .GroupBy(c => (c.PeriodYear, c.PeriodMonth))
             .ToDictionary(
                 g => g.Key,
@@ -213,10 +94,24 @@
                     g.Sum(x => x.SalaryFte),
                     g.Sum(x => x.SalaryRowCount),
                     g.Sum(x => x.MeitarAmount),
-                    g.Sum(x => x.MeitarRowCount)));
+                    g.Sum(x => x.MeitarRowCount),
+                    g.Sum(x => x.ExpectedIncomeAmount)));
 
-        var isMoney = _unit == UnitMoney;
+        var isMoney = EffectiveUnit == UnitMoney;
         var (left, right) = ResolveSeries();
+        var series = new List<ChartSeries>
+        {
+            BuildSeries(left, byMonth, isMoney),
+            BuildSeries(right, byMonth, isMoney)
+        };
+
+        if (isMoney)
+        {
+            series.Add(BuildSeries(
+                new SeriesDef("הכנסה צפויה", ColorExpectedIncome, SourceKind.ExpectedIncome, CutoffKind.Salary),
+                byMonth,
+                isMoney: true));
+        }
 
         return new ChartPayload
         {
@@ -227,15 +122,11 @@
                 PeriodMonth = m.PeriodMonth
             }).ToList(),
             IsMoney = isMoney,
-            Series = new List<ChartSeries>
-            {
-                BuildSeries(left, byMonth, isMoney),
-                BuildSeries(right, byMonth, isMoney)
-            }
+            Series = series
         };
     }
 
-    private (SeriesDef Left, SeriesDef Right) ResolveSeries() => _pair switch
+    private (SeriesDef Left, SeriesDef Right) ResolveSeries() => EffectivePair switch
     {
         PairBudgetIncome => (
             new SeriesDef("תקציב", ColorBudget, SourceKind.Budget, CutoffKind.None),
@@ -260,6 +151,7 @@
             {
                 SourceKind.Salary => isMoney ? agg.SalaryAmount : agg.SalaryFte,
                 SourceKind.Meitar => agg.MeitarAmount,
+                SourceKind.ExpectedIncome => agg.ExpectedIncomeAmount,
                 _ => isMoney ? agg.BudgetAmount : agg.BudgetFte
             };
             hasImport[i] = def.Cutoff switch
@@ -292,7 +184,7 @@
             }
 
             running += monthly[i];
-            var value = _seriesMode == ModeCumulative ? running : monthly[i];
+            var value = SeriesMode == ModeCumulative ? running : monthly[i];
             values.Add((double)value);
         }
 
@@ -308,18 +200,18 @@
     {
         var name = month switch
         {
-            1 => "ינואר",
-            2 => "פברואר",
+            1 => "ינו׳",
+            2 => "פבר׳",
             3 => "מרץ",
-            4 => "אפריל",
+            4 => "אפר׳",
             5 => "מאי",
-            6 => "יוני",
-            7 => "יולי",
-            8 => "אוגוסט",
-            9 => "ספטמבר",
-            10 => "אוקטובר",
-            11 => "נובמבר",
-            12 => "דצמבר",
+            6 => "יונ׳",
+            7 => "יול׳",
+            8 => "אוג׳",
+            9 => "ספט׳",
+            10 => "אוק׳",
+            11 => "נוב׳",
+            12 => "דצמ׳",
             _ => month.ToString()
         };
         return includeYear ? $"{name} {year}" : name;
@@ -344,7 +236,7 @@
 
     private readonly record struct SeriesDef(string Label, string Color, SourceKind Source, CutoffKind Cutoff);
 
-    private enum SourceKind { Budget, Salary, Meitar }
+    private enum SourceKind { Budget, Salary, Meitar, ExpectedIncome }
     private enum CutoffKind { None, Salary, Meitar }
 
     private sealed record MonthAgg(
@@ -354,9 +246,10 @@
         decimal SalaryFte,
         int SalaryRowCount,
         decimal MeitarAmount,
-        int MeitarRowCount)
+        int MeitarRowCount,
+        decimal ExpectedIncomeAmount)
     {
-        public static MonthAgg Empty { get; } = new(0, 0, 0, 0, 0, 0, 0);
+        public static MonthAgg Empty { get; } = new(0, 0, 0, 0, 0, 0, 0, 0);
     }
 
     private sealed class ChartPayload

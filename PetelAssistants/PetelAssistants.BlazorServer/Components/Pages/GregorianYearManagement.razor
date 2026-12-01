@@ -54,7 +54,7 @@
                     · הכנסת מיתר @_summary.MeitarYtdTotal.ToString("N0") ₪
                 </p>
 
-                <div class="summary-grid" style="margin-bottom: 0;">
+                <div class="summary-grid year-hub-grid" style="margin-bottom: 0;">
                     <SecureButton ActionName="gregorian_assistants" ScreenName="@PageName" FunctionName="NavigateToAssistants"
                                   OnClick="NavigateToAssistants" CssClass="summary-card summary-card-clickable year-hub-card" HideIfNoAccess="true">
                         <div class="summary-info">
@@ -85,8 +85,8 @@
                     <SecureButton ActionName="gregorian_salaries_view" ScreenName="@PageName" FunctionName="NavigateToSalaries"
                                   OnClick="NavigateToSalaries" CssClass="summary-card summary-card-clickable year-hub-card" HideIfNoAccess="true">
                         <div class="summary-info">
-                            <div class="summary-label">שכר מתחילת השנה (₪)</div>
-                            <div class="summary-value">@_summary.SalaryYtdTotal.ToString("N0")</div>
+                            <div class="summary-label">שכר השנה</div>
+                            <div class="summary-value">@_summary.SalaryYtdTotal.ToString("N0") ₪</div>
                             <div class="summary-extra">@LastSalaryMonthLabel</div>
                         </div>
                     </SecureButton>
@@ -104,7 +104,7 @@
                 @if (_showVsBudgetPanel)
                 {
                     <div class="content-card" style="margin-top: 24px;">
-                        <h2 style="font-size: 1.15em; margin-bottom: 12px;">סיכום מול תקציב</h2>
+                        <h2 style="font-size: 1.15em; margin-bottom: 12px;">ניתוח נתונים</h2>
                         <BudgetVsSummaryPanel Comparisons="_comparisons"
                                               Months="_comparisonMonths"
                                               GregorianYear="_year" />

@@ -37,11 +37,36 @@
                   OnClick="ShowSecondHelpEntitlementsDialog" CssClass="context-btn">
         זכאויות לסייעת שניה
     </SecureButton>
+    <SecureButton ActionName="entitlements_kindergarden_help" ScreenName="@PageName" FunctionName="ShowKindergardenHelpEntitlementsDialog"
+                  OnClick="ShowKindergardenHelpEntitlementsDialog" CssClass="context-btn">
+        זכאויות עזר גן
+    </SecureButton>
+    <SecureButton ActionName="entitlements_kindergarden_teacher" ScreenName="@PageName" FunctionName="SyncKindergardenTeacherEntitlements"
+                  OnClick="SyncKindergardenTeacherEntitlements" CssClass="context-btn">
+        סנכרון זכאויות גננת
+    </SecureButton>
     <SecureButton ActionName="entitlements_back" ScreenName="@PageName" FunctionName="NavigateBack"
                   OnClick="NavigateBack" CssClass="context-navigation-btn">
         חזרה לניהול שנה
     </SecureButton>
 </div>
+
+@if (_kindergardenTeacherStatus?.HasDiscrepancy == true)
+{
+    <div class="error-message" style="margin: 12px 16px; direction: rtl;">
+        יש פער בין מספר גני הילדים בשנה (@_kindergardenTeacherStatus.KindergartenCount)
+        לבין זכאויות גננת פעילות (@_kindergardenTeacherStatus.EntitlementCount)
+        — חסרים @_kindergardenTeacherStatus.MissingCount, עודפים @_kindergardenTeacherStatus.ExtraCount.
+        לחץ על &quot;סנכרון זכאויות גננת&quot; לתיקון.
+    </div>
+}
+
+@if (!string.IsNullOrEmpty(_kindergardenTeacherSyncMessage))
+{
+    <div style="margin: 12px 16px; direction: rtl; color: #155724; background: #d4edda; padding: 10px; border-radius: 4px;">
+        @_kindergardenTeacherSyncMessage
+    </div>
+}
 
 <PersonalEntitlementUploadModal @ref="_personalEntitlementUploadModal"
                                 YearId="YearId"
@@ -57,6 +82,11 @@
                              YearId="YearId"
                              YearName="@_yearName"
                              OnApplied="RefreshData" />
+
+<KindergardenHelpEntitlementsModal @ref="_kindergardenHelpEntitlementsModal"
+                                   YearId="YearId"
+                                   YearName="@_yearName"
+                                   OnApplied="RefreshData" />
 
 <div class="main-container entitlements-main">
     <div class="students-content entitlements-page">
@@ -232,7 +262,7 @@
                                             סוג סייעת @GetSortArrow("AssistantTypeName")
                                         </th>
                                         <th @onclick='() => SortTable("Hours")' style="cursor: pointer;">
-                                            שעות @GetSortArrow("Hours")
+                                            שעות / משרה @GetSortArrow("Hours")
                                         </th>
                                         <th @onclick='() => SortTable("MinistryParticipationPct")' style="cursor: pointer;">
                                             השתתפות משרד @GetSortArrow("MinistryParticipationPct")
@@ -288,7 +318,7 @@
                                             <td>@GetInstitutionTypeLabel(item)</td>
                                             <td>@FormatInstitutionDisplay(item)</td>
                                             <td>@item.AssistantTypeName</td>
-                                            <td>@item.Hours @GetHoursUnitLabel(item.HoursUnit)</td>
+                                            <td>@FormatHoursOrPosition(item)</td>
                                             <td>@item.MinistryParticipationPct.ToString("0.##")%</td>
                                             <td class="alloc-cell">
                                                 @if (item.AllocationStatus == "none")
@@ -514,14 +544,28 @@
                                 <span class="entitlement-detail-label">סיווג כיתה</span>
                                 <span class="entitlement-detail-value">@(_selectedEntitlement.ClassClassificationName ?? "—")</span>
                             </div>
-                            <div class="entitlement-detail">
-                                <span class="entitlement-detail-label">שעות</span>
-                                <span class="entitlement-detail-value">@_selectedEntitlement.Hours</span>
-                            </div>
-                            <div class="entitlement-detail">
-                                <span class="entitlement-detail-label">יחידת שעות</span>
-                                <span class="entitlement-detail-value">@GetHoursUnitLabel(_selectedEntitlement.HoursUnit)</span>
-                            </div>
+                            @if (_selectedEntitlement.PositionPercentage.HasValue)
+                            {
+                                <div class="entitlement-detail">
+                                    <span class="entitlement-detail-label">אחוז משרה</span>
+                                    <span class="entitlement-detail-value">@_selectedEntitlement.PositionPercentage.Value.ToString("0.##")%</span>
+                                </div>
+                                <div class="entitlement-detail">
+                                    <span class="entitlement-detail-label">שעות (נגזר)</span>
+                                    <span class="entitlement-detail-value">@_selectedEntitlement.Hours @GetHoursUnitLabel(_selectedEntitlement.HoursUnit)</span>
+                                </div>
+                            }
+                            else
+                            {
+                                <div class="entitlement-detail">
+                                    <span class="entitlement-detail-label">שעות</span>
+                                    <span class="entitlement-detail-value">@_selectedEntitlement.Hours</span>
+                                </div>
+                                <div class="entitlement-detail">
+                                    <span class="entitlement-detail-label">יחידת שעות</span>
+                                    <span class="entitlement-detail-value">@GetHoursUnitLabel(_selectedEntitlement.HoursUnit)</span>
+                                </div>
+                            }
                             <div class="entitlement-detail">
                                 <span class="entitlement-detail-label">השתתפות משרד (%)</span>
                                 <span class="entitlement-detail-value">@_selectedEntitlement.MinistryParticipationPct.ToString("0.##")%</span>
@@ -556,6 +600,8 @@
                     var isEdit = _editItem != null;
                     var selectedType = _assistantTypes.FirstOrDefault(t => t.Id == _formAssistantTypeId);
                     var isClassHelp = string.Equals(selectedType?.Name, "class_help", StringComparison.OrdinalIgnoreCase);
+                    var isPercentageType = IsPercentagePositionType(selectedType?.PositionType)
+                                           || (_editItem?.PositionPercentage.HasValue ?? false);
                 }
 
                 <!-- Assistant type — immutable after create -->
@@ -643,34 +689,59 @@
                     </select>
                 </div>
 
-                <!-- Hours (immutable on edit) + ministry % -->
+                <!-- Hours / position % (immutable on edit) + ministry % -->
                 <div class="form-row" style="display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 12px;">
-                    <div class="form-group">
-                        <label>שעות <span class="required">*</span></label>
-                        @if (isEdit)
-                        {
-                            <input class="form-control" value="@_formHours" disabled />
-                        }
-                        else
-                        {
-                            <InputNumber class="form-control" @bind-Value="_formHours" />
-                        }
-                    </div>
-                    <div class="form-group">
-                        <label>יחידת שעות <span class="required">*</span></label>
-                        @if (isEdit)
-                        {
-                            <input class="form-control" value="@GetHoursUnitLabel(_formHoursUnit)" disabled />
-                        }
-                        else
-                        {
-                            <select class="form-control" @bind="_formHoursUnit">
-                                <option value="weekly">שבועי</option>
-                                <option value="monthly">חודשי</option>
-                                <option value="daily">יומי</option>
-                            </select>
-                        }
-                    </div>
+                    @if (isPercentageType)
+                    {
+                        <div class="form-group">
+                            <label>אחוז משרה <span class="required">*</span></label>
+                            @if (isEdit)
+                            {
+                                <input class="form-control" value="@(_formPositionPercentage.ToString("0.##") + "%")" disabled />
+                            }
+                            else
+                            {
+                                <select class="form-control" @bind="_formPositionPercentage">
+                                    <option value="0">— בחר —</option>
+                                    <option value="50">50%</option>
+                                    <option value="100">100%</option>
+                                </select>
+                            }
+                        </div>
+                        <div class="form-group">
+                            <label>שעות (נגזר)</label>
+                            <input class="form-control" value="@(DeriveFormHoursDisplay(selectedType))" disabled />
+                        </div>
+                    }
+                    else
+                    {
+                        <div class="form-group">
+                            <label>שעות <span class="required">*</span></label>
+                            @if (isEdit)
+                            {
+                                <input class="form-control" value="@_formHours" disabled />
+                            }
+                            else
+                            {
+                                <InputNumber class="form-control" @bind-Value="_formHours" />
+                            }
+                        </div>
+                        <div class="form-group">
+                            <label>יחידת שעות <span class="required">*</span></label>
+                            @if (isEdit)
+                            {
+                                <input class="form-control" value="@GetHoursUnitLabel(_formHoursUnit)" disabled />
+                            }
+                            else
+                            {
+                                <select class="form-control" @bind="_formHoursUnit">
+                                    <option value="weekly">שבועי</option>
+                                    <option value="monthly">חודשי</option>
+                                    <option value="daily">יומי</option>
+                                </select>
+                            }
+                        </div>
+                    }
                     <div class="form-group">
                         <label>השתתפות משרד (%)<span class="required">*</span></label>
                         <select class="form-control" @bind="_formMinistryPct">
@@ -1319,6 +1390,9 @@
     private PersonalEntitlementUploadModal? _personalEntitlementUploadModal;
     private ClassAssistantEntitlementUploadModal? _classAssistantUploadModal;
     private SecondHelpEntitlementsModal? _secondHelpEntitlementsModal;
+    private KindergardenHelpEntitlementsModal? _kindergardenHelpEntitlementsModal;
+    private KindergardenTeacherStatusDto? _kindergardenTeacherStatus;
+    private string _kindergardenTeacherSyncMessage = string.Empty;
 
     // Filter state
     private string _filterText = "";
@@ -1348,6 +1422,7 @@
     private string _formPupilLastName = string.Empty;
     private decimal _formHours = 1;
     private string _formHoursUnit = "weekly";
+    private decimal _formPositionPercentage;
     private decimal _formMinistryPct;
     private DateTime? _formStartDate;
     private DateTime? _formEndDate;
@@ -1522,6 +1597,7 @@
             var response = await ApiService.GetAsync<ApiResponse<List<EntitlementListItemDto>>>(
                 $"entitlements?yearId={YearId}");
             _items = response?.Data ?? new();
+            await LoadKindergardenTeacherStatusAsync();
 
             // Refresh allocation panel if an entitlement is still selected (resolve by master after versioning)
             if (_selectedEntitlement != null)
@@ -1574,6 +1650,38 @@
     }
 
     private async Task RefreshData() => await LoadDataAsync();
+
+    private async Task LoadKindergardenTeacherStatusAsync()
+    {
+        try
+        {
+            var response = await ApiService.GetAsync<ApiResponse<KindergardenTeacherStatusDto>>(
+                $"entitlements/kindergarden-teacher-status?yearId={YearId}");
+            _kindergardenTeacherStatus = response?.Success == true ? response.Data : null;
+        }
+        catch
+        {
+            _kindergardenTeacherStatus = null;
+        }
+    }
+
+    private static bool IsPercentagePositionType(string? positionType)
+        => string.Equals(positionType, "percentage", StringComparison.OrdinalIgnoreCase);
+
+    private static string FormatHoursOrPosition(EntitlementListItemDto item)
+    {
+        if (item.PositionPercentage.HasValue)
+            return $"{item.PositionPercentage.Value.ToString("0.##")}% משרה";
+        return $"{item.Hours} {GetHoursUnitLabel(item.HoursUnit)}";
+    }
+
+    private string DeriveFormHoursDisplay(AssistantTypeDto? type)
+    {
+        if (type?.PositionHours is null or <= 0 || _formPositionPercentage <= 0)
+            return "—";
+        var hours = Math.Round(type.PositionHours.Value * _formPositionPercentage / 100m, 2);
+        return $"{hours:0.##} שבועי";
+    }
 
     // ─── Entitlement row selection ─────────────────────────────────────────────
 
@@ -2192,6 +2300,18 @@
                 _formPupilFirstName = string.Empty;
                 _formPupilLastName = string.Empty;
             }
+
+            if (IsPercentagePositionType(atype?.PositionType))
+            {
+                _formPositionPercentage = 100;
+                _formHoursUnit = "weekly";
+                if (atype?.MinistryParticipationPct is decimal typeMinistry && typeMinistry > 0)
+                    _formMinistryPct = typeMinistry;
+            }
+            else
+            {
+                _formPositionPercentage = 0;
+            }
         }
     }
 
@@ -2207,6 +2327,7 @@
         _formPupilLastName = string.Empty;
         _formHours = 1;
         _formHoursUnit = "weekly";
+        _formPositionPercentage = 0;
         _formMinistryPct = _ministryOptions.FirstOrDefault()?.Percentage ?? 0;
         _formStartDate = _year?.StartDate?.ToDateTime(TimeOnly.MinValue);
         _formEndDate = _year?.EndDate?.ToDateTime(TimeOnly.MinValue);
@@ -2236,6 +2357,7 @@
         _formPupilLastName = item.PupilLastName ?? string.Empty;
         _formHours = item.Hours;
         _formHoursUnit = item.HoursUnit;
+        _formPositionPercentage = item.PositionPercentage ?? 0;
         _formMinistryPct = item.MinistryParticipationPct;
         _formStartDate = item.StartDate.ToDateTime(TimeOnly.MinValue);
         _formEndDate = item.EndDate.ToDateTime(TimeOnly.MinValue);
@@ -2295,6 +2417,18 @@
             _formError = "יש לבחור אחוז השתתפות משרד החינוך";
             return;
         }
+
+        var isPercentageType = IsPercentagePositionType(selectedType?.PositionType);
+        if (_editItem == null && isPercentageType && _formPositionPercentage is not (50 or 100))
+        {
+            _formError = "יש לבחור אחוז משרה (50% או 100%)";
+            return;
+        }
+        if (_editItem == null && !isPercentageType && _formHours <= 0)
+        {
+            _formError = "מספר שעות חייב להיות גדול מאפס";
+            return;
+        }
         if (!_formStartDate.HasValue || !_formEndDate.HasValue)
         {
             _formError = "יש למלא תאריכי התחלה וסיום";
@@ -2346,8 +2480,9 @@
                         AssistantTypeId          = _formAssistantTypeId,
                         StartDate                = startDate,
                         EndDate                  = endDate,
-                        Hours                    = _formHours,
-                        HoursUnit                = _formHoursUnit,
+                        Hours                    = isPercentageType ? 0 : _formHours,
+                        HoursUnit                = isPercentageType ? "weekly" : _formHoursUnit,
+                        PositionPercentage       = isPercentageType ? _formPositionPercentage : null,
                         MinistryParticipationPct = _formMinistryPct,
                         InstitutionId            = _formInstitutionId,
                         ClassName                = _formClassName,
@@ -2621,6 +2756,41 @@
     {
         if (_secondHelpEntitlementsModal != null)
             await _secondHelpEntitlementsModal.Show(YearId, _yearName);
+    }
+
+    private async Task ShowKindergardenHelpEntitlementsDialog()
+    {
+        if (_kindergardenHelpEntitlementsModal != null)
+            await _kindergardenHelpEntitlementsModal.Show(YearId, _yearName);
+    }
+
+    private async Task SyncKindergardenTeacherEntitlements()
+    {
+        _kindergardenTeacherSyncMessage = string.Empty;
+        try
+        {
+            var response = await ApiService.PostAsync<SyncKindergardenTeacherEntitlementsRequest, ApiResponse<SyncKindergardenTeacherEntitlementsResultDto>>(
+                "entitlements/kindergarden-teacher-sync",
+                new SyncKindergardenTeacherEntitlementsRequest { YearId = YearId });
+
+            if (response?.Success != true)
+            {
+                await JSRuntime.InvokeVoidAsync("alert", response?.Message ?? "שגיאה בסנכרון זכאויות גננת");
+                return;
+            }
+
+            var errors = response.Data?.Errors;
+            var summary = response.Message ?? $"נוספו {response.Data?.AddedCount ?? 0}, בוטלו {response.Data?.CancelledCount ?? 0}";
+            if (errors is { Count: > 0 })
+                summary = $"{summary}\n{string.Join("\n", errors)}";
+
+            _kindergardenTeacherSyncMessage = summary;
+            await LoadDataAsync();
+        }
+        catch (Exception ex)
+        {
+            await JSRuntime.InvokeVoidAsync("alert", $"שגיאה בסנכרון: {ex.Message}");
+        }
     }
 
     private void NavigateBack() => Navigation.NavigateTo($"/year/{YearId}");

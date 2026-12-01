@@ -36,6 +36,9 @@ namespace PetelAssistants.BlazorServer.DTOs
         public decimal MeitarAmount { get; set; }
         public decimal MeitarHours { get; set; }
         public int MeitarRowCount { get; set; }
+        /// <summary>SalaryAmount × assistant-type ministry participation % / 100.</summary>
+        public decimal ExpectedIncomeAmount { get; set; }
+        public decimal? MinistryParticipationPct { get; set; }
         public decimal SalaryAmountVariance => SalaryAmount - BudgetAmount;
         public decimal SalaryFteVariance => SalaryFte - BudgetFte;
     }

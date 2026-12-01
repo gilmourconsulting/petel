@@ -1097,11 +1097,12 @@ a.entity-focus-link:hover {
     margin: 8px 0 20px;
 }
 
-.trend-chart-toolbar {
+.trend-chart-toolbar,
+.analysis-toolbar {
     display: flex;
-    flex-wrap: wrap;
+    flex-wrap: nowrap;
     align-items: center;
-    gap: 12px;
+    gap: 8px;
     margin-bottom: 10px;
 }
 
