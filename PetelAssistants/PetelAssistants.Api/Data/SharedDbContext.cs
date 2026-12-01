@@ -172,7 +172,7 @@ namespace PetelAssistants.Api.Data
             {
                 entity.ToTable("class_assistant_budget_hours");
                 entity.HasKey(e => e.Id);
-                entity.HasIndex(e => new { e.HebrewYearId, e.SchoolLevel, e.ClassClassificationId })
+                entity.HasIndex(e => new { e.HebrewYearId, e.SchoolLevel, e.IsSpecialEducation, e.ClassClassificationId })
                     .IsUnique();
 
                 entity.HasOne(e => e.HebrewYear)

@@ -11,6 +11,11 @@
         העלאת זכאויות מוסדיות
     </SecureButton>
 
+    <SecureButton ActionName="yearmanagement_class_assistants_upload" ScreenName="@PageName" FunctionName="ShowClassAssistantUploadDialog"
+                  OnClick="ShowClassAssistantUploadDialog" CssClass="context-btn" HideIfNoAccess="true">
+        העלאת סייעות כיתתיות
+    </SecureButton>
+
     <SecureButton ActionName="yearmanagement_salary_dept_map" ScreenName="@PageName" FunctionName="NavigateToDeptMap"
                   OnClick="NavigateToDeptMap" CssClass="context-btn" HideIfNoAccess="true">
         מיפוי מחלקות שכר
@@ -38,6 +43,7 @@
 </div>
 
 <EntitlementUploadModal @ref="_entitlementUploadModal" YearId="YearId" YearName="@_yearName" />
+<ClassAssistantEntitlementUploadModal @ref="_classAssistantUploadModal" YearId="YearId" YearName="@_yearName" />
 
 <div class="main-container">
     <div class="students-content">
@@ -139,6 +145,7 @@
     private bool   _isLoading = true;
     private YearHubSummaryDto _summary = new();
     private EntitlementUploadModal? _entitlementUploadModal;
+    private ClassAssistantEntitlementUploadModal? _classAssistantUploadModal;
     private bool _showVsBudgetPanel;
     private List<YearlyBudgetComparisonDto> _comparisons = new();
     private List<(int PeriodYear, int PeriodMonth)> _comparisonMonths = new();
@@ -301,4 +308,5 @@
     private void NavigateToOrgUnits() => Navigation.NavigateTo($"/year/{YearId}/org-units");
     private void NavigateBack()            => Navigation.NavigateTo("/maindashboard");
     private void ShowEntitlementUploadDialog() => _entitlementUploadModal?.Show(YearId, _yearName);
+    private void ShowClassAssistantUploadDialog() => _classAssistantUploadModal?.Show(YearId, _yearName);
 }

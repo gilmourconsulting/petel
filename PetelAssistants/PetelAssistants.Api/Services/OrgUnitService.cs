@@ -16,7 +16,8 @@ namespace PetelAssistants.Api.Services
         private static readonly HashSet<string> AllowedSchoolLevels = new(StringComparer.OrdinalIgnoreCase)
         {
             SchoolLevels.Elementary,
-            SchoolLevels.HighSchool
+            SchoolLevels.Middle,
+            SchoolLevels.Upper
         };
 
         private readonly AssistDbContext _context;
@@ -620,10 +621,13 @@ namespace PetelAssistants.Api.Services
             var v = raw.Trim().ToLowerInvariant();
             if (v.Contains("elementary") || v.Contains("יסודי"))
                 return SchoolLevels.Elementary;
-            if (v.Contains("high") || v.Contains("חט") || v.Contains("עליונה") || v.Contains("תיכון"))
-                return SchoolLevels.HighSchool;
+            if (v.Contains("עליונה") || v.Contains("upper") || v.Contains("תיכון")
+                || v.Contains("high_school") || v == "high")
+                return SchoolLevels.Upper;
+            if (v.Contains("middle") || v.Contains("חט") || v.Contains("חטיבה"))
+                return SchoolLevels.Middle;
 
-            return raw.Trim().ToLowerInvariant();
+            return SchoolLevels.Normalize(raw.Trim()) ?? raw.Trim().ToLowerInvariant();
         }
 
         internal static bool ParseBool(string? raw)
@@ -643,10 +647,10 @@ namespace PetelAssistants.Api.Services
                 return null;
             }
 
-            var level = (schoolLevel ?? string.Empty).Trim().ToLowerInvariant();
-            if (!AllowedSchoolLevels.Contains(level))
+            var level = SchoolLevels.Normalize(schoolLevel);
+            if (level == null || !AllowedSchoolLevels.Contains(level))
                 throw new InvalidOperationException(
-                    $"רמת בית ספר חייבת להיות {SchoolLevels.ElementaryDisplay} או {SchoolLevels.HighSchoolDisplay}");
+                    $"רמת בית ספר חייבת להיות {SchoolLevels.ElementaryDisplay}, {SchoolLevels.MiddleDisplay} או {SchoolLevels.UpperDisplay}");
 
             return level;
         }

@@ -188,6 +188,18 @@ Manual upload from Year Management (`EntitlementUploadModal` → `EntitlementFil
 
 Tables: `entitlement_field_mappings`, `entitlement_upload_processes`; institutions gain `symbol` (סמל מוסד). Action: `yearmanagement_entitlements_upload`. Validity columns + `entitlements_resolve_invalid`: `add-entitlement-validity.sql`. Domain rules: [petel-assistants-domain.md](petel-assistants-domain.md) § Institutional entitlements file upload.
 
+### Class assistants file upload (סייעות כיתתיות)
+
+Fixed-format Excel upload from Year Management (`ClassAssistantEntitlementUploadModal` → `ClassAssistantEntitlementUploadController`). Expands each class row into N `class_help` entitlements. SQL: `PetelAssistants/SQL/add-class-assistants-entitlement-upload-action.sql`.
+
+| Endpoint | Purpose |
+|---|---|
+| `POST api/classassistantentitlementupload/preview` | Multipart file + `yearId` → institute/class counts, sample expanded rows, parse errors |
+| `POST api/classassistantentitlementupload/upload` | Multipart file + `yearId` → create/version/skip counts + `class_help` orphan list |
+| `POST api/classassistantentitlementupload/cancel-orphans` | Logical cancel for selected orphan `class_help` ids |
+
+Process audit reuses `entitlement_upload_processes`. Actions: `yearmanagement_class_assistants_upload` (year hub), `entitlements_class_assistants_upload` (entitlements screen). Domain rules: [petel-assistants-domain.md](petel-assistants-domain.md) § Class assistants file upload.
+
 ### Assistant approvals upload (PDF / Excel)
 
 Unified Entitlements button **העלאת אישורי סייעות** (`PersonalEntitlementUploadModal` → `PersonalEntitlementUploadController`). One PDF may mix personal (`student_help`), school-help (`school_help`), and personal cancellation pages. PDF convert via `POST api/personalapprovalspdf/convert`, then import. SQL: `PetelAssistants/SQL/add-personal-entitlement-upload.sql`.

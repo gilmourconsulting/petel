@@ -18,6 +18,9 @@ namespace PetelAssistants.Api.Models
         [MaxLength(20)]
         public string SchoolLevel { get; set; } = string.Empty;
 
+        [Column("is_special_education")]
+        public bool IsSpecialEducation { get; set; }
+
         [Column("class_classification_id")]
         public int ClassClassificationId { get; set; }
 

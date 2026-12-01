@@ -5,6 +5,7 @@ namespace PetelAssistants.BlazorServer.DTOs
         public int Id { get; set; }
         public int HebrewYearId { get; set; }
         public string SchoolLevel { get; set; } = string.Empty;
+        public bool IsSpecialEducation { get; set; }
         public int ClassClassificationId { get; set; }
         public string ClassClassificationName { get; set; } = string.Empty;
         public decimal MinistryParticipationPct { get; set; }
@@ -20,6 +21,7 @@ namespace PetelAssistants.BlazorServer.DTOs
     public class ClassAssistantBudgetHoursLineRequest
     {
         public string SchoolLevel { get; set; } = string.Empty;
+        public bool IsSpecialEducation { get; set; }
         public int ClassClassificationId { get; set; }
         public decimal MinistryParticipationPct { get; set; }
         public decimal Hours { get; set; }

@@ -1,21 +1,19 @@
 -- =============================================================================
 -- PetelAssistants — Seed class assistant budget hours for תשפו (תשפ"ו)
--- One pricing record per year × school_level × classification (with participation %).
--- Characterization codes match shared_schema.class_classifications.id
---   (fallback: foreign_id) as seeded from ATH special_needs_characterizations.
--- Idempotent — upserts; safe to run multiple times.
+-- MoE PDF columns (183–186):
+--   elementary regular / elementary special / middle regular / middle special / upper special
+-- Participation: asterisk in PDF = 100%, else 70%. Missing cell = 0 hours.
 -- Requires: add-class-assistant-budget-hours.sql,
 --           add-class-assistant-budget-hours-participation.sql,
+--           add-school-levels-middle-upper-special-rates.sql,
 --           hebrew year תשפו, classifications.
+-- Idempotent — upserts; safe to run multiple times.
 -- =============================================================================
 
 DO $$
 DECLARE
     v_year_id INTEGER;
     v_classification_id INTEGER;
-    v_code INTEGER;
-    v_elementary NUMERIC(10,2);
-    v_high_school NUMERIC(10,2);
     v_upserted INTEGER := 0;
     v_missing INTEGER := 0;
     r RECORD;
@@ -23,9 +21,9 @@ BEGIN
     SELECT id INTO v_year_id
     FROM shared_schema.hebrew_years
     WHERE hebrew_year IN (
-            E'\u05ea\u05e9\u05e4\u05d5',           -- תשפו (seeded form)
-            E'\u05ea\u05e9\u05e4"\u05d5',          -- תשפ"ו
-            E'\u05ea\u05e9\u05e4\u05f4\u05d5'      -- תשפ״ו (gershayim)
+            E'\u05ea\u05e9\u05e4\u05d5',
+            E'\u05ea\u05e9\u05e4"\u05d5',
+            E'\u05ea\u05e9\u05e4\u05f4\u05d5'
           )
        OR replace(replace(hebrew_year, '"', ''), E'\u05f4', '') = E'\u05ea\u05e9\u05e4\u05d5'
     ORDER BY id
@@ -39,65 +37,138 @@ BEGIN
         SELECT 1 FROM information_schema.columns
         WHERE table_schema = 'shared_schema'
           AND table_name = 'class_assistant_budget_hours'
-          AND column_name = 'ministry_participation_pct'
+          AND column_name = 'is_special_education'
     ) THEN
-        RAISE EXCEPTION 'Run add-class-assistant-budget-hours-participation.sql first';
+        RAISE EXCEPTION 'Run add-school-levels-middle-upper-special-rates.sql first';
     END IF;
 
-    -- Source matrix: (characterization_code, elementary_hours, high_school_hours)
-    -- Participation default 100% on each pricing record (editable in Year Elements).
+    -- (code, level, is_special, hours, participation)
     FOR r IN
         SELECT * FROM (VALUES
-            (11, 33.5::NUMERIC,  0::NUMERIC),
-            (12, 33.5,          33.5),
-            (15, 42.5,          42.5),
-            (16, 24,             0),
-            (17, 33.5,          33.5),
-            (19, 42.5,          42.5),
-            (20, 24,             0),
-            (21, 56,            56),
-            (23, 24,             0),
-            (24, 42.5,          42.5),
-            (26, 42.5,          42.5),
-            (28, 50,            50),
-            (29, 24,             0),
-            (30, 2,              0),
-            (31, 24,             0)
-        ) AS t(code, elementary_hours, high_school_hours)
+            -- 11 hearing
+            (11, 'elementary', false, 33.5::NUMERIC, 70::NUMERIC),
+            (11, 'elementary', true,  42.5, 100),
+            (11, 'middle',     false, 37.5, 70),
+            (11, 'middle',     true,  42.5, 100),
+            (11, 'upper',      true,  42.5, 100),
+            -- 12 vision
+            (12, 'elementary', false, 33.5, 70),
+            (12, 'elementary', true,  42.5, 100),
+            (12, 'middle',     false, 37.5, 70),
+            (12, 'middle',     true,  42.5, 100),
+            (12, 'upper',      true,  42.5, 100),
+            -- 15 moderate intellectual
+            (15, 'elementary', false, 42.5, 100),
+            (15, 'elementary', true,  42.5, 100),
+            (15, 'middle',     false, 42.5, 100),
+            (15, 'middle',     true,  42.5, 100),
+            (15, 'upper',      true,  42.5, 100),
+            -- 16 mild intellectual
+            (16, 'elementary', false, 24.0, 70),
+            (16, 'elementary', true,  33.5, 70),
+            (16, 'middle',     false, 0, 70),
+            (16, 'middle',     true,  33.5, 70),
+            (16, 'upper',      true,  0, 70),
+            -- 17 behavior/emotional
+            (17, 'elementary', false, 33.5, 70),
+            (17, 'elementary', true,  33.5, 70),
+            (17, 'middle',     false, 33.5, 70),
+            (17, 'middle',     true,  33.5, 70),
+            (17, 'upper',      true,  33.5, 70),
+            -- 19 CP / physical
+            (19, 'elementary', false, 42.5, 100),
+            (19, 'elementary', true,  42.5, 100),
+            (19, 'middle',     false, 42.5, 100),
+            (19, 'middle',     true,  42.5, 100),
+            (19, 'upper',      true,  42.5, 100),
+            -- 20 learning disabilities
+            (20, 'elementary', false, 24.0, 70),
+            (20, 'elementary', true,  33.5, 70),
+            (20, 'middle',     false, 0, 70),
+            (20, 'middle',     true,  33.5, 70),
+            (20, 'upper',      true,  0, 70),
+            -- 21 autism
+            (21, 'elementary', false, 56.0, 100),
+            (21, 'elementary', true,  56.0, 100),
+            (21, 'middle',     false, 56.0, 100),
+            (21, 'middle',     true,  56.0, 100),
+            (21, 'upper',      true,  56.0, 100),
+            -- 23 borderline IQ
+            (23, 'elementary', false, 24.0, 70),
+            (23, 'elementary', true,  0, 70),
+            (23, 'middle',     false, 0, 70),
+            (23, 'middle',     true,  0, 70),
+            (23, 'upper',      true,  0, 70),
+            -- 24 severe intellectual (PDF symbol 2)
+            (24, 'elementary', false, 42.5, 100),
+            (24, 'elementary', true,  42.5, 100),
+            (24, 'middle',     false, 42.5, 100),
+            (24, 'middle',     true,  42.5, 100),
+            (24, 'upper',      true,  42.5, 100),
+            -- 26 complex moderate
+            (26, 'elementary', false, 42.5, 100),
+            (26, 'elementary', true,  42.5, 100),
+            (26, 'middle',     false, 42.5, 100),
+            (26, 'middle',     true,  42.5, 100),
+            (26, 'upper',      true,  42.5, 100),
+            -- 28 psychiatric
+            (28, 'elementary', false, 50.0, 100),
+            (28, 'elementary', true,  50.0, 100),
+            (28, 'middle',     false, 50.0, 100),
+            (28, 'middle',     true,  50.0, 100),
+            (28, 'upper',      true,  50.0, 100),
+            -- 29 developmental delay
+            (29, 'elementary', false, 24.0, 70),
+            (29, 'elementary', true,  33.5, 70),
+            (29, 'middle',     false, 0, 70),
+            (29, 'middle',     true,  33.5, 70),
+            (29, 'upper',      true,  0, 70),
+            -- 30 language delay
+            (30, 'elementary', false, 24.0, 70),
+            (30, 'elementary', true,  33.5, 70),
+            (30, 'middle',     false, 0, 70),
+            (30, 'middle',     true,  33.5, 70),
+            (30, 'upper',      true,  0, 70),
+            -- 31 suspected intellectual
+            (31, 'elementary', false, 24.0, 70),
+            (31, 'elementary', true,  0, 70),
+            (31, 'middle',     false, 0, 70),
+            (31, 'middle',     true,  0, 70),
+            (31, 'upper',      true,  0, 70)
+        ) AS t(code, school_level, is_special, hours, participation)
     LOOP
-        v_code := r.code;
-        v_elementary := r.elementary_hours;
-        v_high_school := r.high_school_hours;
-
         SELECT c.id INTO v_classification_id
         FROM shared_schema.class_classifications c
-        WHERE c.id = v_code
-           OR c.foreign_id = v_code
-        ORDER BY CASE WHEN c.id = v_code THEN 0 ELSE 1 END
+        WHERE c.id = r.code
+           OR c.foreign_id = r.code
+        ORDER BY CASE WHEN c.id = r.code THEN 0 ELSE 1 END
         LIMIT 1;
 
         IF v_classification_id IS NULL THEN
-            RAISE NOTICE 'Skipping characterization % — not found in class_classifications', v_code;
+            RAISE NOTICE 'Skipping characterization % — not found in class_classifications', r.code;
             v_missing := v_missing + 1;
             CONTINUE;
         END IF;
 
         INSERT INTO shared_schema.class_assistant_budget_hours
-            (hebrew_year_id, school_level, class_classification_id, ministry_participation_pct,
-             hours, created_at, updated_at)
+            (hebrew_year_id, school_level, is_special_education, class_classification_id,
+             ministry_participation_pct, hours, created_at, updated_at)
         VALUES
-            (v_year_id, 'elementary',  v_classification_id, 100,
-             v_elementary,  CURRENT_TIMESTAMP, CURRENT_TIMESTAMP),
-            (v_year_id, 'high_school', v_classification_id, 100,
-             v_high_school, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
-        ON CONFLICT (hebrew_year_id, school_level, class_classification_id)
+            (v_year_id, r.school_level, r.is_special, v_classification_id,
+             r.participation, r.hours, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
+        ON CONFLICT (hebrew_year_id, school_level, is_special_education, class_classification_id)
         DO UPDATE SET
             hours = EXCLUDED.hours,
             ministry_participation_pct = EXCLUDED.ministry_participation_pct,
             updated_at = CURRENT_TIMESTAMP;
 
-        v_upserted := v_upserted + 2;
+        v_upserted := v_upserted + 1;
     END LOOP;
+
+    -- Remove legacy high_school rows for this year if any remain
+    DELETE FROM shared_schema.class_assistant_budget_hours
+    WHERE hebrew_year_id = v_year_id
+      AND school_level = 'high_school';
 
     RAISE NOTICE 'תשפו class assistant hours: upserted % row(s), missing classifications: %',
         v_upserted, v_missing;

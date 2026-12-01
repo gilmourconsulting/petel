@@ -30,7 +30,7 @@ BEGIN
             ),
             CONSTRAINT institutions_school_level_check CHECK (
                 (institution_type = 'school'
-                    AND school_level IN ('elementary', 'high_school'))
+                    AND school_level IN ('elementary', 'middle', 'upper', 'high_school'))
                 OR
                 (institution_type = 'kindergarten' AND school_level IS NULL)
             ),
