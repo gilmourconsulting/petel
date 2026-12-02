@@ -183,6 +183,10 @@
                         <input type="checkbox" @bind="_filterAnomaliesOnly" />
                         חריגות בלבד
                     </label>
+                    <label style="display: flex; align-items: center; gap: 6px; font-size: 0.82em; font-weight: 600; align-self: flex-end; padding-bottom: 6px;">
+                        <input type="checkbox" @bind="_filterHideZeroPosition" />
+                        הסתר משרות 0%
+                    </label>
                     @if (HasActiveClientFilters)
                     {
                         <button class="btn btn-secondary" style="align-self: flex-end;" @onclick="ClearClientFilters">נקה סינון</button>
@@ -618,6 +622,7 @@
     private string _filterIdWarning = "";
     private string _filterAllocation = "";
     private bool _filterAnomaliesOnly;
+    private bool _filterHideZeroPosition;
 
     private string _sortColumn = "NationalId";
     private bool _sortAscending = true;
@@ -634,7 +639,8 @@
         !string.IsNullOrEmpty(_filterMatched) ||
         !string.IsNullOrEmpty(_filterIdWarning) ||
         !string.IsNullOrEmpty(_filterAllocation) ||
-        _filterAnomaliesOnly;
+        _filterAnomaliesOnly ||
+        _filterHideZeroPosition;
 
     private IEnumerable<SalaryListItemDto> UnmatchedItems =>
         _items.Where(i => !i.MatchedPersonId.HasValue);
@@ -680,6 +686,9 @@
 
             if (_filterAnomaliesOnly)
                 query = query.Where(i => _anomaliesBySalaryId.ContainsKey(i.Id));
+
+            if (_filterHideZeroPosition)
+                query = query.Where(i => i.PositionPercentage != 0);
 
             query = _sortColumn switch
             {
@@ -1068,6 +1077,7 @@
         _filterIdWarning = "";
         _filterAllocation = "";
         _filterAnomaliesOnly = false;
+        _filterHideZeroPosition = false;
     }
 
     private void ShowUnmatched()

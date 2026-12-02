@@ -24,13 +24,10 @@
                   OnClick="RefreshData" CssClass="context-btn">
         רענן נתונים
     </SecureButton>
-    @if (_activeTab == DataTab.Mucarim)
-    {
-        <SecureButton ActionName="meitardata_mucarim_entitlement_recheck" ScreenName="@PageName" FunctionName="RecheckMucarimEntitlementMatches"
-                      OnClick="RecheckMucarimEntitlementMatches" CssClass="context-btn" Disabled="_isMatchRechecking" HideIfNoAccess="true">
-            @(_isMatchRechecking ? "בודק..." : "בדיקת התאמות זכאות מחדש")
-        </SecureButton>
-    }
+    <SecureButton ActionName="meitardata_mucarim_entitlement_recheck" ScreenName="@PageName" FunctionName="RecheckMucarimEntitlementMatches"
+                  OnClick="AskMatchRecheckScope" CssClass="context-btn" Disabled="_isMatchRechecking" HideIfNoAccess="true">
+        @(_isMatchRechecking ? "בודק..." : "בדיקת התאמות זכאות מחדש")
+    </SecureButton>
     <SecureButton ActionName="meitardata_month_summary" ScreenName="@PageName" FunctionName="NavigateToMonthSummary"
                   OnClick="NavigateToMonthSummary" CssClass="context-btn" HideIfNoAccess="true">
         סיכום מול תקציב
@@ -42,6 +39,26 @@
 </div>
 
 <MeitarRetrieveModal @ref="_meitarRetrieveModal" YearId="_selectedYearId" />
+
+@if (_showMatchRecheckScope)
+{
+    <div class="modal-overlay" @onclick="CloseMatchRecheckScope">
+        <div class="modal-content" style="max-width: 480px;" @onclick:stopPropagation="true">
+            <div class="modal-header">
+                <h3>בדיקת התאמות זכאות</h3>
+                <button class="modal-close" @onclick="CloseMatchRecheckScope">&times;</button>
+            </div>
+            <div class="modal-body">
+                <p>להריץ התאמת זכאות מחדש לחודש הנוכחי או לכל חודשי שנת הלימודים המוצגים?</p>
+            </div>
+            <div class="modal-footer" style="display: flex; gap: 8px; justify-content: flex-end;">
+                <button class="btn btn-secondary" @onclick="CloseMatchRecheckScope">ביטול</button>
+                <button class="btn btn-secondary" @onclick="() => ConfirmMatchRecheck(false)">החודש הנוכחי</button>
+                <button class="btn btn-primary" @onclick="() => ConfirmMatchRecheck(true)">כל שנת הלימודים</button>
+            </div>
+        </div>
+    </div>
+}
 
 @if (_showMatchRecheckSummary)
 {
@@ -55,15 +72,27 @@
                 @if (!string.IsNullOrEmpty(_matchRecheckError))
                 {
                     <div class="alert alert-danger">@_matchRecheckError</div>
+                    @if (_matchRecheckFailures.Count > 0)
+                    {
+                        <div style="margin-top: 8px;">חודשים שנכשלו: @string.Join(", ", _matchRecheckFailures)</div>
+                    }
                 }
                 else if (_matchRecheckResult != null)
                 {
-                    <p>הותאמו מחדש שורות מוכרים לתקופה @_filterMonth/@_filterYear.</p>
+                    <p>@(_matchRecheckWholeYear
+                        ? "הותאמו מחדש שורות מוכרים לכל חודשי השנה המוצגים."
+                        : $"הותאמו מחדש שורות מוכרים לתקופה {_filterMonth}/{_filterYear}.")</p>
                     <ul>
                         <li>התאמות ישנות שבוטלו: @_matchRecheckResult.DisabledCount</li>
                         <li>התאמות חדשות: @_matchRecheckResult.MatchedCount</li>
                         <li>שורות ללא התאמה: @_matchRecheckResult.UnmatchedLineCount</li>
                     </ul>
+                    @if (_matchRecheckFailures.Count > 0)
+                    {
+                        <div class="alert alert-danger" style="margin-top: 12px;">
+                            חודשים שנכשלו: @string.Join(", ", _matchRecheckFailures)
+                        </div>
+                    }
                 }
             </div>
             <div class="modal-footer">
@@ -195,17 +224,14 @@
                         }
                     </div>
                     <div style="display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end;">
-                    @if (!_returnYearId.HasValue && !_returnGregorianYear.HasValue)
-                    {
-                        <div style="display: flex; flex-direction: column; gap: 4px;">
-                            <label style="font-size: 0.82em; font-weight: 600;">סינון לפי</label>
-                            <select class="form-control" style="min-width: 140px;"
-                                    @bind="_dateField" @bind:event="onchange" @bind:after="OnPeriodChanged">
-                                <option value="calc">תאריך חישוב</option>
-                                <option value="effective">תאריך תחולה</option>
-                            </select>
-                        </div>
-                    }
+                    <div style="display: flex; flex-direction: column; gap: 4px;">
+                        <label style="font-size: 0.82em; font-weight: 600;">סינון לפי</label>
+                        <select class="form-control" style="min-width: 140px;"
+                                @bind="_dateField" @bind:event="onchange" @bind:after="OnPeriodChanged">
+                            <option value="calc">תאריך חישוב</option>
+                            <option value="effective">תאריך תחולה</option>
+                        </select>
+                    </div>
                     <div style="display: flex; flex-direction: column; gap: 4px;">
                         <label style="font-size: 0.82em; font-weight: 600;">נושא</label>
                         <input type="text" class="form-control" style="min-width: 160px;"
@@ -217,6 +243,13 @@
                         <label style="display: flex; align-items: center; gap: 6px; align-self: flex-end; margin: 0; font-size: 0.9em; white-space: nowrap;">
                             <input type="checkbox" @bind="_filterNonZeroDifference" />
                             רק הפרש ≠ 0
+                        </label>
+                    }
+                    @if (_activeTab == DataTab.Mucarim)
+                    {
+                        <label style="display: flex; align-items: center; gap: 6px; align-self: flex-end; margin: 0; font-size: 0.9em; white-space: nowrap;">
+                            <input type="checkbox" @bind="_filterNoEntitlementMatch" />
+                            ללא התאמת זכאות
                         </label>
                     }
                     @if (HasActiveClientFilters)
@@ -680,9 +713,12 @@
     private MeitarRetrieveModal? _meitarRetrieveModal;
 
     private bool _isMatchRechecking;
+    private bool _showMatchRecheckScope;
     private bool _showMatchRecheckSummary;
+    private bool _matchRecheckWholeYear;
     private string _matchRecheckError = "";
     private MeitarMucarimEntitlementMatchResultDto? _matchRecheckResult;
+    private List<string> _matchRecheckFailures = new();
 
     private bool _showMucarimMatchesModal;
     private bool _isLoadingMucarimMatches;
@@ -694,6 +730,7 @@
     private string _dateField = "calc";
     private string _filterTopic = "";
     private bool _filterNonZeroDifference = true;
+    private bool _filterNoEntitlementMatch;
 
     private string _sortColumn = "CalcDate";
     private bool _sortAscending = true;
@@ -715,7 +752,8 @@
 
     private bool HasActiveClientFilters =>
         !string.IsNullOrWhiteSpace(_filterTopic)
-        || ((_activeTab is DataTab.Mutavim or DataTab.Mucarim) && _filterNonZeroDifference);
+        || ((_activeTab is DataTab.Mutavim or DataTab.Mucarim) && _filterNonZeroDifference)
+        || (_activeTab == DataTab.Mucarim && _filterNoEntitlementMatch);
 
     private List<MeitarMutavimListItemDto> FilteredItems
     {
@@ -794,6 +832,9 @@
 
             if (_filterNonZeroDifference)
                 query = query.Where(i => i.CalculatedDifference.HasValue && i.CalculatedDifference.Value != 0);
+
+            if (_filterNoEntitlementMatch)
+                query = query.Where(i => i.ActiveMatchCount == 0);
 
             query = _mucarimSortColumn switch
             {
@@ -936,8 +977,6 @@
         await LoadSchoolYearAsync();
         RebuildMonths();
         PickDefaultMonth();
-        if (_returnYearId.HasValue || _returnGregorianYear.HasValue)
-            _dateField = "calc";
         await LoadDataAsync();
     }
 
@@ -1120,22 +1159,61 @@
 
     private async Task RefreshData() => await LoadDataAsync();
 
-    private async Task RecheckMucarimEntitlementMatches()
+    private void AskMatchRecheckScope() => _showMatchRecheckScope = true;
+
+    private void CloseMatchRecheckScope() => _showMatchRecheckScope = false;
+
+    private async Task ConfirmMatchRecheck(bool wholeYear)
+    {
+        _showMatchRecheckScope = false;
+        await RecheckMucarimEntitlementMatches(wholeYear);
+    }
+
+    private async Task RecheckMucarimEntitlementMatches(bool wholeYear)
     {
         _isMatchRechecking = true;
+        _matchRecheckWholeYear = wholeYear;
         _matchRecheckError = "";
         _matchRecheckResult = null;
+        _matchRecheckFailures = new();
+        var totals = new MeitarMucarimEntitlementMatchResultDto();
+        var anySuccess = false;
+        var months = wholeYear
+            ? _schoolMonths
+            : new List<(int Year, int Month)> { (_filterYear, _filterMonth) };
+
         try
         {
-            var response = await ApiService.PostAsync<object, ApiResponse<MeitarMucarimEntitlementMatchResultDto>>(
-                $"meitar-mucarim-entitlement-matches/recheck?year={_filterYear}&month={_filterMonth}", new { });
-            _matchRecheckResult = response?.Data;
+            foreach (var (year, month) in months)
+            {
+                try
+                {
+                    var response = await ApiService.PostAsync<object, ApiResponse<MeitarMucarimEntitlementMatchResultDto>>(
+                        $"meitar-mucarim-entitlement-matches/recheck?year={year}&month={month}", new { });
+                    if (response?.Data == null)
+                    {
+                        _matchRecheckFailures.Add($"{month:D2}/{year}");
+                        continue;
+                    }
+
+                    anySuccess = true;
+                    totals.DisabledCount += response.Data.DisabledCount;
+                    totals.MatchedCount += response.Data.MatchedCount;
+                    totals.UnmatchedLineCount += response.Data.UnmatchedLineCount;
+                }
+                catch (Exception ex)
+                {
+                    Console.WriteLine($"Error rechecking mucarim entitlement matches for {year}/{month}: {ex.Message}");
+                    _matchRecheckFailures.Add($"{month:D2}/{year}");
+                }
+            }
+
+            if (anySuccess)
+                _matchRecheckResult = totals;
+            else
+                _matchRecheckError = "שגיאה בבדיקת התאמות הזכאות. נסה שוב.";
+
             await LoadDataAsync(showSpinner: false);
-        }
-        catch (Exception ex)
-        {
-            Console.WriteLine($"Error rechecking mucarim entitlement matches: {ex.Message}");
-            _matchRecheckError = "שגיאה בבדיקת התאמות הזכאות. נסה שוב.";
         }
         finally
         {
@@ -1182,6 +1260,7 @@
     {
         _filterTopic = "";
         _filterNonZeroDifference = false;
+        _filterNoEntitlementMatch = false;
     }
 
     private void NavigateBack()
