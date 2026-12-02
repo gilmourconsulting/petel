@@ -165,6 +165,8 @@ Manual upload from Main Dashboard / Year Management (`SalaryUploadModal` → `Sa
 | `POST api/salaryfileupload/upload` | Multipart file + mapping + period + replace/save flags |
 | `GET api/salaries?year=&month=` | List salary rows for period (view screen) |
 | `POST api/salaries/recheck?year=&month=` | Re-match salary rows to persons + allocations; rebuilds summary + anomalies |
+| `POST api/salaries/dev-auto-allocate/preview?year=&month=` | Dev-only (`Show debug button`) dry-run plan pairing unallocated paid rows to unallocated entitlements |
+| `POST api/salaries/dev-auto-allocate/apply?year=&month=` | Dev-only (`Show debug button`) create planned allocations and run period recheck |
 | `GET/POST/PUT api/salary-department-mappings` | Tenant payroll department → assistant type |
 | `GET api/salary-department-mappings/unmapped` | Distinct file departments not in the map |
 | `GET api/salary-month-summaries?year=&month=` | Latest process summary vs locked budget (all payments) |

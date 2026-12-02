@@ -89,6 +89,7 @@ builder.Services.AddSingleton<ActionAuthorizationService>();
 builder.Services.AddScoped<PersonService>();
 builder.Services.AddScoped<PersonsFileProcessor>();
 builder.Services.AddScoped<SalaryFileProcessor>();
+builder.Services.AddScoped<SalaryAutoAllocationService>();
 builder.Services.AddScoped<EntitlementFileProcessor>();
 builder.Services.AddScoped<ClassAssistantEntitlementFileProcessor>();
 builder.Services.AddScoped<PersonalEntitlementFileProcessor>();

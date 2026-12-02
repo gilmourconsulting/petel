@@ -203,6 +203,17 @@
     border-color: rgba(0, 80, 20, 0.3);
 }
 
+/* Dev-only demo/test utility button */
+.context-btn-dev {
+    background: linear-gradient(135deg, #ff9800 0%, #e65100 100%);
+    color: #fff;
+    border-color: rgba(160, 60, 0, 0.45);
+}
+
+.context-btn-dev:hover {
+    background: linear-gradient(135deg, #fb8c00 0%, #bf360c 100%);
+}
+
 /* Upload/file buttons */
 .btn-upload {
     background: var(--color-secondary);

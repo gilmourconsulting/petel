@@ -14,16 +14,19 @@ namespace PetelAssistants.Api.Controllers
     {
         private readonly AssistDbContext _context;
         private readonly SalaryFileProcessor _processor;
+        private readonly SalaryAutoAllocationService _autoAllocationService;
 
         public SalariesController(
             AssistDbContext context,
             SalaryFileProcessor processor,
+            SalaryAutoAllocationService autoAllocationService,
             UserSessionService sessionService,
             ILogger<SalariesController> logger)
             : base(sessionService, logger)
         {
             _context = context;
             _processor = processor;
+            _autoAllocationService = autoAllocationService;
         }
 
         [HttpGet]
@@ -132,6 +135,67 @@ namespace PetelAssistants.Api.Controllers
             var result = await _processor.RecheckPeriodAsync(year, month, userId);
 
             return Ok(new { success = true, data = result });
+        }
+
+        /// <summary>
+        /// Dev-only dry-run preview of automatic entitlement allocation matching for
+        /// unallocated paid rows in the given period.
+        /// </summary>
+        [HttpPost("dev-auto-allocate/preview")]
+        public async Task<IActionResult> PreviewDevAutoAllocate([FromQuery] int year, [FromQuery] int month)
+        {
+            var session = GetCurrentSession();
+            if (session == null)
+                return Unauthorized(new { success = false, message = "נדרש אימות" });
+
+            if (!await _autoAllocationService.IsDevToolsEnabledAsync())
+                return StatusCode(403, new { success = false, message = "פעולה זו זמינה בסביבת פיתוח בלבד" });
+
+            if (month < 1 || month > 12)
+                return BadRequest(new { success = false, message = "חודש לא תקין" });
+
+            try
+            {
+                var preview = await _autoAllocationService.PreviewAsync(year, month);
+                return Ok(new { success = true, data = preview });
+            }
+            catch (InvalidOperationException ex)
+            {
+                return BadRequest(new { success = false, message = ex.Message });
+            }
+        }
+
+        /// <summary>
+        /// Dev-only apply of automatic entitlement allocation matching for the given period,
+        /// followed by a period recheck.
+        /// </summary>
+        [HttpPost("dev-auto-allocate/apply")]
+        public async Task<IActionResult> ApplyDevAutoAllocate([FromQuery] int year, [FromQuery] int month)
+        {
+            var session = GetCurrentSession();
+            if (session == null)
+                return Unauthorized(new { success = false, message = "נדרש אימות" });
+
+            if (!await _autoAllocationService.IsDevToolsEnabledAsync())
+                return StatusCode(403, new { success = false, message = "פעולה זו זמינה בסביבת פיתוח בלבד" });
+
+            if (!int.TryParse(session.EntityId, out int entityId))
+                return BadRequest(new { success = false, message = "מזהה רשות לא תקין" });
+
+            if (month < 1 || month > 12)
+                return BadRequest(new { success = false, message = "חודש לא תקין" });
+
+            int? userId = int.TryParse(session.UserId, out int uid) ? uid : null;
+
+            try
+            {
+                var result = await _autoAllocationService.ApplyAsync(entityId, year, month, userId);
+                return Ok(new { success = true, data = result });
+            }
+            catch (InvalidOperationException ex)
+            {
+                return BadRequest(new { success = false, message = ex.Message });
+            }
         }
     }
 }
