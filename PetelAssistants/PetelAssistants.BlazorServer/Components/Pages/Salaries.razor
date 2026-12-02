@@ -36,6 +36,16 @@
                   OnClick="NavigateToAnomalies" CssClass="context-btn" HideIfNoAccess="true">
         חריגות שכר
     </SecureButton>
+    @if (_showDevAutoAllocateButton)
+    {
+        <button type="button"
+                class="context-btn context-btn-dev"
+                disabled="@(_isLoading || _isLoadingDevPreview || _isApplyingDevAutoAllocate || _filterYear <= 0)"
+                title="כלי פיתוח: יצירת הקצאות אוטומטית מרשומות שכר ללא שיבוץ"
+                @onclick="OpenDevAutoAllocatePreview">
+            @(_isLoadingDevPreview ? "מחשב התאמות..." : "יצירת שיבוצים אוטומטית (DEV)")
+        </button>
+    }
     <SecureButton ActionName="salaries_back" ScreenName="@PageName" FunctionName="NavigateBack"
                   OnClick="NavigateBack" CssClass="context-navigation-btn">
         @(_returnYearId.HasValue ? "חזרה לניהול שנה" : _returnGregorianYear.HasValue ? "חזרה לניהול שנה לועזית" : "חזרה לדף הבית")
@@ -374,6 +384,194 @@
     </div>
 }
 
+@if (_showDevAutoAllocateModal)
+{
+    <div class="modal-overlay" @onclick="CloseDevAutoAllocateModal">
+        <div class="modal-content modal-large" @onclick:stopPropagation="true">
+            <div class="modal-header">
+                <h3>יצירת שיבוצים אוטומטית (DEV) — @GetMonthName(_filterMonth) @_filterYear</h3>
+                <button class="modal-close" @onclick="CloseDevAutoAllocateModal" disabled="@_isApplyingDevAutoAllocate">&times;</button>
+            </div>
+            <div class="modal-body" style="max-height: 70vh; overflow-y: auto;">
+                @if (_isLoadingDevPreview)
+                {
+                    <div class="loading-spinner">מחשב הצעת שיבוצים...</div>
+                }
+                else if (!string.IsNullOrEmpty(_devAutoAllocateError))
+                {
+                    <div class="alert alert-danger">@_devAutoAllocateError</div>
+                }
+                else if (_devApplyResult != null)
+                {
+                    <div class="alert alert-success">
+                        <div style="font-weight: 600; margin-bottom: 6px;">
+                            נוצרו @_devApplyResult.CreatedAllocationsCount הקצאות בהצלחה.
+                        </div>
+                        <div>
+                            שלב 1 (התאמה 1-1): @_devApplyResult.Pass1Count
+                            · שלב 2 (שיבוץ חסר): @_devApplyResult.Pass2Count
+                            · שלב 3 (איחוד סייעות): @_devApplyResult.Pass3Count
+                            · דולגו / לא שובצו: @_devApplyResult.SkippedCount
+                        </div>
+                        <div style="margin-top: 4px;">
+                            בדיקת התאמות מחדש: נוספו @_devApplyResult.Recheck.AllocationsAdded התאמות שיבוץ לרשומות שכר.
+                        </div>
+                    </div>
+                }
+                else if (_devPreview != null)
+                {
+                    <div style="display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px;">
+                        <span class="badge badge-primary">תשלומים ללא שיבוץ: @_devPreview.TotalUnallocatedPayments</span>
+                        <span class="badge badge-info">זכאויות פנויות בתקופה: @_devPreview.TotalCandidateEntitlements</span>
+                        <span class="badge badge-success">שלב 1 (1-1): @_devPreview.Pass1Count</span>
+                        <span class="badge badge-warning">שלב 2 (משרה &gt; זכאות): @_devPreview.Pass2Count</span>
+                        <span class="badge badge-info">שלב 3 (איחוד סייעות): @_devPreview.Pass3Count</span>
+                        <span class="badge badge-danger">דולגו / לא שובצו: @_devPreview.SkippedCount</span>
+                    </div>
+
+                    @if (_devPreview.PlannedMatches.Count == 0)
+                    {
+                        <div class="alert alert-info">לא נמצאו שיבוצים מתאימים ליצירה בתקופה זו.</div>
+                    }
+                    else
+                    {
+                        <div style="font-weight: 600; margin-bottom: 6px;">
+                            תצוגה מקדימה — שיבוצים שייווצרו (@_devPreview.PlannedMatches.Count)
+                        </div>
+                        <div class="table-container" style="margin-bottom: 14px;">
+                            <table class="data-table" style="min-width: 720px; font-size: 0.88em;">
+                                <thead>
+                                    <tr>
+                                        <th>שלב</th>
+                                        <th>סייעת</th>
+                                        <th>סוג סייעת</th>
+                                        <th>שכר</th>
+                                        <th>זכאות יעד</th>
+                                        <th>היקף זכאות</th>
+                                        <th>להקצאה</th>
+                                        <th>תאריכים</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    @foreach (var match in _devPreview.PlannedMatches)
+                                    {
+                                        <tr>
+                                            <td>
+                                                <span class="badge @GetPassBadgeClass(match.Pass)">@match.PassLabel</span>
+                                            </td>
+                                            <td>
+                                                <div>@(string.IsNullOrWhiteSpace(match.PersonName) ? "—" : match.PersonName)</div>
+                                                <div style="font-size: 0.85em; color: var(--text-muted);">@match.NationalId</div>
+                                            </td>
+                                            <td>@match.AssistantTypeName</td>
+                                            <td>
+                                                <div>@match.PaidPositionPercentage.ToString("0.##")%</div>
+                                                @if (match.PaidHours.HasValue)
+                                                {
+                                                    <div style="font-size: 0.85em; color: var(--text-muted);">@match.PaidHours.Value.ToString("0.##") ש'</div>
+                                                }
+                                            </td>
+                                            <td>
+                                                <div>@(match.InstitutionName ?? "—") (#@match.EntitlementId)</div>
+                                                @if (!string.IsNullOrWhiteSpace(match.ClassName))
+                                                {
+                                                    <div style="font-size: 0.85em; color: var(--text-muted);">כיתה: @match.ClassName</div>
+                                                }
+                                                else if (!string.IsNullOrWhiteSpace(match.PupilName))
+                                                {
+                                                    <div style="font-size: 0.85em; color: var(--text-muted);">תלמיד: @match.PupilName</div>
+                                                }
+                                            </td>
+                                            <td>
+                                                @if (match.EntitlementPositionPercentage.HasValue)
+                                                {
+                                                    <div>@match.EntitlementPositionPercentage.Value.ToString("0.##")%</div>
+                                                }
+                                                <div style="@(match.EntitlementPositionPercentage.HasValue ? "font-size: 0.85em; color: var(--text-muted);" : null)">
+                                                    @match.EntitlementHours.ToString("0.##") @GetHoursUnitLabel(match.EntitlementHoursUnit)
+                                                </div>
+                                            </td>
+                                            <td style="font-weight: 600;">
+                                                @match.AllocatedHours.ToString("0.##") @GetHoursUnitLabel(match.EntitlementHoursUnit)
+                                            </td>
+                                            <td style="white-space: nowrap;">
+                                                @match.EntitlementStartDate.ToString("dd/MM/yyyy") – @match.EntitlementEndDate.ToString("dd/MM/yyyy")
+                                            </td>
+                                        </tr>
+                                    }
+                                </tbody>
+                            </table>
+                        </div>
+                    }
+
+                    @if (_devPreview.SkippedItems.Count > 0)
+                    {
+                        <details>
+                            <summary style="cursor: pointer; font-weight: 600; margin-bottom: 8px;">
+                                רשומות שלא שובצו / דולגו (@_devPreview.SkippedItems.Count)
+                            </summary>
+                            <div class="table-container" style="margin-top: 8px;">
+                                <table class="data-table" style="min-width: 640px; font-size: 0.86em;">
+                                    <thead>
+                                        <tr>
+                                            <th>סייעת</th>
+                                            <th>מחלקה</th>
+                                            <th>סוג סייעת</th>
+                                            <th>% משרה</th>
+                                            <th>סיבה</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        @foreach (var item in _devPreview.SkippedItems)
+                                        {
+                                            <tr>
+                                                <td>
+                                                    <div>@(string.IsNullOrWhiteSpace(item.PersonName) ? "—" : item.PersonName)</div>
+                                                    <div style="font-size: 0.85em; color: var(--text-muted);">@item.NationalId</div>
+                                                </td>
+                                                <td>@item.DepartmentId @(string.IsNullOrWhiteSpace(item.DepartmentName) ? "" : $"({item.DepartmentName})")</td>
+                                                <td>@(item.AssistantTypeName ?? "—")</td>
+                                                <td>@item.PaidPositionPercentage.ToString("0.##")%</td>
+                                                <td>@item.ReasonMessage</td>
+                                            </tr>
+                                        }
+                                    </tbody>
+                                </table>
+                            </div>
+                        </details>
+                    }
+                }
+            </div>
+            <div class="modal-footer">
+                @if (_devApplyResult == null && _devPreview != null)
+                {
+                    <button type="button"
+                            class="btn btn-primary"
+                            disabled="@(_isApplyingDevAutoAllocate || _devPreview.PlannedMatches.Count == 0)"
+                            @onclick="ApplyDevAutoAllocate">
+                        @(_isApplyingDevAutoAllocate ? "יוצר שיבוצים..." : $"אשר וצור {_devPreview.PlannedMatches.Count} שיבוצים")
+                    </button>
+                    <button type="button"
+                            class="btn btn-secondary"
+                            disabled="@_isApplyingDevAutoAllocate"
+                            @onclick="CloseDevAutoAllocateModal">
+                        ביטול
+                    </button>
+                }
+                else
+                {
+                    <button type="button"
+                            class="btn btn-secondary"
+                            disabled="@_isApplyingDevAutoAllocate"
+                            @onclick="CloseDevAutoAllocateModal">
+                        סגור
+                    </button>
+                }
+            </div>
+        </div>
+    </div>
+}
+
 @code {
     protected override string PageName => "salaries";
 
@@ -403,6 +601,14 @@
     private bool _showAnomalyModal;
     private SalaryAnomalyDto? _selectedAnomaly;
     private SalaryUploadModal? _salaryUploadModal;
+
+    private bool _showDevAutoAllocateButton;
+    private bool _showDevAutoAllocateModal;
+    private bool _isLoadingDevPreview;
+    private bool _isApplyingDevAutoAllocate;
+    private string _devAutoAllocateError = "";
+    private DevAutoAllocatePreviewDto? _devPreview;
+    private DevAutoAllocateApplyResultDto? _devApplyResult;
 
     private int _filterYear;
     private int _filterMonth;
@@ -503,11 +709,32 @@
     {
         _returnYearId = FromYear;
         _returnGregorianYear = FromGregorianYear;
+        await CheckDevAutoAllocateVisibilityAsync();
         await LoadSchoolYearAsync();
         RebuildMonths();
         PickDefaultMonth();
         await LoadMonthTotalsAsync();
         await LoadDataAsync();
+    }
+
+    private async Task CheckDevAutoAllocateVisibilityAsync()
+    {
+        try
+        {
+            var attributes = await ApiService.GetAsync<List<SystemAttributeDto>>("systemattributes");
+            var debugAttr = attributes?.FirstOrDefault(a => a.Id == 9999 || a.Name == "Show debug button");
+            if (debugAttr != null)
+            {
+                var val = debugAttr.Value?.Trim();
+                _showDevAutoAllocateButton =
+                    string.Equals(val, "true", StringComparison.OrdinalIgnoreCase) || val == "1";
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error checking dev auto-allocate visibility: {ex.Message}");
+            _showDevAutoAllocateButton = false;
+        }
     }
 
     private async Task LoadSchoolYearAsync()
@@ -729,6 +956,97 @@
     }
 
     private void CloseRecheckSummary() => _showRecheckSummary = false;
+
+    private async Task OpenDevAutoAllocatePreview()
+    {
+        if (_filterYear <= 0 || _filterMonth < 1 || _filterMonth > 12)
+            return;
+
+        _showDevAutoAllocateModal = true;
+        _isLoadingDevPreview = true;
+        _devAutoAllocateError = "";
+        _devPreview = null;
+        _devApplyResult = null;
+        StateHasChanged();
+
+        try
+        {
+            var response = await ApiService.PostAsync<object, ApiResponse<DevAutoAllocatePreviewDto>>(
+                $"salaries/dev-auto-allocate/preview?year={_filterYear}&month={_filterMonth}",
+                new { });
+            if (response?.Success == true && response.Data != null)
+                _devPreview = response.Data;
+            else
+                _devAutoAllocateError = response?.Message ?? "שגיאה בחישוב הצעת השיבוצים.";
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error previewing dev auto-allocation: {ex.Message}");
+            _devAutoAllocateError = $"שגיאה בחישוב הצעת השיבוצים: {ex.Message}";
+        }
+        finally
+        {
+            _isLoadingDevPreview = false;
+        }
+    }
+
+    private async Task ApplyDevAutoAllocate()
+    {
+        if (_isApplyingDevAutoAllocate || _devPreview == null || _devPreview.PlannedMatches.Count == 0)
+            return;
+
+        _isApplyingDevAutoAllocate = true;
+        _devAutoAllocateError = "";
+        try
+        {
+            var response = await ApiService.PostAsync<object, ApiResponse<DevAutoAllocateApplyResultDto>>(
+                $"salaries/dev-auto-allocate/apply?year={_filterYear}&month={_filterMonth}",
+                new { });
+
+            if (response?.Success == true && response.Data != null)
+            {
+                _devApplyResult = response.Data;
+                await LoadDataAsync(showSpinner: false);
+            }
+            else
+            {
+                _devAutoAllocateError = response?.Message ?? "שגיאה ביצירת השיבוצים.";
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error applying dev auto-allocation: {ex.Message}");
+            _devAutoAllocateError = $"שגיאה ביצירת השיבוצים: {ex.Message}";
+        }
+        finally
+        {
+            _isApplyingDevAutoAllocate = false;
+        }
+    }
+
+    private void CloseDevAutoAllocateModal()
+    {
+        if (_isApplyingDevAutoAllocate)
+            return;
+        _showDevAutoAllocateModal = false;
+        _devPreview = null;
+        _devApplyResult = null;
+        _devAutoAllocateError = "";
+    }
+
+    private static string GetPassBadgeClass(int pass) => pass switch
+    {
+        1 => "badge-success",
+        2 => "badge-warning",
+        _ => "badge-info"
+    };
+
+    private static string GetHoursUnitLabel(string unit) => unit switch
+    {
+        "monthly" => "חודשי",
+        "daily" => "יומי",
+        _ => "שבועי"
+    };
 
     private void ShowAnomaly(SalaryAnomalyDto anomaly)
     {
