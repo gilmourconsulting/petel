@@ -13,6 +13,7 @@ namespace PetelAssistants.Api.Services
         private readonly SharedDbContext _sharedContext;
         private readonly OrgUnitService _orgUnitService;
         private readonly IAttributeCache _attributeCache;
+        private readonly MeitarMucarimEntitlementMatchService _mucarimMatchService;
         private readonly ILogger<EntitlementService> _logger;
 
         public EntitlementService(
@@ -20,12 +21,14 @@ namespace PetelAssistants.Api.Services
             SharedDbContext sharedContext,
             OrgUnitService orgUnitService,
             IAttributeCache attributeCache,
+            MeitarMucarimEntitlementMatchService mucarimMatchService,
             ILogger<EntitlementService> logger)
         {
             _context = context;
             _sharedContext = sharedContext;
             _orgUnitService = orgUnitService;
             _attributeCache = attributeCache;
+            _mucarimMatchService = mucarimMatchService;
             _logger = logger;
         }
 
@@ -398,6 +401,8 @@ namespace PetelAssistants.Api.Services
 
             entitlement.MasterEntitlementId = entitlement.Id;
             await _context.SaveChangesAsync();
+
+            await TryMatchMucarimForEntitlementAsync(entityId, userId, entitlement);
 
             _logger.LogInformation("Created entitlement {Id} for entity {EntityId}", entitlement.Id, entityId);
             return entitlement.Id;
@@ -1422,11 +1427,36 @@ namespace PetelAssistants.Api.Services
             _context.Entitlements.Add(newVersion);
             await _context.SaveChangesAsync();
 
+            await TryMatchMucarimForEntitlementAsync(newVersion.EntityId, userId, newVersion);
+
             _logger.LogInformation(
                 "Created entitlement version {Version} (id={Id}) for master {MasterId}",
                 newVersion.Version, newVersion.Id, newVersion.MasterEntitlementId);
 
             return newVersion;
+        }
+
+        private async Task TryMatchMucarimForEntitlementAsync(
+            int entityId,
+            int? userId,
+            Entitlement entitlement)
+        {
+            if (!entitlement.IsLastVersion
+                || entitlement.IsCancelled
+                || !entitlement.IsValid
+                || entitlement.InstitutionId == null)
+                return;
+
+            try
+            {
+                await _mucarimMatchService.MatchEntitlementAsync(entityId, entitlement.Id, userId);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex,
+                    "MUCARIM entitlement matching failed after entitlement {EntitlementId} save (best-effort)",
+                    entitlement.Id);
+            }
         }
 
         private async Task ValidateNoOverlapAsync(

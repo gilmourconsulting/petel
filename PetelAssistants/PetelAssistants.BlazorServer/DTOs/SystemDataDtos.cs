@@ -95,6 +95,7 @@ namespace PetelAssistants.BlazorServer.DTOs
         public string? Description { get; set; }
         public string? PositionType { get; set; }
         public int? AssistantTypeId { get; set; }
+        public bool MatchByPercent { get; set; }
         public bool IsActive { get; set; }
     }
 
@@ -105,6 +106,7 @@ namespace PetelAssistants.BlazorServer.DTOs
         public string? Description { get; set; }
         public string? PositionType { get; set; }
         public int? AssistantTypeId { get; set; }
+        public bool MatchByPercent { get; set; }
     }
 
     public class UpdateMeitarTopicRequest
@@ -114,6 +116,7 @@ namespace PetelAssistants.BlazorServer.DTOs
         public string? Description { get; set; }
         public string? PositionType { get; set; }
         public int? AssistantTypeId { get; set; }
+        public bool MatchByPercent { get; set; }
         public bool IsActive { get; set; } = true;
     }
 

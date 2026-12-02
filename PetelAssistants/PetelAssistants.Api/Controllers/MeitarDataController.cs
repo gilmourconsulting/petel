@@ -1102,22 +1102,37 @@ namespace PetelAssistants.Api.Controllers
                 process.UpdateUser = userId;
                 await _context.SaveChangesAsync();
 
-                await _comparisonService.RebuildMeitarProcessAsync(process.Id, userId);
-
+                // Run MUCARIM entitlement matching before month-summary rebuild so a rebuild
+                // failure cannot skip rematch after replace-retrieve wiped prior match rows.
+                string? mucarimMatchError = null;
+                int? mucarimMatchedCount = null;
                 if (mucarimError == null && mucarimInserted > 0)
                 {
                     try
                     {
-                        await _mucarimMatchService.MatchPeriodAsync(
+                        var matchResult = await _mucarimMatchService.MatchPeriodAsync(
                             entityId, year, month, userId,
                             MeitarEntitlementMatchTriggers.Retrieve);
+                        mucarimMatchedCount = matchResult.MatchedCount;
                     }
                     catch (Exception matchEx)
                     {
-                        _logger.LogWarning(matchEx,
+                        mucarimMatchError = "התאמת זכאויות למוכרים נכשלה.";
+                        _logger.LogError(matchEx,
                             "MUCARIM entitlement matching failed after retrieve for process {ProcessId} (best-effort)",
                             process.Id);
                     }
+                }
+
+                try
+                {
+                    await _comparisonService.RebuildMeitarProcessAsync(process.Id, userId);
+                }
+                catch (Exception rebuildEx)
+                {
+                    _logger.LogError(rebuildEx,
+                        "Meitar month-summary rebuild failed after retrieve for process {ProcessId}",
+                        process.Id);
                 }
 
                 var message = skipped > 0
@@ -1128,6 +1143,10 @@ namespace PetelAssistants.Api.Controllers
                     : mucarimSkipped > 0
                         ? $"\nמוכרים: נשלפו {mucarimInserted} שורות ({mucarimSkipped} דולגו)."
                         : $"\nמוכרים: נשלפו {mucarimInserted} שורות בהצלחה.";
+                if (mucarimMatchError != null)
+                    message += $"\nהתאמת זכאויות: {mucarimMatchError}";
+                else if (mucarimMatchedCount.HasValue)
+                    message += $"\nהתאמת זכאויות: {mucarimMatchedCount.Value} התאמות.";
                 message += sharatimError != null
                     ? $"\nשרתים: לא נשלפו — {sharatimError}"
                     : sharatimSkipped > 0

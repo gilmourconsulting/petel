@@ -17,6 +17,7 @@ else
                         <th>תיאור</th>
                         <th>סוג משרה</th>
                         <th>סוג סייעת</th>
+                        <th>התאמה לפי אחוז</th>
                         <th>סטטוס</th>
                     </tr>
                 </thead>
@@ -35,6 +36,7 @@ else
                             <td>@(item.Description ?? "—")</td>
                             <td>@FormatPositionType(item.PositionType)</td>
                             <td>@AssistantTypeName(item.AssistantTypeId)</td>
+                            <td>@(item.MatchByPercent ? "כן" : "לא")</td>
                             <td>@(item.IsActive ? "פעיל" : "לא פעיל")</td>
                         </tr>
                     }
@@ -84,6 +86,11 @@ else
                         }
                     </select>
                 </div>
+                <div class="form-group">
+                    <label>
+                        <input type="checkbox" @bind="_formMatchByPercent" /> התאמה לפי אחוז
+                    </label>
+                </div>
                 @if (_editItem != null)
                 {
                     <div class="form-group">
@@ -120,6 +127,7 @@ else
     private string? _formDescription;
     private string _formPositionType = string.Empty;
     private int _formAssistantTypeId;
+    private bool _formMatchByPercent;
     private bool _formIsActive = true;
 
     protected override async Task OnInitializedAsync() => await LoadDataAsync();
@@ -134,6 +142,7 @@ else
         _formDescription = null;
         _formPositionType = string.Empty;
         _formAssistantTypeId = 0;
+        _formMatchByPercent = false;
         _formError = string.Empty;
         _showFormDialog = true;
         StateHasChanged();
@@ -174,6 +183,7 @@ else
         _formDescription = item.Description;
         _formPositionType = item.PositionType ?? string.Empty;
         _formAssistantTypeId = item.AssistantTypeId ?? 0;
+        _formMatchByPercent = item.MatchByPercent;
         _formIsActive = item.IsActive;
         _formError = string.Empty;
         _showFormDialog = true;
@@ -201,7 +211,8 @@ else
                         Name = _formName,
                         Description = _formDescription,
                         PositionType = positionType,
-                        AssistantTypeId = assistantTypeId
+                        AssistantTypeId = assistantTypeId,
+                        MatchByPercent = _formMatchByPercent
                     });
             }
             else
@@ -215,6 +226,7 @@ else
                         Description = _formDescription,
                         PositionType = positionType,
                         AssistantTypeId = assistantTypeId,
+                        MatchByPercent = _formMatchByPercent,
                         IsActive = _formIsActive
                     });
             }

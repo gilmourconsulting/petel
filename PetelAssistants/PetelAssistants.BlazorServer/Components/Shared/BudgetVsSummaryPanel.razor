@@ -591,74 +591,112 @@ else
     {
         get
         {
+            IEnumerable<YearlyBudgetComparisonDto> filtered;
             if (_typeFilter == TypeAll)
-                return _displayComparisons;
-            if (_typeFilter == TypeUnmapped)
-                return _displayComparisons.Where(c => c.AssistantTypeId is null);
-            if (int.TryParse(_typeFilter, out var typeId))
-                return _displayComparisons.Where(c => c.AssistantTypeId == typeId);
-            return _displayComparisons;
+                filtered = _displayComparisons;
+            else if (_typeFilter == TypeUnmapped)
+                filtered = _displayComparisons.Where(c => c.AssistantTypeId is null);
+            else if (int.TryParse(_typeFilter, out var typeId))
+                filtered = _displayComparisons.Where(c => c.AssistantTypeId == typeId);
+            else
+                filtered = _displayComparisons;
+
+            // Hide types that are all-zero for the current period / unit / budget toggle
+            var visibleTypeIds = VisiblePeriodTypeIds;
+            return filtered.Where(c => visibleTypeIds.Contains(c.AssistantTypeId));
         }
     }
 
-    private IEnumerable<YearlyBudgetComparisonDto> ComparisonSource
+    private IEnumerable<YearlyBudgetComparisonDto> ApplyPeriodFilter(
+        IEnumerable<YearlyBudgetComparisonDto> source)
     {
-        get
-        {
-            var filtered = TypeFilteredComparisons;
+        // שנתי: full-year totals (chart series mode still changes the trend line)
+        if (_compareMonthYear == 0 && _compareMonth == 0)
+            return source;
 
-            // שנתי: full-year totals (chart series mode still changes the trend line)
-            if (_compareMonthYear == 0 && _compareMonth == 0)
-                return filtered;
+        // Specific month: חודשי = that month; מצטבר = from year start through that month
+        if (_seriesMode == ModeMonthly)
+            return source.Where(l => l.PeriodYear == _compareMonthYear && l.PeriodMonth == _compareMonth);
 
-            // Specific month: חודשי = that month; מצטבר = from year start through that month
-            if (_seriesMode == ModeMonthly)
-                return filtered.Where(l => l.PeriodYear == _compareMonthYear && l.PeriodMonth == _compareMonth);
+        var selectedIndex = Months.FindIndex(m =>
+            m.PeriodYear == _compareMonthYear && m.PeriodMonth == _compareMonth);
+        if (selectedIndex < 0)
+            return source.Where(l => l.PeriodYear == _compareMonthYear && l.PeriodMonth == _compareMonth);
 
-            var selectedIndex = Months.FindIndex(m =>
-                m.PeriodYear == _compareMonthYear && m.PeriodMonth == _compareMonth);
-            if (selectedIndex < 0)
-                return filtered.Where(l => l.PeriodYear == _compareMonthYear && l.PeriodMonth == _compareMonth);
-
-            var throughMonths = Months.Take(selectedIndex + 1).ToHashSet();
-            return filtered.Where(l => throughMonths.Contains((l.PeriodYear, l.PeriodMonth)));
-        }
+        var throughMonths = Months.Take(selectedIndex + 1).ToHashSet();
+        return source.Where(l => throughMonths.Contains((l.PeriodYear, l.PeriodMonth)));
     }
+
+    private IEnumerable<YearlyBudgetComparisonDto> ComparisonSource =>
+        ApplyPeriodFilter(TypeFilteredComparisons);
+
+    private IEnumerable<YearlyBudgetComparisonDto> PeriodComparisons =>
+        ApplyPeriodFilter(_displayComparisons);
+
+    private HashSet<int?> VisiblePeriodTypeIds =>
+        BuildTypeRows(PeriodComparisons)
+            .Where(RowHasVisibleValues)
+            .Select(r => r.AssistantTypeId)
+            .ToHashSet();
 
     private List<(string Key, string Name)> TypeOptions =>
-        _displayComparisons
-            .GroupBy(c => c.AssistantTypeId)
-            .OrderBy(g => g.Key is null)
-            .ThenBy(g => g.Select(x => x.AssistantTypeName).FirstOrDefault(n => !string.IsNullOrEmpty(n)) ?? "")
-            .Select(g => (
-                Key: g.Key is null ? TypeUnmapped : g.Key.Value.ToString(),
-                Name: g.Select(x => x.AssistantTypeName).FirstOrDefault(n => !string.IsNullOrEmpty(n))
-                    ?? "לא ממופה"))
+        BuildTypeRows(PeriodComparisons)
+            .Where(RowHasVisibleValues)
+            .OrderBy(r => r.IsUnmapped)
+            .ThenBy(r => r.AssistantTypeName)
+            .Select(r => (
+                Key: r.IsUnmapped ? TypeUnmapped : r.AssistantTypeId!.Value.ToString(),
+                Name: r.AssistantTypeName))
             .ToList();
 
-    private List<ComparisonRow> ComparisonRows
+    private List<ComparisonRow> ComparisonRows =>
+        BuildTypeRows(ComparisonSource)
+            .Where(RowHasVisibleValues)
+            .ToList();
+
+    private static List<ComparisonRow> BuildTypeRows(IEnumerable<YearlyBudgetComparisonDto> source)
     {
-        get
+        const int unmappedKey = -1;
+        return source
+            .GroupBy(l => l.AssistantTypeId ?? unmappedKey)
+            .OrderBy(g => g.Key == unmappedKey)
+            .ThenBy(g => g.Key)
+            .Select(g => new ComparisonRow
+            {
+                AssistantTypeId = g.Key == unmappedKey ? null : g.Key,
+                IsUnmapped = g.Key == unmappedKey,
+                AssistantTypeName = g.Select(x => x.AssistantTypeName).FirstOrDefault(n => !string.IsNullOrEmpty(n))
+                    ?? "לא ממופה",
+                BudgetAmount = g.Sum(x => x.BudgetAmount),
+                SalaryAmount = g.Sum(x => x.SalaryAmount),
+                MeitarAmount = g.Sum(x => x.MeitarAmount),
+                ExpectedIncomeAmount = g.Sum(x => x.ExpectedIncomeAmount),
+                BudgetFte = g.Sum(x => x.BudgetFte),
+                SalaryFte = g.Sum(x => x.SalaryFte)
+            })
+            .ToList();
+    }
+
+    private bool RowHasVisibleValues(ComparisonRow row)
+    {
+        if (_tableUnit == UnitFte)
         {
-            const int unmappedKey = -1;
-            return ComparisonSource
-                .GroupBy(l => l.AssistantTypeId ?? unmappedKey)
-                .OrderBy(g => g.Key == unmappedKey)
-                .ThenBy(g => g.Key)
-                .Select(g => new ComparisonRow
-                {
-                    IsUnmapped = g.Key == unmappedKey,
-                    AssistantTypeName = g.Select(x => x.AssistantTypeName).FirstOrDefault(n => !string.IsNullOrEmpty(n))
-                        ?? "לא ממופה",
-                    BudgetAmount = g.Sum(x => x.BudgetAmount),
-                    SalaryAmount = g.Sum(x => x.SalaryAmount),
-                    MeitarAmount = g.Sum(x => x.MeitarAmount),
-                    ExpectedIncomeAmount = g.Sum(x => x.ExpectedIncomeAmount),
-                    BudgetFte = g.Sum(x => x.BudgetFte),
-                    SalaryFte = g.Sum(x => x.SalaryFte)
-                })
-                .ToList();
+            if (_showBudget)
+                return row.BudgetFte != 0m || row.SalaryFte != 0m;
+            return row.SalaryFte != 0m;
         }
+
+        if (_showBudget)
+        {
+            return row.BudgetAmount != 0m
+                || row.SalaryAmount != 0m
+                || row.ExpectedIncomeAmount != 0m
+                || row.MeitarAmount != 0m;
+        }
+
+        return row.SalaryAmount != 0m
+            || row.ExpectedIncomeAmount != 0m
+            || row.MeitarAmount != 0m;
     }
 
     private decimal SelectedBudgetAmount => ComparisonRows.Sum(r => r.BudgetAmount);
@@ -979,6 +1017,7 @@ else
 
     private sealed class ComparisonRow
     {
+        public int? AssistantTypeId { get; set; }
         public bool IsUnmapped { get; set; }
         public string AssistantTypeName { get; set; } = string.Empty;
         public decimal BudgetAmount { get; set; }

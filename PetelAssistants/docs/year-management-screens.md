@@ -202,6 +202,7 @@ After user-management scripts:
 21. `PetelAssistants/SQL/add-monthly-ops.sql` — statuses, department mapping, Meitar topic→type, month summaries, salary anomalies + debug screen actions
 22. `PetelAssistants/SQL/add-meitar-mucarim-retrieve.sql` — `meitar_mucarim` table + best-effort tracking columns on `meitar_retrieve_processes` (MUCARIM pulled alongside MUTAVIM, viewable via a tab on `/meitar-data`)
 22a. `PetelAssistants/SQL/add-meitar-mucarim-entitlement-matches.sql` — MUCARIM↔entitlement match process/match tables + recheck actions
+22b. `PetelAssistants/SQL/add-meitar-topics-match-by-percent.sql` — `meitar_topics.match_by_percent` (seeded on for 171/361)
 23. `PetelAssistants/SQL/add-yearly-budget-comparisons.sql` — per-budget-version salary/Meitar comparison table (`yearly_budget_comparisons`)
 24. `PetelAssistants/SQL/add-yearly-budget-recalculate-summaries-action.sql` — budget-screen button (`yearly_budget_recalculate_summaries`)
 25. `PetelAssistants/SQL/add-gregorian-year-actions.sql` — calendar-year hub + child screens

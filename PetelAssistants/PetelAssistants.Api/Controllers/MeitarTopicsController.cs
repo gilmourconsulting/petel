@@ -45,6 +45,7 @@ namespace PetelAssistants.Api.Controllers
                     Description = t.Description,
                     PositionType = t.PositionType,
                     AssistantTypeId = t.AssistantTypeId,
+                    MatchByPercent = t.MatchByPercent,
                     IsActive = t.IsActive
                 })
                 .ToListAsync();
@@ -80,6 +81,7 @@ namespace PetelAssistants.Api.Controllers
                 Description = request.Description?.Trim(),
                 PositionType = positionType,
                 AssistantTypeId = request.AssistantTypeId,
+                MatchByPercent = request.MatchByPercent,
                 IsActive = true
             };
 
@@ -119,6 +121,7 @@ namespace PetelAssistants.Api.Controllers
             entity.Description = request.Description?.Trim();
             entity.PositionType = positionType;
             entity.AssistantTypeId = request.AssistantTypeId;
+            entity.MatchByPercent = request.MatchByPercent;
             entity.IsActive = request.IsActive;
 
             await _sharedContext.SaveChangesAsync();

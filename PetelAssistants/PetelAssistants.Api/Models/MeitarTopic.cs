@@ -31,6 +31,12 @@ namespace PetelAssistants.Api.Models
         [Column("assistant_type_id")]
         public int? AssistantTypeId { get; set; }
 
+        /// <summary>
+        /// When true, MUCARIM entitlement matching also requires percent equality.
+        /// </summary>
+        [Column("match_by_percent")]
+        public bool MatchByPercent { get; set; }
+
         [Column("is_active")]
         public bool IsActive { get; set; } = true;
     }

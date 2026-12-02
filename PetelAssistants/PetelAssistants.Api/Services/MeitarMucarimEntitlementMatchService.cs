@@ -123,19 +123,33 @@ namespace PetelAssistants.Api.Services
             _context.MeitarEntitlementMatchProcesses.Add(process);
             await _context.SaveChangesAsync(cancellationToken);
 
-            var topicCodeSet = (await _shared.MeitarTopics
+            var topicsForType = (await _shared.MeitarTopics
                 .AsNoTracking()
                 .Where(t => t.IsActive && t.AssistantTypeId == entitlement.AssistantTypeId)
-                .Select(t => t.Code)
+                .Select(t => new { t.Code, t.MatchByPercent })
                 .ToListAsync(cancellationToken))
-                .Select(c => c.Trim())
-                .ToHashSet(StringComparer.OrdinalIgnoreCase);
+                .GroupBy(t => t.Code.Trim(), StringComparer.OrdinalIgnoreCase)
+                .ToDictionary(
+                    g => g.Key,
+                    g => g.First().MatchByPercent,
+                    StringComparer.OrdinalIgnoreCase);
+
+            var positionHours = await _shared.AssistantTypes
+                .AsNoTracking()
+                .Where(t => t.Id == entitlement.AssistantTypeId)
+                .Select(t => t.PositionHours)
+                .FirstOrDefaultAsync(cancellationToken);
+            var entitlementPercent = ResolveEntitlementPercent(
+                entitlement.PositionPercentage,
+                entitlement.Hours,
+                positionHours,
+                entitlement.MinistryParticipationPct);
 
             var symbol = await ResolveInstitutionSymbolAsync(
                 entitlement.InstitutionId.Value, entitlement.HebrewYearId, cancellationToken);
 
             var lines = new List<MeitarMucarim>();
-            if (topicCodeSet.Count > 0 && !string.IsNullOrWhiteSpace(symbol))
+            if (topicsForType.Count > 0 && !string.IsNullOrWhiteSpace(symbol))
             {
                 var symbolKey = NormalizeSymbol(symbol);
                 var candidates = await _context.MeitarMucarim
@@ -147,14 +161,19 @@ namespace PetelAssistants.Api.Services
                 lines = candidates
                     .Where(m =>
                     {
-                        if (!topicCodeSet.Contains(m.TopicCode!.Trim()))
+                        var topicCode = m.TopicCode!.Trim();
+                        if (!topicsForType.TryGetValue(topicCode, out var matchByPercent))
                             return false;
                         if (!string.Equals(NormalizeSymbol(m.InstitutionCode!), symbolKey, StringComparison.OrdinalIgnoreCase))
                             return false;
                         var eff = m.EffectiveDate!.Value;
                         var effMonthStart = new DateOnly(eff.Year, eff.Month, 1);
                         var effMonthEnd = effMonthStart.AddMonths(1).AddDays(-1);
-                        return entitlement.StartDate <= effMonthEnd && entitlement.EndDate >= effMonthStart;
+                        if (!(entitlement.StartDate <= effMonthEnd && entitlement.EndDate >= effMonthStart))
+                            return false;
+                        if (!matchByPercent)
+                            return true;
+                        return PercentsMatch(m.Percent, entitlementPercent);
                     })
                     .ToList();
             }
@@ -257,13 +276,16 @@ namespace PetelAssistants.Api.Services
             if (lines.Count == 0)
                 return (0, 0);
 
-            var typeByTopic = (await _shared.MeitarTopics
+            var topicLookup = (await _shared.MeitarTopics
                 .AsNoTracking()
                 .Where(t => t.IsActive && t.AssistantTypeId != null)
-                .Select(t => new { t.Code, t.AssistantTypeId })
+                .Select(t => new { t.Code, t.AssistantTypeId, t.MatchByPercent })
                 .ToListAsync(cancellationToken))
                 .GroupBy(t => t.Code.Trim(), StringComparer.OrdinalIgnoreCase)
-                .ToDictionary(g => g.Key, g => g.First().AssistantTypeId!.Value, StringComparer.OrdinalIgnoreCase);
+                .ToDictionary(
+                    g => g.Key,
+                    g => (AssistantTypeId: g.First().AssistantTypeId!.Value, g.First().MatchByPercent),
+                    StringComparer.OrdinalIgnoreCase);
 
             var hebrewYears = await _shared.HebrewYears
                 .AsNoTracking()
@@ -287,6 +309,11 @@ namespace PetelAssistants.Api.Services
                 .GroupBy(i => NormalizeSymbol(i.Symbol!), StringComparer.OrdinalIgnoreCase)
                 .ToDictionary(g => g.Key, g => g.First().Id, StringComparer.OrdinalIgnoreCase);
 
+            var positionHoursByType = await _shared.AssistantTypes
+                .AsNoTracking()
+                .Select(t => new { t.Id, t.PositionHours })
+                .ToDictionaryAsync(t => t.Id, t => t.PositionHours, cancellationToken);
+
             var entitlements = await _context.Entitlements
                 .AsNoTracking()
                 .Where(e => e.IsLastVersion && !e.IsCancelled && e.IsValid && e.InstitutionId != null)
@@ -297,12 +324,34 @@ namespace PetelAssistants.Api.Services
                     e.InstitutionId,
                     e.HebrewYearId,
                     e.StartDate,
-                    e.EndDate
+                    e.EndDate,
+                    e.Hours,
+                    e.PositionPercentage,
+                    e.MinistryParticipationPct
                 })
                 .ToListAsync(cancellationToken);
 
-            var entitlementsByKey = entitlements
-                .GroupBy(e => (e.AssistantTypeId, e.InstitutionId!.Value, e.HebrewYearId))
+            var entitlementRows = entitlements
+                .Select(e =>
+                {
+                    positionHoursByType.TryGetValue(e.AssistantTypeId, out var positionHours);
+                    return new EntitlementMatchCandidate(
+                        e.Id,
+                        e.AssistantTypeId,
+                        e.InstitutionId!.Value,
+                        e.HebrewYearId,
+                        e.StartDate,
+                        e.EndDate,
+                        ResolveEntitlementPercent(
+                            e.PositionPercentage,
+                            e.Hours,
+                            positionHours,
+                            e.MinistryParticipationPct));
+                })
+                .ToList();
+
+            var entitlementsByKey = entitlementRows
+                .GroupBy(e => (e.AssistantTypeId, e.InstitutionId, e.HebrewYearId))
                 .ToDictionary(g => g.Key, g => g.ToList());
 
             var matchedCount = 0;
@@ -313,11 +362,14 @@ namespace PetelAssistants.Api.Services
                 if (line.EffectiveDate == null
                     || string.IsNullOrWhiteSpace(line.TopicCode)
                     || string.IsNullOrWhiteSpace(line.InstitutionCode)
-                    || !typeByTopic.TryGetValue(line.TopicCode.Trim(), out var assistantTypeId))
+                    || !topicLookup.TryGetValue(line.TopicCode.Trim(), out var topicInfo))
                 {
                     unmatchedLineCount++;
                     continue;
                 }
+
+                var assistantTypeId = topicInfo.AssistantTypeId;
+                var matchByPercent = topicInfo.MatchByPercent;
 
                 var effective = line.EffectiveDate.Value;
                 var hebrewYearId = hebrewYears
@@ -352,6 +404,7 @@ namespace PetelAssistants.Api.Services
                 var monthEnd = monthStart.AddMonths(1).AddDays(-1);
                 var matches = candidates
                     .Where(e => e.StartDate <= monthEnd && e.EndDate >= monthStart)
+                    .Where(e => !matchByPercent || PercentsMatch(line.Percent, e.Percent))
                     .ToList();
 
                 if (matches.Count == 0)
@@ -484,5 +537,50 @@ namespace PetelAssistants.Api.Services
                 trimmed = trimmed[..^2];
             return trimmed;
         }
+
+        /// <summary>
+        /// Effective entitlement % for MUCARIM matching when topic.match_by_percent is on:
+        /// position_percentage, else hours / position_hours × 100, else ministry_participation_pct
+        /// (class-assistant topics 171/361 use Meitar percent as ministry participation).
+        /// </summary>
+        private static decimal? ResolveEntitlementPercent(
+            decimal? positionPercentage,
+            decimal hours,
+            decimal? positionHours,
+            decimal ministryParticipationPct)
+        {
+            if (positionPercentage.HasValue)
+                return positionPercentage.Value;
+
+            if (positionHours is > 0)
+                return Math.Round(hours / positionHours.Value * 100m, 2);
+
+            return ministryParticipationPct;
+        }
+
+        /// <summary>
+        /// When both sides lack a usable %, skip the percent gate. When both have values, require
+        /// equality within a small tolerance (Meitar/entitlement scales are 0–100). When only one
+        /// side has a %, do not match.
+        /// </summary>
+        private static bool PercentsMatch(decimal? linePercent, decimal? entitlementPercent)
+        {
+            if (!linePercent.HasValue && !entitlementPercent.HasValue)
+                return true;
+
+            if (!linePercent.HasValue || !entitlementPercent.HasValue)
+                return false;
+
+            return Math.Abs(linePercent.Value - entitlementPercent.Value) <= 0.01m;
+        }
+
+        private sealed record EntitlementMatchCandidate(
+            int Id,
+            int AssistantTypeId,
+            int InstitutionId,
+            int HebrewYearId,
+            DateOnly StartDate,
+            DateOnly EndDate,
+            decimal? Percent);
     }
 }
