@@ -164,12 +164,15 @@ namespace PetelAssistants.Api.Controllers
                 AddBucket(byEffective ? r.EffectiveDate : r.CalcDate, r.TopicCode, 0m, r.PaidAmount ?? 0m);
 
             var topics = await _sharedContext.MeitarTopics.AsNoTracking()
-                .Where(t => t.IsActive && t.AssistantTypeId != null)
-                .Select(t => new { t.Code, t.AssistantTypeId })
+                .Select(t => new { t.Code, t.Name, t.AssistantTypeId, t.IsActive })
                 .ToListAsync();
             var typeByTopic = topics
+                .Where(t => t.IsActive && t.AssistantTypeId != null)
                 .GroupBy(t => t.Code, StringComparer.Ordinal)
                 .ToDictionary(g => g.Key, g => g.First().AssistantTypeId, StringComparer.Ordinal);
+            var nameByTopic = topics
+                .GroupBy(t => t.Code, StringComparer.Ordinal)
+                .ToDictionary(g => g.Key, g => g.First().Name, StringComparer.Ordinal);
 
             var typeNames = await _sharedContext.AssistantTypes.AsNoTracking()
                 .ToDictionaryAsync(t => t.Id, t => t.DisplayName);
@@ -178,10 +181,11 @@ namespace PetelAssistants.Api.Controllers
                 .GroupBy(r =>
                 {
                     int? typeId = null;
-                    if (!string.IsNullOrWhiteSpace(r.TopicCode) &&
-                        typeByTopic.TryGetValue(r.TopicCode, out var mapped))
+                    var topicCode = string.IsNullOrWhiteSpace(r.TopicCode) ? null : r.TopicCode.Trim();
+                    if (topicCode != null &&
+                        typeByTopic.TryGetValue(topicCode, out var mapped))
                         typeId = mapped;
-                    return new { r.PeriodYear, r.PeriodMonth, TypeId = typeId };
+                    return new { r.PeriodYear, r.PeriodMonth, TypeId = typeId, TopicCode = topicCode };
                 })
                 .Select(g => new MeitarPeriodTotalDto
                 {
@@ -191,6 +195,10 @@ namespace PetelAssistants.Api.Controllers
                     AssistantTypeName = g.Key.TypeId.HasValue
                         ? typeNames.GetValueOrDefault(g.Key.TypeId.Value, g.Key.TypeId.Value.ToString())
                         : "לא ממופה",
+                    TopicCode = g.Key.TopicCode,
+                    TopicName = g.Key.TopicCode != null && nameByTopic.TryGetValue(g.Key.TopicCode, out var topicName)
+                        ? topicName
+                        : g.Key.TopicCode,
                     RowCount = g.Count(),
                     Amount = Math.Round(g.Sum(x => x.Amount), 2, MidpointRounding.AwayFromZero),
                     Hours = Math.Round(g.Sum(x => x.Hours), 4, MidpointRounding.AwayFromZero)

@@ -41,14 +41,27 @@ namespace PetelAssistants.Api.Controllers
             var typeNames = await _shared.AssistantTypes.AsNoTracking()
                 .ToDictionaryAsync(t => t.Id, t => t.DisplayName);
 
-            var items = mappings.Select(m => new SalaryDepartmentMappingDto
+            var extraRows = await _context.SalaryDepartmentMappingTypes.AsNoTracking()
+                .Select(t => new { t.SalaryDepartmentMappingId, t.AssistantTypeId })
+                .ToListAsync();
+            var extrasByMapping = extraRows
+                .GroupBy(t => t.SalaryDepartmentMappingId)
+                .ToDictionary(g => g.Key, g => g.Select(t => t.AssistantTypeId).Distinct().ToList());
+
+            var items = mappings.Select(m =>
             {
-                Id = m.Id,
-                DepartmentId = m.DepartmentId,
-                DepartmentName = m.DepartmentName,
-                AssistantTypeId = m.AssistantTypeId,
-                AssistantTypeName = typeNames.GetValueOrDefault(m.AssistantTypeId, m.AssistantTypeId.ToString()),
-                IsActive = m.IsActive
+                var extraIds = extrasByMapping.GetValueOrDefault(m.Id) ?? new List<int>();
+                return new SalaryDepartmentMappingDto
+                {
+                    Id = m.Id,
+                    DepartmentId = m.DepartmentId,
+                    DepartmentName = m.DepartmentName,
+                    AssistantTypeId = m.AssistantTypeId,
+                    AssistantTypeName = typeNames.GetValueOrDefault(m.AssistantTypeId, m.AssistantTypeId.ToString()),
+                    ExtraAssistantTypeIds = extraIds,
+                    ExtraAssistantTypeNames = string.Join(", ", extraIds.Select(id => typeNames.GetValueOrDefault(id, id.ToString()))),
+                    IsActive = m.IsActive
+                };
             }).ToList();
 
             return Ok(new { success = true, data = items });
@@ -163,6 +176,10 @@ namespace PetelAssistants.Api.Controllers
             _context.SalaryDepartmentMappings.Add(entity);
             await _context.SaveChangesAsync();
 
+            var extraError = await ReplaceExtraTypesAsync(entity, request.ExtraAssistantTypeIds, entityId, userId);
+            if (extraError != null)
+                return BadRequest(new { success = false, message = extraError });
+
             return Ok(new { success = true, message = "המיפוי נשמר", data = new { entity.Id } });
         }
 
@@ -197,7 +214,62 @@ namespace PetelAssistants.Api.Controllers
             entity.UpdateUser = userId;
             await _context.SaveChangesAsync();
 
+            if (!int.TryParse(session.EntityId, out int entityId))
+                return BadRequest(new { success = false, message = "מזהה רשות לא תקין" });
+
+            var extraError = await ReplaceExtraTypesAsync(entity, request.ExtraAssistantTypeIds, entityId, userId);
+            if (extraError != null)
+                return BadRequest(new { success = false, message = extraError });
+
             return Ok(new { success = true, message = "המיפוי עודכן" });
+        }
+
+        private async Task<string?> ReplaceExtraTypesAsync(
+            SalaryDepartmentMapping mapping,
+            List<int>? requestedIds,
+            int entityId,
+            int? userId)
+        {
+            var extraIds = (requestedIds ?? new List<int>())
+                .Where(id => id > 0 && id != mapping.AssistantTypeId)
+                .Distinct()
+                .ToList();
+
+            if (extraIds.Count > 0)
+            {
+                var validCount = await _shared.AssistantTypes
+                    .CountAsync(t => extraIds.Contains(t.Id) && t.IsActive);
+                if (validCount != extraIds.Count)
+                    return "סוג סייעת נוסף לא תקין";
+            }
+
+            var existing = await _context.SalaryDepartmentMappingTypes
+                .Where(t => t.SalaryDepartmentMappingId == mapping.Id)
+                .ToListAsync();
+
+            var remove = existing.Where(t => !extraIds.Contains(t.AssistantTypeId)).ToList();
+            if (remove.Count > 0)
+                _context.SalaryDepartmentMappingTypes.RemoveRange(remove);
+
+            var now = DateTime.UtcNow;
+            foreach (var typeId in extraIds.Where(id => existing.All(t => t.AssistantTypeId != id)))
+            {
+                _context.SalaryDepartmentMappingTypes.Add(new SalaryDepartmentMappingType
+                {
+                    EntityId = entityId,
+                    SalaryDepartmentMappingId = mapping.Id,
+                    AssistantTypeId = typeId,
+                    CreatedAt = now,
+                    UserId = userId,
+                    UpdatedAt = now,
+                    UpdateUser = userId
+                });
+            }
+
+            if (remove.Count > 0 || extraIds.Any(id => existing.All(t => t.AssistantTypeId != id)))
+                await _context.SaveChangesAsync();
+
+            return null;
         }
     }
 }

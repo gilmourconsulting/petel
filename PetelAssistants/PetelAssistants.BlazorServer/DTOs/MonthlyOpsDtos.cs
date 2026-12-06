@@ -17,6 +17,8 @@ namespace PetelAssistants.BlazorServer.DTOs
         public string? DepartmentName { get; set; }
         public int AssistantTypeId { get; set; }
         public string AssistantTypeName { get; set; } = string.Empty;
+        public List<int> ExtraAssistantTypeIds { get; set; } = new();
+        public string ExtraAssistantTypeNames { get; set; } = string.Empty;
         public bool IsActive { get; set; }
     }
 
@@ -25,6 +27,7 @@ namespace PetelAssistants.BlazorServer.DTOs
         public string DepartmentId { get; set; } = string.Empty;
         public string? DepartmentName { get; set; }
         public int AssistantTypeId { get; set; }
+        public List<int> ExtraAssistantTypeIds { get; set; } = new();
         public bool IsActive { get; set; } = true;
     }
 

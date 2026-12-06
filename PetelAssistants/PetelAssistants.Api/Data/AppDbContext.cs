@@ -37,6 +37,7 @@ namespace PetelAssistants.Api.Data
         public DbSet<SalaryUploadWarning>    SalaryUploadWarnings   { get; set; }
         public DbSet<SalaryFieldMapping>     SalaryFieldMappings    { get; set; }
         public DbSet<SalaryDepartmentMapping> SalaryDepartmentMappings { get; set; }
+        public DbSet<SalaryDepartmentMappingType> SalaryDepartmentMappingTypes { get; set; }
         public DbSet<SalaryMonthSummary>     SalaryMonthSummaries   { get; set; }
         public DbSet<SalaryAnomaly>          SalaryAnomalies        { get; set; }
         public DbSet<EntitlementFieldMapping>   EntitlementFieldMappings   { get; set; }
@@ -380,6 +381,20 @@ namespace PetelAssistants.Api.Data
                 entity.ToTable("salary_department_mappings");
                 entity.HasKey(e => e.Id);
                 entity.HasIndex(e => new { e.EntityId, e.DepartmentId }).IsUnique();
+
+                entity.HasQueryFilter(e => _tenantContext.EntityId != 0 && e.EntityId == _tenantContext.EntityId);
+            });
+
+            modelBuilder.Entity<SalaryDepartmentMappingType>(entity =>
+            {
+                entity.ToTable("salary_department_mapping_types");
+                entity.HasKey(e => e.Id);
+                entity.HasIndex(e => new { e.SalaryDepartmentMappingId, e.AssistantTypeId }).IsUnique();
+
+                entity.HasOne(e => e.SalaryDepartmentMapping)
+                    .WithMany()
+                    .HasForeignKey(e => e.SalaryDepartmentMappingId)
+                    .OnDelete(DeleteBehavior.Cascade);
 
                 entity.HasQueryFilter(e => _tenantContext.EntityId != 0 && e.EntityId == _tenantContext.EntityId);
             });

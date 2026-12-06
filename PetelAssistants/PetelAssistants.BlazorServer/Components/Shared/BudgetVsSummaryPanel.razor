@@ -212,11 +212,21 @@ else
                         </tr>
                     </thead>
                     <tbody>
-                        @foreach (var row in ComparisonRows)
+                        @foreach (var entry in MoneyTableRows)
                         {
-                            <tr>
+                            var row = entry.Row;
+                            <tr class="@RowClass(entry.Level)">
                                 <td class="assistant-type-col">
-                                    @if (row.IsUnmapped)
+                                    @if (entry.Level == "group")
+                                    {
+                                        <button type="button"
+                                                class="link-button budget-vs-expand"
+                                                @onclick="() => ToggleGroup(row)">
+                                            <span>@(IsGroupExpanded(row) ? "▾" : "▸")</span>
+                                            @row.AssistantTypeName
+                                        </button>
+                                    }
+                                    else if (row.IsUnmapped && !row.IsTopicLine)
                                     {
                                         <button type="button"
                                                 class="link-button"
@@ -224,26 +234,53 @@ else
                                             לא ממופה
                                         </button>
                                     }
+                                    else if (row.TopicLines.Count > 1)
+                                    {
+                                        <button type="button"
+                                                class="link-button budget-vs-expand"
+                                                @onclick="() => ToggleTopics(row)">
+                                            <span>@(IsTopicExpanded(row) ? "▾" : "▸")</span>
+                                            @row.AssistantTypeName
+                                        </button>
+                                    }
                                     else
                                     {
                                         @row.AssistantTypeName
                                     }
                                 </td>
-                                @if (_showBudget)
+                                @if (row.IsTopicLine)
                                 {
-                                    <td class="num-cell"><span class="num-ltr">@FormatAmount(row.BudgetAmount)</span></td>
+                                    @if (_showBudget)
+                                    {
+                                        <td class="num-cell">—</td>
+                                    }
+                                    <td class="num-cell">—</td>
+                                    <td class="num-cell">—</td>
+                                    <td class="num-cell"><span class="num-ltr">@FormatAmount(row.MeitarAmount)</span></td>
+                                    <td class="num-cell">—</td>
+                                    @if (_showBudget)
+                                    {
+                                        <td class="num-cell">—</td>
+                                    }
                                 }
-                                <td class="num-cell"><span class="num-ltr">@FormatAmount(row.SalaryAmount)</span></td>
-                                <td class="num-cell"><span class="num-ltr">@FormatAmount(row.ExpectedIncomeAmount)</span></td>
-                                <td class="num-cell"><span class="num-ltr">@FormatAmount(row.MeitarAmount)</span></td>
-                                <td class="num-cell @DiffClass(row.IncomeVariance)">
-                                    <span class="num-ltr">@FormatAmount(row.IncomeVariance)</span>
-                                </td>
-                                @if (_showBudget)
+                                else
                                 {
-                                    <td class="num-cell @DiffClass(row.SalaryAmountVariance)">
-                                        <span class="num-ltr">@FormatAmount(row.SalaryAmountVariance)</span>
+                                    @if (_showBudget)
+                                    {
+                                        <td class="num-cell"><span class="num-ltr">@FormatAmount(row.BudgetAmount)</span></td>
+                                    }
+                                    <td class="num-cell"><span class="num-ltr">@FormatAmount(row.SalaryAmount)</span></td>
+                                    <td class="num-cell"><span class="num-ltr">@FormatAmount(row.ExpectedIncomeAmount)</span></td>
+                                    <td class="num-cell"><span class="num-ltr">@FormatAmount(row.MeitarAmount)</span></td>
+                                    <td class="num-cell @DiffClass(row.IncomeVariance)">
+                                        <span class="num-ltr">@FormatAmount(row.IncomeVariance)</span>
                                     </td>
+                                    @if (_showBudget)
+                                    {
+                                        <td class="num-cell @DiffClass(row.SalaryAmountVariance)">
+                                            <span class="num-ltr">@FormatAmount(row.SalaryAmountVariance)</span>
+                                        </td>
+                                    }
                                 }
                             </tr>
                         }
@@ -289,16 +326,26 @@ else
                         </tr>
                     </thead>
                     <tbody>
-                        @foreach (var row in ComparisonRows)
+                        @foreach (var entry in TableDisplayRows)
                         {
-                            <tr>
+                            var row = entry.Row;
+                            <tr class="@(entry.IsChild ? "budget-vs-child-row" : null)">
                                 <td class="assistant-type-col">
-                                    @if (row.IsUnmapped)
+                                    @if (!entry.IsChild && row.IsUnmapped)
                                     {
                                         <button type="button"
                                                 class="link-button"
                                                 @onclick="ShowUnmappedModalAsync">
                                             לא ממופה
+                                        </button>
+                                    }
+                                    else if (!entry.IsChild && row.Children.Count > 0)
+                                    {
+                                        <button type="button"
+                                                class="link-button budget-vs-expand"
+                                                @onclick="() => ToggleGroup(row)">
+                                            <span>@(IsGroupExpanded(row) ? "▾" : "▸")</span>
+                                            @row.AssistantTypeName
                                         </button>
                                     }
                                     else
@@ -466,6 +513,24 @@ else
         white-space: nowrap;
     }
 
+    .budget-vs-child-row td.assistant-type-col {
+        padding-inline-start: 28px;
+    }
+
+    .budget-vs-topic-row td.assistant-type-col {
+        padding-inline-start: 48px;
+    }
+
+    .budget-vs-topic-nested td.assistant-type-col {
+        padding-inline-start: 68px;
+    }
+
+    .budget-vs-expand {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+    }
+
     .budget-vs-table .budget-vs-total-row td {
         font-weight: 700;
         border-top: 2px solid var(--border-color, #dee2e6);
@@ -579,6 +644,10 @@ else
     private List<MeitarPeriodTotalDto> _meitarTotals = new();
     private List<YearlyBudgetComparisonDto> _displayComparisons = new();
     private Dictionary<int, decimal> _ministryPctByTypeId = new();
+    private List<SalaryDepartmentMappingDto> _departmentMappings = new();
+    private Dictionary<int, string> _typeNameById = new();
+    private readonly HashSet<int> _expandedGroupIds = new();
+    private readonly HashSet<int> _expandedTopicKeys = new();
     private bool _assistantTypesLoaded;
     private int? _loadedHebrewYearId;
     private int? _loadedGregorianYear;
@@ -649,10 +718,63 @@ else
                 Name: r.AssistantTypeName))
             .ToList();
 
-    private List<ComparisonRow> ComparisonRows =>
-        BuildTypeRows(ComparisonSource)
-            .Where(RowHasVisibleValues)
-            .ToList();
+    private IEnumerable<YearlyBudgetComparisonDto> TableComparisonSource
+    {
+        get
+        {
+            IEnumerable<YearlyBudgetComparisonDto> filtered = _displayComparisons;
+            if (_typeFilter == TypeUnmapped)
+                filtered = filtered.Where(c => c.AssistantTypeId is null);
+            else if (int.TryParse(_typeFilter, out var typeId))
+                filtered = filtered.Where(c => c.AssistantTypeId == typeId);
+
+            return ApplyPeriodFilter(filtered);
+        }
+    }
+
+    private List<ComparisonRow> ComparisonRows => BuildGroupedRows(TableComparisonSource);
+
+    private IEnumerable<(ComparisonRow Row, bool IsChild)> TableDisplayRows =>
+        EnumerateRows(includeTopics: false).Select(entry => (entry.Row, entry.Level == "type-child"));
+
+    private IEnumerable<(ComparisonRow Row, string Level)> MoneyTableRows =>
+        EnumerateRows(includeTopics: true);
+
+    private IEnumerable<(ComparisonRow Row, string Level)> EnumerateRows(bool includeTopics)
+    {
+        foreach (var row in ComparisonRows)
+        {
+            yield return (row, row.Children.Count > 0 ? "group" : "type");
+            if (row.Children.Count > 0)
+            {
+                if (!IsGroupExpanded(row))
+                    continue;
+
+                foreach (var child in row.Children)
+                {
+                    yield return (child, "type-child");
+                    if (!includeTopics || !IsTopicExpanded(child))
+                        continue;
+
+                    foreach (var topic in child.TopicLines)
+                        yield return (topic, "topic-nested");
+                }
+            }
+            else if (includeTopics && IsTopicExpanded(row))
+            {
+                foreach (var topic in row.TopicLines)
+                    yield return (topic, "topic");
+            }
+        }
+    }
+
+    private static string RowClass(string level) => level switch
+    {
+        "type-child" => "budget-vs-child-row",
+        "topic" => "budget-vs-topic-row",
+        "topic-nested" => "budget-vs-topic-row budget-vs-topic-nested",
+        _ => ""
+    };
 
     private static List<ComparisonRow> BuildTypeRows(IEnumerable<YearlyBudgetComparisonDto> source)
     {
@@ -675,6 +797,172 @@ else
                 SalaryFte = g.Sum(x => x.SalaryFte)
             })
             .ToList();
+    }
+
+    private List<ComparisonRow> BuildGroupedRows(IEnumerable<YearlyBudgetComparisonDto> source)
+    {
+        var leaves = BuildTypeRows(source);
+        foreach (var leaf in leaves)
+            AttachTopicLines(leaf);
+
+        var byType = leaves
+            .Where(row => row.AssistantTypeId is int)
+            .GroupBy(row => row.AssistantTypeId!.Value)
+            .ToDictionary(g => g.Key, g => g.First());
+
+        var result = new List<ComparisonRow>();
+        var consumedTypeIds = new HashSet<int>();
+
+        if (_typeFilter == TypeAll)
+        {
+            foreach (var mapping in _departmentMappings
+                .Where(m => m.IsActive && m.ExtraAssistantTypeIds.Count > 0)
+                .OrderBy(m => m.DepartmentName ?? m.DepartmentId))
+            {
+                var typeIds = new List<int> { mapping.AssistantTypeId };
+                typeIds.AddRange(mapping.ExtraAssistantTypeIds.Where(id => id != mapping.AssistantTypeId && id > 0));
+                typeIds = typeIds.Distinct().ToList();
+                if (typeIds.Count < 2)
+                    continue;
+
+                var children = new List<ComparisonRow>();
+                foreach (var typeId in typeIds)
+                {
+                    if (!byType.TryGetValue(typeId, out var child))
+                    {
+                        child = new ComparisonRow
+                        {
+                            AssistantTypeId = typeId,
+                            AssistantTypeName = _typeNameById.GetValueOrDefault(typeId, typeId.ToString())
+                        };
+                        AttachTopicLines(child);
+                    }
+
+                    children.Add(child);
+                    consumedTypeIds.Add(typeId);
+                }
+
+                children = children
+                    .OrderBy(child => child.AssistantTypeId != mapping.AssistantTypeId)
+                    .ThenBy(child => child.AssistantTypeName)
+                    .ToList();
+
+                var summary = new ComparisonRow
+                {
+                    GroupId = mapping.Id,
+                    AssistantTypeName = string.IsNullOrWhiteSpace(mapping.DepartmentName)
+                        ? mapping.DepartmentId
+                        : mapping.DepartmentName,
+                    BudgetAmount = children.Sum(child => child.BudgetAmount),
+                    SalaryAmount = children.Sum(child => child.SalaryAmount),
+                    MeitarAmount = children.Sum(child => child.MeitarAmount),
+                    ExpectedIncomeAmount = children.Sum(child => child.ExpectedIncomeAmount),
+                    BudgetFte = children.Sum(child => child.BudgetFte),
+                    SalaryFte = children.Sum(child => child.SalaryFte),
+                    Children = children
+                };
+                if (RowHasVisibleValues(summary) || children.Any(child => child.TopicLines.Count > 0))
+                    result.Add(summary);
+            }
+        }
+
+        foreach (var leaf in leaves)
+        {
+            if (leaf.AssistantTypeId is int id && consumedTypeIds.Contains(id))
+                continue;
+            if (RowHasVisibleValues(leaf))
+                result.Add(leaf);
+        }
+
+        return result;
+    }
+
+    private void ToggleGroup(ComparisonRow row)
+    {
+        if (row.GroupId is not int id)
+            return;
+        if (!_expandedGroupIds.Add(id))
+            _expandedGroupIds.Remove(id);
+    }
+
+    private bool IsGroupExpanded(ComparisonRow row) =>
+        row.GroupId is int id && _expandedGroupIds.Contains(id);
+
+    private void ToggleTopics(ComparisonRow row)
+    {
+        var key = TopicKey(row);
+        if (!_expandedTopicKeys.Add(key))
+            _expandedTopicKeys.Remove(key);
+    }
+
+    private bool IsTopicExpanded(ComparisonRow row) =>
+        row.TopicLines.Count > 1 && _expandedTopicKeys.Contains(TopicKey(row));
+
+    private static int TopicKey(ComparisonRow row) =>
+        row.IsUnmapped || row.AssistantTypeId is null ? -1 : row.AssistantTypeId.Value;
+
+    private void AttachTopicLines(ComparisonRow row)
+    {
+        if (row.IsUnmapped || row.AssistantTypeId is null)
+        {
+            row.TopicLines = new();
+            return;
+        }
+
+        var lines = PeriodMeitarTotals
+            .Where(t => row.IsUnmapped ? t.AssistantTypeId is null : t.AssistantTypeId == row.AssistantTypeId)
+            .GroupBy(t => t.TopicCode ?? "")
+            .Select(g => new ComparisonRow
+            {
+                IsTopicLine = true,
+                AssistantTypeId = row.AssistantTypeId,
+                AssistantTypeName = FormatTopicLabel(
+                    g.Key,
+                    g.Select(x => x.TopicName).FirstOrDefault(n => !string.IsNullOrWhiteSpace(n))),
+                MeitarAmount = g.Sum(x => x.Amount)
+            })
+            .Where(line => line.MeitarAmount != 0m)
+            .OrderBy(line => line.AssistantTypeName)
+            .ToList();
+
+        row.TopicLines = lines.Count > 1 ? lines : new();
+    }
+
+    private IEnumerable<MeitarPeriodTotalDto> PeriodMeitarTotals
+    {
+        get
+        {
+            var months = Months.ToHashSet();
+            IEnumerable<MeitarPeriodTotalDto> source = _meitarTotals
+                .Where(t => months.Count == 0 || months.Contains((t.PeriodYear, t.PeriodMonth)));
+
+            if (_compareMonthYear == 0 && _compareMonth == 0)
+                return source;
+
+            if (_seriesMode == ModeMonthly)
+                return source.Where(t => t.PeriodYear == _compareMonthYear && t.PeriodMonth == _compareMonth);
+
+            var selectedIndex = Months.FindIndex(m =>
+                m.PeriodYear == _compareMonthYear && m.PeriodMonth == _compareMonth);
+            if (selectedIndex < 0)
+                return source.Where(t => t.PeriodYear == _compareMonthYear && t.PeriodMonth == _compareMonth);
+
+            var throughMonths = Months.Take(selectedIndex + 1).ToHashSet();
+            return source.Where(t => throughMonths.Contains((t.PeriodYear, t.PeriodMonth)));
+        }
+    }
+
+    private static string DisplayTopicCode(string code) =>
+        int.TryParse(code, out var number) ? number.ToString() : code;
+
+    private static string FormatTopicLabel(string code, string? name)
+    {
+        var displayCode = DisplayTopicCode(code);
+        if (string.IsNullOrEmpty(displayCode))
+            return string.IsNullOrWhiteSpace(name) ? "ללא נושא" : name;
+        if (string.IsNullOrWhiteSpace(name) || name == code || name == displayCode)
+            return displayCode;
+        return $"{displayCode} - {name}";
     }
 
     private bool RowHasVisibleValues(ComparisonRow row)
@@ -723,15 +1011,20 @@ else
 
         try
         {
-            var response = await ApiService.GetAsync<ApiResponse<List<AssistantTypeDto>>>("assistant-types");
-            _ministryPctByTypeId = (response?.Data ?? new())
+            var types = (await ApiService.GetAsync<ApiResponse<List<AssistantTypeDto>>>("assistant-types"))?.Data ?? new();
+            _ministryPctByTypeId = types
                 .Where(t => t.MinistryParticipationPct.HasValue)
                 .ToDictionary(t => t.Id, t => t.MinistryParticipationPct!.Value);
+            _typeNameById = types.ToDictionary(t => t.Id, t => t.DisplayName);
+
+            _departmentMappings = (await ApiService.GetAsync<ApiResponse<List<SalaryDepartmentMappingDto>>>("salary-department-mappings"))?.Data ?? new();
         }
         catch (Exception ex)
         {
             Console.WriteLine($"Error loading assistant types for expected income: {ex.Message}");
             _ministryPctByTypeId = new();
+            _typeNameById = new();
+            _departmentMappings = new();
         }
         finally
         {
@@ -1018,6 +1311,7 @@ else
     private sealed class ComparisonRow
     {
         public int? AssistantTypeId { get; set; }
+        public int? GroupId { get; set; }
         public bool IsUnmapped { get; set; }
         public string AssistantTypeName { get; set; } = string.Empty;
         public decimal BudgetAmount { get; set; }
@@ -1026,6 +1320,9 @@ else
         public decimal ExpectedIncomeAmount { get; set; }
         public decimal BudgetFte { get; set; }
         public decimal SalaryFte { get; set; }
+        public bool IsTopicLine { get; set; }
+        public List<ComparisonRow> Children { get; set; } = new();
+        public List<ComparisonRow> TopicLines { get; set; } = new();
         public decimal IncomeVariance => MeitarAmount - ExpectedIncomeAmount;
         public decimal SalaryAmountVariance => SalaryAmount - BudgetAmount;
         public decimal SalaryFteVariance => SalaryFte - BudgetFte;
