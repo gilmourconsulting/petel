@@ -7,6 +7,7 @@ using Petel.Core.Session;
 using PetelAssistants.Api.Configuration;
 using PetelAssistants.Api.Data;
 using PetelAssistants.Api.Services;
+using PetelAssistants.Api.Services.Ai;
 using PetelAssistants.Api.Tenancy;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -36,6 +37,8 @@ builder.Services.Configure<SecuritySettings>(
     builder.Configuration.GetSection("Security"));
 builder.Services.Configure<MeitarApiSettings>(
     builder.Configuration.GetSection("MeitarApi"));
+builder.Services.Configure<AiSettings>(
+    builder.Configuration.GetSection("AiSettings"));
 
 // ── Tenant context (scoped per request) ───────────────────────────────────
 builder.Services.AddScoped<ITenantContext, HttpTenantContext>();
@@ -102,6 +105,11 @@ builder.Services.AddScoped<EntitlementService>();
 builder.Services.AddScoped<YearlyBudgetService>();
 builder.Services.AddScoped<GregorianYearService>();
 builder.Services.AddScoped<MonthlyImportComparisonService>();
+
+// ── AI chat (provider-agnostic) ────────────────────────────────────────────
+builder.Services.AddSingleton<AiChatClientFactory>();
+builder.Services.AddScoped<AiDomainQueryService>();
+builder.Services.AddScoped<AiChatService>();
 
 // ── Meitar data API client ─────────────────────────────────────────────────
 // BaseAddress must end with '/' so relative paths like "data/query" resolve under /api/

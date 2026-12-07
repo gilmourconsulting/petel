@@ -36,6 +36,11 @@
                   OnClick="NavigateToOrgUnits" CssClass="context-btn" HideIfNoAccess="true">
         בתי ספר וגנים
     </SecureButton>
+
+    <SecureButton ActionName="maindashboard_ai_chat" ScreenName="@PageName" FunctionName="NavigateToAiChat"
+                  OnClick="NavigateToAiChat" CssClass="context-btn" HideIfNoAccess="true">
+        שאלות AI
+    </SecureButton>
 </div>
 
 <SalaryUploadModal @ref="_salaryUploadModal" />
@@ -244,4 +249,5 @@
     private void NavigateToMeitarData() => Navigation.NavigateTo("/meitar-data");
     private void NavigateToDeptMap() => Navigation.NavigateTo("/salary-department-mappings");
     private void NavigateToOrgUnits() => Navigation.NavigateTo("/org-units?fromDashboard=1");
+    private void NavigateToAiChat() => Navigation.NavigateTo("/ai-chat");
 }

@@ -32,7 +32,7 @@ Side menu
             └── tab: hour-value
 ```
 
-- **Main dashboard** (`MainDashboard.razor`, `/maindashboard`): context buttons stay on the left — **העלאת קובץ שכר**, **נתוני שכר**, **שליפת נתוני מיתר**, **נתוני מיתר**, **מיפוי מחלקות שכר**, **בתי ספר וגנים** (`maindashboard_org_units` → `/org-units?fromDashboard=1`, redirects to the current Hebrew year). Center of the page is a two-column year picker (visual left = **שנה לועזית** current/previous + בחר שנה; visual right = **שנת לימודים** current/previous + בחר שנה). Gregorian click → `/gregorian/{Year}`. School-year click → `/year/{YearId}`.
+- **Main dashboard** (`MainDashboard.razor`, `/maindashboard`): context buttons stay on the left — **העלאת קובץ שכר**, **נתוני שכר**, **שליפת נתוני מיתר**, **נתוני מיתר**, **מיפוי מחלקות שכר**, **בתי ספר וגנים** (`maindashboard_org_units` → `/org-units?fromDashboard=1`, redirects to the current Hebrew year), **שאלות AI** (`maindashboard_ai_chat` → `/ai-chat`). Center of the page is a two-column year picker (visual left = **שנה לועזית** current/previous + בחר שנה; visual right = **שנת לימודים** current/previous + בחר שנה). Gregorian click → `/gregorian/{Year}`. School-year click → `/year/{YearId}`.
 - **Gregorian year hub** (`GregorianYearManagement.razor`, `/gregorian/{Year}`): treasurer view for calendar year Jan–Dec. A short KPI line (net municipal, salary-vs-budget variance, Meitar income) plus five **clickable** cards mirroring the school-year hub (single-row, compact height). Below the cards: **ניתוח נתונים** panel (`BudgetVsSummaryPanel`) with Jan–Dec month buttons (Hebrew abbreviations), KPI cards, trend chart (default **הכנסה מול הוצאות**), and comparison table. One toolbar row: date field (**תאריך חישוב** / **תאריך תחולה**), **הצג ערכי תקציב** (off by default), assistant-type filter, **מצטבר**/**חודשי**, **כסף**/**משרות**, and (when budget is on) comparison-pair toggles. Assistant-type filter scopes KPI cards, table, and chart together. **הכנסה צפויה** = salary expenses × assistant-type `ministry_participation_pct` / 100 — shown on KPI cards, comparison table, and as an extra money-mode chart line. Money table/KPI column order: שכר → הכנסה צפויה → הכנסה → הפרש הכנסה (הכנסה − צפויה). Table has its own כסף/משרות toggle (default כסף); KPI cards stay money-only. Click **לא ממופה** opens a modal of unmapped salary departments and Meitar topics for the selected period. A salary department with extra assistant types expands to those types (default plus extras; seeded: גננת and עוזרת גננת under the kindergarten department). A type with more than one non-zero Meitar topic expands again into topic lines (Meitar amount only). Chart series stay per assistant type. Budget/entitlements/assistants are **composed read-only** views; salaries/Meitar reuse existing screens with `?fromGregorianYear=`. Stitch: for each month of Y, take the last non-deleted yearly budget of the Hebrew year covering that month (typically Jan–Aug from the school year that started Sep Y−1, Sep–Dec from the school year that started Sep Y). Missing budget → zeros + warning; open (unlocked) last version is used and flagged **טרם ננעל**. Data: `GET api/gregorian-years/{year}/hub-summary` + `GET api/gregorian-years/{year}/budget` for the panel.
 - **Gregorian budget** (`GregorianBudget.razor`, `/gregorian/{Year}/budget`): read-only **תקציב** view (year + Jan–Dec month lines) with links to contributing school-year budgets. Vs-budget summary lives on the Gregorian year hub. `GET api/gregorian-years/{year}/budget`.
 - **Gregorian entitlements / assistants**: overlap lists (`/gregorian/{Year}/entitlements`, `/gregorian/{Year}/assistants`) with a school-year column and `EntityFocusLink` into the operational screens. No create/edit/upload.
@@ -147,7 +147,8 @@ Run SQL scripts in order (see below). After running SQL, refresh the security ca
 
 | Screen | PageName | Page action | Button actions |
 |--------|----------|-------------|----------------|
-| Main dashboard | `maindashboard` | (page access not enforced) | `maindashboard_salary_upload`, `maindashboard_salaries_view`, `maindashboard_salary_dept_map`, `maindashboard_org_units` |
+| Main dashboard | `maindashboard` | (page access not enforced) | `maindashboard_salary_upload`, `maindashboard_salaries_view`, `maindashboard_salary_dept_map`, `maindashboard_org_units`, `maindashboard_ai_chat` |
+| AI chat | `ai_chat` | `ai_chat_page_action` | `ai_chat_send`, `ai_chat_clear`, `ai_chat_back` |
 | Gregorian hub | `gregorian` | `gregorian_page_action` | `gregorian_back`, `gregorian_assistants`, `gregorian_entitlements`, `gregorian_budget`, `gregorian_salaries_view`, `gregorian_meitar_view`, `gregorian_salary_month_summary`, `gregorian_salary_anomalies`, `gregorian_meitar_month_summary` |
 | Gregorian budget | `gregorian_budget` | `gregorian_budget_page_action` | `gregorian_budget_back`, `gregorian_budget_refresh` |
 | Gregorian entitlements | `gregorian_entitlements` | `gregorian_entitlements_page_action` | `gregorian_entitlements_back`, `gregorian_entitlements_refresh` |
@@ -212,12 +213,14 @@ After user-management scripts:
 28. `PetelAssistants/SQL/add-hebrew-year-month-study-days.sql` — shared study days per month + Year Elements save action
 29. `PetelAssistants/SQL/add-institution-year-roster.sql` — year-scoped name/symbol/type/level on roster + copy/upload actions
 30. `PetelAssistants/SQL/merge-orgunits-calendar-settings.sql` — `org_units_save_calendar` + restore dashboard org-units entry (calendar UI on OrgUnits)
+31. `PetelAssistants/SQL/add-ai-chat.sql` — AI chat page/menu actions (`ai_chat_*`, `maindashboard_ai_chat`)
 
 ## Files
 
 | File | Route |
 |------|-------|
 | `MainDashboard.razor` | `/maindashboard` |
+| `AiChat.razor` | `/ai-chat` |
 | `GregorianYearManagement.razor` | `/gregorian/{Year:int}` |
 | `GregorianBudget.razor` | `/gregorian/{Year:int}/budget` |
 | `GregorianEntitlements.razor` | `/gregorian/{Year:int}/entitlements` |

@@ -1,0 +1,299 @@
+@page "/ai-chat"
+@layout MainLayout
+@inherits SecurePageBase
+@using PetelAssistants.BlazorServer.Models
+@using PetelAssistants.BlazorServer.DTOs
+@inject ApiService ApiService
+
+<div class="context-buttons-section">
+    <SecureButton ActionName="ai_chat_back" ScreenName="@PageName" FunctionName="NavigateBack"
+                  OnClick="NavigateBack" CssClass="context-navigation-btn">
+        חזרה לדף הבית
+    </SecureButton>
+    <SecureButton ActionName="ai_chat_clear" ScreenName="@PageName" FunctionName="ClearChat"
+                  OnClick="ClearChat" CssClass="context-btn">
+        שיחה חדשה
+    </SecureButton>
+</div>
+
+<div class="main-container">
+    <div class="students-content">
+        <div class="page-title-section">
+            <h1 class="page-title">שאלות AI</h1>
+        </div>
+
+        <div class="content-card ai-chat-card">
+            @if (_suggested.Count > 0)
+            {
+                <div class="ai-suggested-prompts">
+                    <p class="ai-suggested-label">שאלות מוצעות</p>
+                    <div class="ai-chip-row">
+                        @foreach (var prompt in _suggested)
+                        {
+                            <button type="button"
+                                    class="ai-prompt-chip"
+                                    disabled="@_isSending"
+                                    @onclick="() => SendSuggestedAsync(prompt)">
+                                @prompt
+                            </button>
+                        }
+                    </div>
+                </div>
+            }
+
+            <div class="ai-transcript">
+                @if (_messages.Count == 0 && !_isSending)
+                {
+                    <p class="ai-empty">בחר שאלה מוצעת או הקלד שאלה בעברית על שכר, הקצאות, תקציב או תשלומי מיתר.</p>
+                }
+
+                @foreach (var msg in _messages)
+                {
+                    <div class="ai-bubble @(msg.Role == "user" ? "ai-bubble-user" : "ai-bubble-assistant")">
+                        <div class="ai-bubble-role">@(msg.Role == "user" ? "אתה" : "AI")</div>
+                        <div class="ai-bubble-text">@msg.Content</div>
+                    </div>
+                }
+
+                @if (_isSending)
+                {
+                    <div class="ai-bubble ai-bubble-assistant">
+                        <div class="ai-bubble-role">AI</div>
+                        <div class="ai-bubble-text">חושב...</div>
+                    </div>
+                }
+            </div>
+
+            @if (!string.IsNullOrEmpty(_error))
+            {
+                <div class="ai-error">@_error</div>
+            }
+
+            <div class="ai-input-row">
+                <textarea class="ai-input"
+                          rows="2"
+                          placeholder="הקלד שאלה בעברית..."
+                          disabled="@_isSending"
+                          @bind="_draft"
+                          @bind:event="oninput"></textarea>
+                <SecureButton ActionName="ai_chat_send" ScreenName="@PageName" FunctionName="SendMessage"
+                              OnClick="SendMessageAsync" CssClass="context-btn ai-send-btn"
+                              Disabled="@(_isSending || string.IsNullOrWhiteSpace(_draft))">
+                    שלח
+                </SecureButton>
+            </div>
+        </div>
+    </div>
+</div>
+
+<style>
+    .ai-chat-card {
+        display: flex;
+        flex-direction: column;
+        gap: 16px;
+        min-height: 60vh;
+    }
+
+    .ai-suggested-label {
+        margin: 0 0 8px;
+        font-weight: 600;
+        color: #444;
+    }
+
+    .ai-chip-row {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+    }
+
+    .ai-prompt-chip {
+        border: 1px solid #c5d0dc;
+        background: #f5f8fb;
+        color: #1f3a56;
+        border-radius: 8px;
+        padding: 8px 12px;
+        text-align: right;
+        cursor: pointer;
+        max-width: 100%;
+        line-height: 1.4;
+    }
+
+    .ai-prompt-chip:hover:not(:disabled) {
+        background: #e8f0f8;
+    }
+
+    .ai-prompt-chip:disabled {
+        opacity: 0.6;
+        cursor: default;
+    }
+
+    .ai-transcript {
+        flex: 1;
+        min-height: 280px;
+        max-height: 55vh;
+        overflow-y: auto;
+        border: 1px solid #e2e8f0;
+        border-radius: 8px;
+        padding: 16px;
+        background: #fafbfc;
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+    }
+
+    .ai-empty {
+        margin: 0;
+        color: #777;
+    }
+
+    .ai-bubble {
+        max-width: 85%;
+        padding: 10px 12px;
+        border-radius: 10px;
+        white-space: pre-wrap;
+    }
+
+    .ai-bubble-user {
+        align-self: flex-start;
+        background: #e3f2fd;
+        border: 1px solid #bbdefb;
+    }
+
+    .ai-bubble-assistant {
+        align-self: flex-end;
+        background: #fff;
+        border: 1px solid #e0e0e0;
+    }
+
+    .ai-bubble-role {
+        font-size: 0.75rem;
+        font-weight: 700;
+        color: #666;
+        margin-bottom: 4px;
+    }
+
+    .ai-bubble-text {
+        line-height: 1.45;
+    }
+
+    .ai-error {
+        color: #b00020;
+        font-weight: 600;
+    }
+
+    .ai-input-row {
+        display: flex;
+        gap: 10px;
+        align-items: flex-end;
+    }
+
+    .ai-input {
+        flex: 1;
+        resize: vertical;
+        min-height: 56px;
+        padding: 10px 12px;
+        border: 1px solid #c5d0dc;
+        border-radius: 8px;
+        font: inherit;
+    }
+
+    .ai-send-btn {
+        white-space: nowrap;
+    }
+</style>
+
+@code {
+    protected override string PageName => "ai_chat";
+
+    private readonly List<AiChatMessageDto> _messages = new();
+    private List<string> _suggested = new();
+    private string _draft = string.Empty;
+    private string? _error;
+    private bool _isSending;
+
+    protected override async Task OnPageInitializedAsync()
+    {
+        await LoadSuggestedAsync();
+    }
+
+    private async Task LoadSuggestedAsync()
+    {
+        try
+        {
+            var res = await ApiService.GetAsync<ApiResponse<AiSuggestedPromptsDto>>("ai/suggested-prompts");
+            _suggested = res?.Data?.Prompts ?? new List<string>();
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error loading suggested prompts: {ex.Message}");
+            _suggested = new List<string>
+            {
+                "תציג את כל הגננות שקיבלו משכרות בספטמבר 2026 אבל אין להם הקצאות",
+                "לאיזה מחלקה אנחנו בגרעון נכון להיום",
+                "איזה גנים לא קיבלו תשלום בנובמר 2026"
+            };
+        }
+    }
+
+    private void NavigateBack() => Navigation.NavigateTo("/maindashboard");
+
+    private void ClearChat()
+    {
+        _messages.Clear();
+        _error = null;
+        _draft = string.Empty;
+    }
+
+    private async Task SendSuggestedAsync(string prompt)
+    {
+        _draft = prompt;
+        await SendMessageAsync();
+    }
+
+    private async Task SendMessageAsync()
+    {
+        var text = (_draft ?? string.Empty).Trim();
+        if (_isSending || string.IsNullOrEmpty(text))
+            return;
+
+        _error = null;
+        _draft = string.Empty;
+        _messages.Add(new AiChatMessageDto { Role = "user", Content = text });
+        _isSending = true;
+        StateHasChanged();
+
+        try
+        {
+            var request = new AiChatRequest
+            {
+                Messages = _messages
+                    .Select(m => new AiChatMessageDto { Role = m.Role, Content = m.Content })
+                    .ToList()
+            };
+
+            var res = await ApiService.PostAsync<AiChatRequest, ApiResponse<AiChatResponseDto>>("ai/chat", request);
+            if (res?.Success == true && res.Data != null)
+            {
+                _messages.Add(new AiChatMessageDto
+                {
+                    Role = "assistant",
+                    Content = res.Data.Reply
+                });
+            }
+            else
+            {
+                _error = res?.Message ?? "לא התקבלה תשובה";
+            }
+        }
+        catch (Exception ex)
+        {
+            _error = ex.Message;
+            Console.WriteLine($"AI chat error: {ex.Message}");
+        }
+        finally
+        {
+            _isSending = false;
+            StateHasChanged();
+        }
+    }
+}
