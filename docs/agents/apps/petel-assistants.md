@@ -177,6 +177,35 @@ Manual upload from Main Dashboard / Year Management (`SalaryUploadModal` → `Sa
 
 Tables: `salaries`, `salary_upload_processes`, `salary_upload_warnings`, `salary_field_mappings`, `salary_department_mappings`, `salary_month_summaries`, `salary_anomalies`. View UI: `/salaries`, `/salaries/month-summary`, `/salaries/anomalies`, `/salary-department-mappings`. SQL: `add-salary-upload.sql`, `add-monthly-ops.sql`. Domain rules: [petel-assistants-domain.md](petel-assistants-domain.md) § Salary file upload.
 
+### AI chat (שאלות AI)
+
+Hebrew Q&A page with suggested starter prompts and free-form questions. Answers use an LLM plus **read-only tenant-scoped tools** (no raw SQL). UI: `/ai-chat` (Main Dashboard button + optional side menu). SQL: `PetelAssistants/SQL/add-ai-chat.sql`.
+
+| Endpoint | Purpose |
+|---|---|
+| `GET api/ai/suggested-prompts` | Hebrew starter chips |
+| `POST api/ai/chat` | Chat turn (`messages[]` → Hebrew `reply` + `usedTools`) |
+
+Provider is config-driven via `AiSettings` (application code uses `Microsoft.Extensions.AI.IChatClient` only):
+
+| Provider | When | Auth |
+|---|---|---|
+| `OpenAICompatible` | Local/dev default | `ApiKey` + optional `Endpoint` |
+| `Bedrock` | AWS | EC2 instance role → Bedrock Runtime; `Model` = model or inference-profile id; `Region` (e.g. `il-central-1`) |
+
+```json
+"AiSettings": {
+  "Enabled": false,
+  "Provider": "OpenAICompatible",
+  "Model": "gpt-4o-mini",
+  "Endpoint": "",
+  "ApiKey": "",
+  "Region": "il-central-1"
+}
+```
+
+Set `Enabled=true` and provider credentials/env (`AiSettings__*`) before use. Bedrock in `il-central-1` typically needs an **inference profile** model id and IAM `bedrock:InvokeModel` / Converse permissions. Actions: `ai_chat_page_action`, `maindashboard_ai_chat`, `ai_chat_send`, `ai_chat_clear`, `ai_chat_back`, `ai_chat_menu`.
+
 ### Institutional entitlements file upload (Excel/CSV)
 
 Manual upload from Year Management (`EntitlementUploadModal` → `EntitlementFileUploadController`). SQL: `PetelAssistants/SQL/add-entitlement-upload.sql`. Callers always pass `yearId` (API is reusable from other screens).
