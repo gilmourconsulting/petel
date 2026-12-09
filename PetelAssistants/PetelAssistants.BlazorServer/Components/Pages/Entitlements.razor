@@ -288,26 +288,26 @@
                                             style="cursor: pointer;"
                                             @onclick="() => SelectEntitlement(item)">
                                             <td @onclick:stopPropagation="true">
-                                                @if (!item.IsCancelled)
+                                                @if (!item.IsCancelled && _canEditEntitlement)
                                                 {
-                                                    <SecureButton ActionName="entitlements_edit" ScreenName="@PageName" FunctionName="EditItem"
-                                                                  OnClick="() => ShowEditDialog(item)" CssClass="btn-icon" Title="ערוך" HideIfNoAccess="true">
+                                                    <button type="button" class="btn-icon" title="ערוך"
+                                                            @onclick="() => EditEntitlementRow(item)">
                                                         <img src="/images/edit_icon.png" alt="ערוך" class="action-icon-natural">
-                                                    </SecureButton>
-                                                    @if (!item.IsValid)
+                                                    </button>
+                                                    @if (!item.IsValid && _canResolveInvalidEntitlement)
                                                     {
-                                                        <SecureButton ActionName="entitlements_resolve_invalid" ScreenName="@PageName" FunctionName="ResolveInvalid"
-                                                                      OnClick="() => ShowResolveValidityDialog(item)" CssClass="btn-icon" Title="טיפול בזכאות לא תקינה" HideIfNoAccess="true">
+                                                        <button type="button" class="btn-icon" title="טיפול בזכאות לא תקינה"
+                                                                @onclick="() => ResolveEntitlementRow(item)">
                                                             <span class="status-badge status-invalid">לא תקינה</span>
-                                                        </SecureButton>
+                                                        </button>
                                                     }
                                                 }
-                                                @if (item.IsActive && !item.IsCancelled)
+                                                @if (item.IsActive && !item.IsCancelled && _canDeactivateEntitlement)
                                                 {
-                                                    <SecureButton ActionName="entitlements_deactivate" ScreenName="@PageName" FunctionName="DeactivateItem"
-                                                                  OnClick="() => DeactivateItem(item)" CssClass="btn-icon btn-danger" Title="ביטול זכאות" HideIfNoAccess="true">
+                                                    <button type="button" class="btn-icon btn-danger" title="ביטול זכאות"
+                                                            @onclick="() => DeactivateEntitlementRow(item)">
                                                         <img src="/images/deactivate_icon.png" alt="ביטול" class="action-icon-natural">
-                                                    </SecureButton>
+                                                    </button>
                                                 }
                                             </td>
                                             <td>
@@ -1383,6 +1383,12 @@
     private List<MinistryParticipationOptionDto> _ministryOptions = new();
     private List<ClassClassificationDto> _classClassifications = new();
     private bool _isLoading = true;
+    private int _loadedYearId;
+    private bool _rowActionVisibilityLoaded;
+    private bool _canEditEntitlement;
+    private bool _canDeactivateEntitlement;
+    private bool _canResolveInvalidEntitlement;
+    private bool _isRowActionRunning;
     private bool _showFormDialog;
     private bool _isSaving;
     private string _formError = string.Empty;
@@ -1501,10 +1507,7 @@
 
     protected override async Task OnPageInitializedAsync()
     {
-        await LoadLookupsAsync();
-        await LoadDataAsync();
-        await LoadDefaultPersonAsync();
-        await ApplyFocusIfNeededAsync();
+        await LoadForYearAsync(includeDefaultPerson: true);
     }
 
     private async Task LoadDefaultPersonAsync()
@@ -1534,12 +1537,16 @@
 
     protected override async Task OnParametersSetAsync()
     {
-        if (!_isLoading)
+        if (_loadedYearId != YearId)
         {
-            await LoadLookupsAsync();
-            await LoadDataAsync();
-            await ApplyFocusIfNeededAsync();
+            if (_isLoading)
+                return;
+            await LoadForYearAsync(includeDefaultPerson: false);
+            return;
         }
+
+        if (!_isLoading)
+            await ApplyFocusIfNeededAsync();
     }
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
@@ -1571,54 +1578,20 @@
             _pendingAllocationFocusScroll = true;
     }
 
-    private async Task LoadLookupsAsync()
+    private async Task LoadForYearAsync(bool includeDefaultPerson)
     {
-        _year = await ApiService.GetAsync<YearDto>($"years/{YearId}");
-        _yearName = _year?.YearName ?? "";
-
-        var typesResponse = await ApiService.GetAsync<ApiResponse<List<AssistantTypeDto>>>("assistant-types");
-        _assistantTypes = typesResponse?.Data ?? new();
-
-        var orgResponse = await ApiService.GetAsync<ApiResponse<List<OrgUnitDto>>>($"org-units?yearId={YearId}");
-        _orgUnits = orgResponse?.Data ?? new();
-
-        var ministryResponse = await ApiService.GetAsync<ApiResponse<List<MinistryParticipationOptionDto>>>("ministry-participation-options");
-        _ministryOptions = ministryResponse?.Data ?? new();
-
-        var classificationsResponse = await ApiService.GetAsync<ApiResponse<List<ClassClassificationDto>>>("class-classifications");
-        _classClassifications = classificationsResponse?.Data ?? new();
-    }
-
-    private async Task LoadDataAsync()
-    {
+        _loadedYearId = YearId;
+        var teacherTask = LoadKindergardenTeacherStatusAsync();
         try
         {
             _isLoading = true;
-            var response = await ApiService.GetAsync<ApiResponse<List<EntitlementListItemDto>>>(
-                $"entitlements?yearId={YearId}");
-            _items = response?.Data ?? new();
-            await LoadKindergardenTeacherStatusAsync();
-
-            // Refresh allocation panel if an entitlement is still selected (resolve by master after versioning)
-            if (_selectedEntitlement != null)
-            {
-                var updated = _items.FirstOrDefault(i => i.MasterEntitlementId == _selectedEntitlement.MasterEntitlementId)
-                              ?? _items.FirstOrDefault(i => i.Id == _selectedEntitlement.Id);
-                if (updated != null && !updated.IsCancelled)
-                {
-                    _selectedEntitlement = updated;
-                    await LoadAllocationsAsync(_selectedEntitlement.Id);
-                }
-                else
-                {
-                    _selectedEntitlement = null;
-                    _allocations = new();
-                    _meitarMatches = new();
-                    _meitarMatchResult = null;
-                    _meitarMatchError = string.Empty;
-                    _dockTab = "details";
-                }
-            }
+            await Task.WhenAll(
+                LoadLookupsAsync(),
+                LoadEntitlementsAsync(),
+                EnsureRowActionVisibilityAsync());
+            if (includeDefaultPerson)
+                await LoadDefaultPersonAsync();
+            await ApplyFocusIfNeededAsync();
         }
         catch (Exception ex)
         {
@@ -1627,6 +1600,72 @@
         finally
         {
             _isLoading = false;
+            _ = ObserveTeacherStatusAsync(teacherTask);
+        }
+    }
+
+    private async Task LoadLookupsAsync()
+    {
+        var yearTask = ApiService.GetAsync<YearDto>($"years/{YearId}");
+        var typesTask = ApiService.GetAsync<ApiResponse<List<AssistantTypeDto>>>("assistant-types");
+        var orgTask = ApiService.GetAsync<ApiResponse<List<OrgUnitDto>>>($"org-units?yearId={YearId}");
+        var ministryTask = ApiService.GetAsync<ApiResponse<List<MinistryParticipationOptionDto>>>("ministry-participation-options");
+        var classificationsTask = ApiService.GetAsync<ApiResponse<List<ClassClassificationDto>>>("class-classifications");
+
+        await Task.WhenAll(yearTask, typesTask, orgTask, ministryTask, classificationsTask);
+
+        _year = await yearTask;
+        _yearName = _year?.YearName ?? "";
+        _assistantTypes = (await typesTask)?.Data ?? new();
+        _orgUnits = (await orgTask)?.Data ?? new();
+        _ministryOptions = (await ministryTask)?.Data ?? new();
+        _classClassifications = (await classificationsTask)?.Data ?? new();
+    }
+
+    private async Task LoadEntitlementsAsync()
+    {
+        var response = await ApiService.GetAsync<ApiResponse<List<EntitlementListItemDto>>>(
+            $"entitlements?yearId={YearId}");
+        _items = response?.Data ?? new();
+
+        // Refresh allocation panel if an entitlement is still selected (resolve by master after versioning)
+        if (_selectedEntitlement != null)
+        {
+            var updated = _items.FirstOrDefault(i => i.MasterEntitlementId == _selectedEntitlement.MasterEntitlementId)
+                          ?? _items.FirstOrDefault(i => i.Id == _selectedEntitlement.Id);
+            if (updated != null && !updated.IsCancelled)
+            {
+                _selectedEntitlement = updated;
+                await LoadAllocationsAsync(_selectedEntitlement.Id);
+            }
+            else
+            {
+                _selectedEntitlement = null;
+                _allocations = new();
+                _meitarMatches = new();
+                _meitarMatchResult = null;
+                _meitarMatchError = string.Empty;
+                _dockTab = "details";
+            }
+        }
+    }
+
+    private async Task ReloadEntitlementsAsync()
+    {
+        var teacherTask = LoadKindergardenTeacherStatusAsync();
+        try
+        {
+            _isLoading = true;
+            await LoadEntitlementsAsync();
+        }
+        catch (Exception ex)
+        {
+            await JSRuntime.InvokeVoidAsync("alert", $"שגיאה בטעינת נתונים: {ex.Message}");
+        }
+        finally
+        {
+            _isLoading = false;
+            _ = ObserveTeacherStatusAsync(teacherTask);
         }
     }
 
@@ -1649,7 +1688,91 @@
         }
     }
 
-    private async Task RefreshData() => await LoadDataAsync();
+    private Task RefreshData() => ReloadEntitlementsAsync();
+
+    private async Task EnsureRowActionVisibilityAsync()
+    {
+        if (_rowActionVisibilityLoaded)
+            return;
+
+        var editTask = VerifyRowActionAsync("entitlements_edit", "EditItem", "BUTTON_VISIBLE_CHECK");
+        var resolveTask = VerifyRowActionAsync("entitlements_resolve_invalid", "ResolveInvalid", "BUTTON_VISIBLE_CHECK");
+        var deactivateTask = VerifyRowActionAsync("entitlements_deactivate", "DeactivateItem", "BUTTON_VISIBLE_CHECK");
+        await Task.WhenAll(editTask, resolveTask, deactivateTask);
+
+        _canEditEntitlement = await editTask;
+        _canResolveInvalidEntitlement = await resolveTask;
+        _canDeactivateEntitlement = await deactivateTask;
+        _rowActionVisibilityLoaded = true;
+    }
+
+    private Task<bool> VerifyRowActionAsync(string actionName, string functionName, string eventType)
+        => ActionSecurity.VerifyActionAsync(
+            actionName: actionName,
+            screenName: PageName,
+            functionName: functionName,
+            eventType: eventType,
+            reference: PageName);
+
+    private Task EditEntitlementRow(EntitlementListItemDto item)
+        => RunRowActionAsync("entitlements_edit", "EditItem", () =>
+        {
+            ShowEditDialog(item);
+            return Task.CompletedTask;
+        });
+
+    private Task ResolveEntitlementRow(EntitlementListItemDto item)
+        => RunRowActionAsync("entitlements_resolve_invalid", "ResolveInvalid", () =>
+        {
+            ShowResolveValidityDialog(item);
+            return Task.CompletedTask;
+        });
+
+    private Task DeactivateEntitlementRow(EntitlementListItemDto item)
+        => RunRowActionAsync("entitlements_deactivate", "DeactivateItem", () => DeactivateItem(item));
+
+    private async Task RunRowActionAsync(string actionName, string functionName, Func<Task> action)
+    {
+        if (_isRowActionRunning)
+            return;
+
+        _isRowActionRunning = true;
+        try
+        {
+            var allowed = await VerifyRowActionAsync(actionName, functionName, "BUTTON_CLICK");
+            if (!allowed)
+            {
+                await JSRuntime.InvokeVoidAsync("alert", ActionSecurity.GetAccessDeniedMessage(actionName));
+                return;
+            }
+
+            await action();
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error executing secure action: {ex.Message}");
+            await JSRuntime.InvokeVoidAsync("alert", "שגיאה בביצוע הפעולה. אנא נסה שוב.");
+        }
+        finally
+        {
+            _isRowActionRunning = false;
+        }
+    }
+
+    private async Task ObserveTeacherStatusAsync(Task statusTask)
+    {
+        try
+        {
+            await statusTask;
+            await InvokeAsync(StateHasChanged);
+        }
+        catch (ObjectDisposedException)
+        {
+        }
+        catch (InvalidOperationException)
+        {
+        }
+    }
 
     private async Task LoadKindergardenTeacherStatusAsync()
     {
@@ -1998,7 +2121,7 @@
             if (response?.Success == true)
             {
                 CloseAllocationDialog();
-                await LoadDataAsync();
+                await ReloadEntitlementsAsync();
             }
             else
             {
@@ -2026,7 +2149,7 @@
             $"entitlements/{_selectedEntitlement.Id}/allocations/{alloc.Id}/deactivate", new { });
 
         if (response?.Success == true)
-            await LoadDataAsync();
+            await ReloadEntitlementsAsync();
         else
             await JSRuntime.InvokeVoidAsync("alert", response?.Message ?? "שגיאה בהשבתה");
     }
@@ -2510,7 +2633,7 @@
             if (response?.Success == true)
             {
                 CloseDialog();
-                await LoadDataAsync();
+                await ReloadEntitlementsAsync();
             }
             else
             {
@@ -2670,7 +2793,7 @@
             if (response?.Success == true)
             {
                 CloseResolveDialog();
-                await LoadDataAsync();
+                await ReloadEntitlementsAsync();
             }
             else
             {
@@ -2698,7 +2821,7 @@
 
         var response = await ApiService.PutAsync<object, ApiResponse<object>>($"entitlements/{item.Id}/deactivate", new { });
         if (response?.Success == true)
-            await LoadDataAsync();
+            await ReloadEntitlementsAsync();
         else
             await JSRuntime.InvokeVoidAsync("alert", response?.Message ?? "שגיאה בביטול");
     }
@@ -2785,7 +2908,7 @@
                 summary = $"{summary}\n{string.Join("\n", errors)}";
 
             _kindergardenTeacherSyncMessage = summary;
-            await LoadDataAsync();
+            await ReloadEntitlementsAsync();
         }
         catch (Exception ex)
         {
