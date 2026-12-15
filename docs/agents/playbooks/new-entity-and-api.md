@@ -40,6 +40,8 @@ END $$;
 
 Place scripts under `PetelATH/SQL/` or `PetelAssistants/SQL/`.
 
+Null-safe equality is `(a = b OR (a IS NULL AND b IS NULL))`. Do not use `IS NOT DISTINCT FROM`. Confirm each column name on that table: Assistants persons use `id_number`, salaries and salary anomalies use `national_id`, entitlement pupils use `pupil_id_number`.
+
 ## Step 3 — EF entity
 
 **PetelATH** — `PetelATH.Api/Models/`:

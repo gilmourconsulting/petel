@@ -40,6 +40,7 @@ namespace PetelAssistants.Api.Data
         public DbSet<SalaryDepartmentMappingType> SalaryDepartmentMappingTypes { get; set; }
         public DbSet<SalaryMonthSummary>     SalaryMonthSummaries   { get; set; }
         public DbSet<SalaryAnomaly>          SalaryAnomalies        { get; set; }
+        public DbSet<DataMismatch>           DataMismatches         { get; set; }
         public DbSet<EntitlementFieldMapping>   EntitlementFieldMappings   { get; set; }
         public DbSet<PersonalEntitlementFieldMapping> PersonalEntitlementFieldMappings { get; set; }
         public DbSet<EntitlementUploadProcess>  EntitlementUploadProcesses { get; set; }
@@ -454,6 +455,65 @@ namespace PetelAssistants.Api.Data
                 entity.HasQueryFilter(e => _tenantContext.EntityId != 0 && e.EntityId == _tenantContext.EntityId);
             });
 
+            modelBuilder.Entity<DataMismatch>(entity =>
+            {
+                entity.ToTable("data_mismatches");
+                entity.HasKey(e => e.Id);
+                entity.HasIndex(e => new { e.EntityId, e.Source, e.PeriodYear, e.PeriodMonth });
+                entity.HasIndex(e => new { e.EntityId, e.CheckCode });
+                entity.HasIndex(e => e.SalaryId);
+                entity.HasIndex(e => e.MeitarMucarimId);
+                entity.HasIndex(e => e.SalaryProcessId);
+                entity.HasIndex(e => new { e.SalaryId, e.CheckCode })
+                    .IsUnique()
+                    .HasFilter("is_current AND salary_id IS NOT NULL");
+                entity.HasIndex(e => new { e.MeitarMucarimId, e.CheckCode })
+                    .IsUnique()
+                    .HasFilter("is_current AND meitar_mucarim_id IS NOT NULL");
+
+                entity.Property(e => e.ActualValue).HasPrecision(14, 2);
+                entity.Property(e => e.ExpectedValue).HasPrecision(14, 2);
+                entity.Property(e => e.PositionPercentage).HasPrecision(8, 2);
+                entity.Property(e => e.TotalSalary).HasPrecision(14, 2);
+                entity.Property(e => e.NationalId)
+                    .HasMaxLength(500)
+                    .HasConversion(
+                        v => EncryptStoredId(_encryptionService, v),
+                        v => DecryptStoredId(_encryptionService, v));
+
+                entity.HasOne(m => m.Salary)
+                    .WithMany()
+                    .HasForeignKey(m => m.SalaryId)
+                    .OnDelete(DeleteBehavior.SetNull);
+
+                entity.HasOne(m => m.SalaryProcess)
+                    .WithMany()
+                    .HasForeignKey(m => m.SalaryProcessId)
+                    .OnDelete(DeleteBehavior.Cascade);
+
+                entity.HasOne(m => m.MeitarMucarim)
+                    .WithMany()
+                    .HasForeignKey(m => m.MeitarMucarimId)
+                    .OnDelete(DeleteBehavior.Cascade);
+
+                entity.HasOne(m => m.MatchProcess)
+                    .WithMany()
+                    .HasForeignKey(m => m.MatchProcessId)
+                    .OnDelete(DeleteBehavior.Restrict);
+
+                entity.HasOne(m => m.MatchedPerson)
+                    .WithMany()
+                    .HasForeignKey(m => m.MatchedPersonId)
+                    .OnDelete(DeleteBehavior.SetNull);
+
+                entity.HasOne(m => m.MatchedAllocation)
+                    .WithMany()
+                    .HasForeignKey(m => m.MatchedAllocationId)
+                    .OnDelete(DeleteBehavior.SetNull);
+
+                entity.HasQueryFilter(e => _tenantContext.EntityId != 0 && e.EntityId == _tenantContext.EntityId);
+            });
+
             modelBuilder.Entity<MeitarRetrieveProcess>(entity =>
             {
                 entity.ToTable("meitar_retrieve_processes");
@@ -650,6 +710,12 @@ namespace PetelAssistants.Api.Data
                 entity.HasQueryFilter(e => _tenantContext.EntityId != 0 && e.EntityId == _tenantContext.EntityId);
             });
         }
+
+        private static string? EncryptStoredId(DataEncryptionService encryption, string? value) =>
+            string.IsNullOrWhiteSpace(value) ? value : encryption.EncryptDeterministic(value);
+
+        private static string? DecryptStoredId(DataEncryptionService encryption, string? value) =>
+            string.IsNullOrWhiteSpace(value) ? value : encryption.DecryptDeterministic(value);
     }
 
     /// <summary>Configuration for assist_schema. Bound to "Database" in appsettings.</summary>

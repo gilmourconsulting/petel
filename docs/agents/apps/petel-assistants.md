@@ -322,6 +322,8 @@ Admin UI for shared lookups: `/system-data` (הגדרות מערכת). SQL: `Pet
 - `assignments`, `placements`, `attendance`
 - Any table that stores data entered by a specific authority
 
+**Identity columns (do not mix):** `persons.id_number`, `salaries.national_id` and `salary_anomalies.national_id`, `entitlements.pupil_id_number`. There is no `national_id` on persons. In SQL scripts, null-safe equality is `(a = b OR (a IS NULL AND b IS NULL))`. Do not use `IS NOT DISTINCT FROM` — a runner splits on `FROM` and PostgreSQL reports `syntax error at end of input`.
+
 **SQL idempotent migration pattern:**
 
 ```sql

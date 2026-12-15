@@ -110,18 +110,26 @@
                                             <td>@(item.AllocationAssistantTypeName ?? "—")</td>
                                             <td>@item.Message</td>
                                             <td>
+                                                @if (item.StatusCode == "void")
+                                                {
+                                                    <span>@item.StatusName</span>
+                                                }
+                                                else
+                                                {
                                                 <select class="form-control" style="min-width: 110px;"
                                                         value="@item.StatusId"
                                                         @onchange="e => OnStatusChanged(item, e)">
-                                                    @foreach (var status in _statuses)
+                                                    @foreach (var status in EditableStatuses)
                                                     {
                                                         <option value="@status.Id">@status.Name</option>
                                                     }
                                                 </select>
+                                                }
                                             </td>
                                             <td>
                                                 <input class="form-control" style="min-width: 140px;"
                                                        value="@item.Notes"
+                                                       disabled="@(item.StatusCode == "void")"
                                                        @onchange="e => OnNotesChanged(item, e)" />
                                             </td>
                                         </tr>
@@ -170,6 +178,9 @@
         "יולי", "אוגוסט", "ספטמבר", "אוקטובר", "נובמבר", "דצמבר"
     };
 
+    private IEnumerable<StatusDto> EditableStatuses =>
+        _statuses.Where(s => s.Code != "void");
+
     private List<SalaryAnomalyDto> FilteredItems
     {
         get
@@ -179,6 +190,8 @@
                 query = query.Where(i => i.ReasonCode == _filterReason);
             if (_filterStatusId > 0)
                 query = query.Where(i => i.StatusId == _filterStatusId);
+            else
+                query = query.Where(i => i.StatusCode != "void");
             return query.ToList();
         }
     }
@@ -203,7 +216,7 @@
             _filterMonth = previous.Month;
         }
 
-        var statuses = await ApiService.GetAsync<ApiResponse<List<StatusDto>>>("statuses?object=salary_anomaly");
+        var statuses = await ApiService.GetAsync<ApiResponse<List<StatusDto>>>("statuses?object=data_mismatch");
         _statuses = statuses?.Data ?? new();
         await LoadDataAsync();
     }
@@ -217,7 +230,7 @@
         try
         {
             var response = await ApiService.GetAsync<ApiResponse<List<SalaryAnomalyDto>>>(
-                $"salary-anomalies?year={_filterYear}&month={_filterMonth}");
+                $"salary-anomalies?year={_filterYear}&month={_filterMonth}&includeHistory=true");
             _items = response?.Data ?? new();
         }
         catch (Exception ex)

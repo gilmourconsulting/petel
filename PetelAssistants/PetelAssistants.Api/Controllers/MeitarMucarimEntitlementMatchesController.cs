@@ -73,6 +73,34 @@ namespace PetelAssistants.Api.Controllers
             }
         }
 
+        [HttpPost("recheck-mismatches")]
+        public async Task<IActionResult> RecheckMismatches([FromQuery] int year, [FromQuery] int month)
+        {
+            var session = GetCurrentSession();
+            if (session == null)
+                return Unauthorized(new { success = false, message = "נדרש אימות" });
+
+            if (month < 1 || month > 12)
+                return BadRequest(new { success = false, message = "חודש לא תקין" });
+
+            if (!int.TryParse(session.EntityId, out int entityId))
+                return BadRequest(new { success = false, message = "רשות לא תקינה" });
+
+            int? userId = int.TryParse(session.UserId, out var uid) ? uid : null;
+
+            try
+            {
+                var result = await _matchService.RecheckUnitMismatchesAsync(
+                    entityId, year, month, userId);
+                return Ok(new { success = true, data = result });
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "MUCARIM unit mismatch recheck failed for {Year}/{Month}", year, month);
+                return StatusCode(500, new { success = false, message = "שגיאה בבדיקת אי-התאמות יחידות" });
+            }
+        }
+
         [HttpPost("recheck-entitlement/{entitlementId:int}")]
         public async Task<IActionResult> RecheckEntitlement(int entitlementId)
         {

@@ -15,3 +15,5 @@ Before changes under `PetelAssistants/`, read:
 Year UI flow: [PetelAssistants/docs/year-management-screens.md](../../PetelAssistants/docs/year-management-screens.md).
 
 **Critical:** `GET session/timeout-config` must exist or client defaults to 10 min idle timeout. All five `SecurityController` endpoints required — missing endpoints degrade silently.
+
+**SQL:** Do not use `IS NOT DISTINCT FROM` — runners split on `FROM` and PostgreSQL reports `syntax error at end of input`. Null-safe compare with `(a = b OR (a IS NULL AND b IS NULL))`. Identity columns are not interchangeable: `persons.id_number`, `salaries.national_id`, `salary_anomalies.national_id`, `entitlements.pupil_id_number`. Confirm the column on that table before writing it. See [conventions.md](../../docs/agents/reference/conventions.md) §12.2.

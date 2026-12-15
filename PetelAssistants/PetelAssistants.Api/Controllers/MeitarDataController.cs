@@ -370,9 +370,19 @@ namespace PetelAssistants.Api.Controllers
                 })
                 .ToListAsync();
 
-            var matchCounts = await _mucarimMatchService.GetActiveMatchCountsAsync(items.Select(i => i.Id));
+            var itemIds = items.Select(i => i.Id).ToList();
+            var matchCounts = await _mucarimMatchService.GetActiveMatchCountsAsync(itemIds);
+            var mismatches = await _mucarimMatchService.GetCurrentUnitMismatchesAsync(itemIds);
             foreach (var item in items)
+            {
                 item.ActiveMatchCount = matchCounts.GetValueOrDefault(item.Id);
+                if (!mismatches.TryGetValue(item.Id, out var mismatch))
+                    continue;
+                item.MismatchId = mismatch.Id;
+                item.MismatchStatusCode = mismatch.StatusCode;
+                item.MismatchMessage = mismatch.Message;
+                item.MismatchExpectedUnits = mismatch.ExpectedUnits;
+            }
 
             return Ok(new { success = true, data = items });
         }

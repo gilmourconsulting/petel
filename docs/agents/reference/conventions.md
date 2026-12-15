@@ -701,8 +701,10 @@ update_user  INTEGER   NULL REFERENCES petel_schema.users(id) ON DELETE SET NULL
 ### 12.2 Migration scripts
 
 - Idempotent (`IF NOT EXISTS`, `ON CONFLICT DO NOTHING`).
-- Placed in `/SQL/` at repo root.
+- Placed in `/SQL/` at repo root for PetelATH, and in `PetelAssistants/SQL/` for Assistants.
 - Include a `RAISE NOTICE` at the end for visibility.
+- Null-safe equality is `(a = b OR (a IS NULL AND b IS NULL))`. Do not write `IS NOT DISTINCT FROM`. A script runner treats that `FROM` as the end of the statement, and PostgreSQL then reports `syntax error at end of input`.
+- Copy a column only after confirming its name on that table. Assistants identity columns differ: `persons.id_number`, `salaries.national_id`, `salary_anomalies.national_id`, `entitlements.pupil_id_number`. Do not use `national_id` on persons or `id_number` on salaries.
 
 ### 12.3 OnDelete behaviour
 

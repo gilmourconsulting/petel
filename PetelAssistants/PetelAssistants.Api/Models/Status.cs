@@ -35,6 +35,7 @@ namespace PetelAssistants.Api.Models
     public static class StatusObjects
     {
         public const string SalaryAnomaly = "salary_anomaly";
+        public const string DataMismatch = "data_mismatch";
     }
 
     public static class SalaryAnomalyStatusCodes

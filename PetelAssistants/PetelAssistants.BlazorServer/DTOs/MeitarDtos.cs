@@ -39,6 +39,10 @@ namespace PetelAssistants.BlazorServer.DTOs
         public decimal? CalculatedDifference { get; set; }
         public string? UnitDescription { get; set; }
         public int ActiveMatchCount { get; set; }
+        public int? MismatchId { get; set; }
+        public string? MismatchStatusCode { get; set; }
+        public string? MismatchMessage { get; set; }
+        public decimal? MismatchExpectedUnits { get; set; }
     }
 
     public class MeitarMucarimEntitlementMatchResultDto
@@ -47,6 +51,14 @@ namespace PetelAssistants.BlazorServer.DTOs
         public int DisabledCount { get; set; }
         public int MatchedCount { get; set; }
         public int UnmatchedLineCount { get; set; }
+        public int NewMismatchCount { get; set; }
+        public int VoidedMismatchCount { get; set; }
+    }
+
+    public class DataMismatchApprovalDto
+    {
+        public int Id { get; set; }
+        public string StatusCode { get; set; } = string.Empty;
     }
 
     public class MeitarMucarimEntitlementMatchListItemDto

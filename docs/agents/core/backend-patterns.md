@@ -360,7 +360,7 @@ public async Task<IActionResult> Update(int id, [FromBody] UpdateRequest request
 
 ### Migration Script Pattern
 
-**Use idempotent migrations with proper checks**:
+**Use idempotent migrations with proper checks.** Null-safe equality is `(a = b OR (a IS NULL AND b IS NULL))`. Do not use `IS NOT DISTINCT FROM` — a script runner splits on `FROM` and PostgreSQL reports `syntax error at end of input`. Confirm the column on the source table before copying it.
 
 ```sql
 -- Check if table exists

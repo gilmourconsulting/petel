@@ -26,9 +26,13 @@
     </SecureButton>
     @if (_activeTab == DataTab.Mucarim)
     {
+        <SecureButton ActionName="meitardata_mismatch_recheck" ScreenName="@PageName" FunctionName="RecheckMucarimMismatches"
+                      OnClick="RecheckMucarimMismatches" CssClass="context-btn" Disabled="_isMatchRechecking" HideIfNoAccess="true">
+            @(_isMatchRechecking && _mismatchOnlyRecheck ? "בודק..." : "בדיקת אי-התאמות מחדש")
+        </SecureButton>
         <SecureButton ActionName="meitardata_mucarim_entitlement_recheck" ScreenName="@PageName" FunctionName="RecheckMucarimEntitlementMatches"
                       OnClick="RecheckMucarimEntitlementMatches" CssClass="context-btn" Disabled="_isMatchRechecking" HideIfNoAccess="true">
-            @(_isMatchRechecking ? "בודק..." : "בדיקת התאמות זכאות מחדש")
+            @(_isMatchRechecking && !_mismatchOnlyRecheck ? "בודק..." : "בדיקת התאמות זכאות מחדש")
         </SecureButton>
     }
     <SecureButton ActionName="meitardata_month_summary" ScreenName="@PageName" FunctionName="NavigateToMonthSummary"
@@ -48,7 +52,7 @@
     <div class="modal-overlay" @onclick="CloseMatchRecheckSummary">
         <div class="modal-content" style="max-width: 480px;" @onclick:stopPropagation="true">
             <div class="modal-header">
-                <h3>סיכום התאמות זכאות</h3>
+                <h3>@(_mismatchOnlyRecheck ? "סיכום אי-התאמות" : "סיכום התאמות זכאות")</h3>
                 <button class="modal-close" @onclick="CloseMatchRecheckSummary">&times;</button>
             </div>
             <div class="modal-body">
@@ -58,11 +62,18 @@
                 }
                 else if (_matchRecheckResult != null)
                 {
-                    <p>הותאמו מחדש שורות מוכרים לתקופה @_filterMonth/@_filterYear.</p>
+                    <p>@(_mismatchOnlyRecheck
+                        ? $"נבדקו אי-התאמות יחידות לתקופה {_filterMonth}/{_filterYear}."
+                        : $"הותאמו מחדש שורות מוכרים לתקופה {_filterMonth}/{_filterYear}.")</p>
                     <ul>
-                        <li>התאמות ישנות שבוטלו: @_matchRecheckResult.DisabledCount</li>
-                        <li>התאמות חדשות: @_matchRecheckResult.MatchedCount</li>
-                        <li>שורות ללא התאמה: @_matchRecheckResult.UnmatchedLineCount</li>
+                        @if (!_mismatchOnlyRecheck)
+                        {
+                            <li>התאמות ישנות שבוטלו: @_matchRecheckResult.DisabledCount</li>
+                            <li>התאמות חדשות: @_matchRecheckResult.MatchedCount</li>
+                            <li>שורות ללא התאמה: @_matchRecheckResult.UnmatchedLineCount</li>
+                        }
+                        <li>אי-התאמות חדשות: @_matchRecheckResult.NewMismatchCount</li>
+                        <li>אי-התאמות שבוטלו: @_matchRecheckResult.VoidedMismatchCount</li>
                     </ul>
                 }
             </div>
@@ -90,6 +101,12 @@
                         · תחולה: @(_selectedMucarimForMatches.EffectiveDate?.ToString("dd/MM/yyyy") ?? "—")
                         · הפרש (שולם): @(_selectedMucarimForMatches.CalculatedDifference?.ToString("N2") ?? "—")
                     </div>
+                    @if (!string.IsNullOrEmpty(_selectedMucarimForMatches.MismatchMessage))
+                    {
+                        <div style="margin-bottom: 12px; font-weight: 600; color: @(_selectedMucarimForMatches.MismatchStatusCode == "new" ? "var(--color-danger)" : "var(--text-muted)");">
+                            @_selectedMucarimForMatches.MismatchMessage
+                        </div>
+                    }
                 }
                 @if (_isLoadingMucarimMatches)
                 {
@@ -358,6 +375,12 @@
                                     <div class="summary-label">שורות עם התאמת זכאות</div>
                                 </div>
                             </div>
+                            <div class="summary-card">
+                                <div class="summary-info">
+                                    <div class="summary-value">@_mucarimItems.Count(i => i.MismatchStatusCode == "new")</div>
+                                    <div class="summary-label">אי-התאמות יחידות</div>
+                                </div>
+                            </div>
                         </div>
                     }
 
@@ -381,6 +404,7 @@
                                 <table class="data-table">
                                     <thead>
                                         <tr>
+                                            <th>אי-התאמה</th>
                                             <th>זכאויות</th>
                                             <th @onclick='() => SortMucarimTable("CalcDate")' style="cursor:pointer">
                                                 תאריך חישוב @GetSortArrow("CalcDate", _mucarimSortColumn, _mucarimSortAscending)
@@ -423,6 +447,20 @@
                                         {
                                             <tr>
                                                 <td>
+                                                    @if (item.MismatchId.HasValue)
+                                                    {
+                                                        <button type="button"
+                                                                class="btn-icon @(item.MismatchStatusCode == "new" ? "salary-anomaly-bell" : "salary-anomaly-bell mismatch-approved")"
+                                                                title="@(item.MismatchStatusCode == "new" ? "אי-התאמת יחידות" : "אי-התאמה שאושרה")"
+                                                                @onclick="() => ShowMismatch(item)">
+                                                            <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18"
+                                                                 viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                                                                <path d="M12 22a2.5 2.5 0 0 0 2.45-2h-4.9A2.5 2.5 0 0 0 12 22zm6-6V11a6 6 0 1 0-12 0v5l-1.7 1.7A1 1 0 0 0 5 20h14a1 1 0 0 0 .7-1.7L18 16z"/>
+                                                            </svg>
+                                                        </button>
+                                                    }
+                                                </td>
+                                                <td>
                                                     @if (item.ActiveMatchCount > 0)
                                                     {
                                                         <button type="button" class="btn btn-secondary" style="padding: 2px 8px;"
@@ -442,7 +480,7 @@
                                                 <td>@(item.TopicCode ?? "—")</td>
                                                 <td>@(item.TopicDescription ?? "—")</td>
                                                 <td>@(item.Status ?? "—")</td>
-                                                <td>@(item.UnitCount?.ToString("0.##") ?? "—")</td>
+                                                <td style="@(item.MismatchStatusCode == "new" ? "color: var(--color-danger); font-weight: 600;" : null)">@(item.UnitCount?.ToString("0.##") ?? "—")</td>
                                                 <td>@(item.Percent is not null ? $"{item.Percent:0.##}%" : "—")</td>
                                                 <td>@(item.Cost?.ToString("N2") ?? "—")</td>
                                                 <td>@item.CalculatedAmount.ToString("N2")</td>
@@ -648,6 +686,31 @@
     </div>
 </div>
 
+@if (_showMismatchModal && _selectedMismatch != null)
+{
+    <div class="modal-overlay" @onclick="CloseMismatchModal">
+        <div class="modal-content" style="max-width: 480px;" @onclick:stopPropagation="true">
+            <div class="modal-header">
+                <h3>אי-התאמת יחידות</h3>
+                <button class="modal-close" @onclick="CloseMismatchModal">&times;</button>
+            </div>
+            <div class="modal-body">
+                <p>@_selectedMismatch.MismatchMessage</p>
+                <div>מספר יחידות: @(_selectedMismatch.UnitCount?.ToString("0.##") ?? "—")</div>
+                <div>צפוי: @(_selectedMismatch.MismatchExpectedUnits?.ToString("0.##") ?? "—")</div>
+                <div>סטטוס: @MismatchStatusLabel(_selectedMismatch.MismatchStatusCode)</div>
+            </div>
+            <div class="modal-footer">
+                <SecureButton ActionName="meitardata_mismatch_approve" ScreenName="@PageName" FunctionName="ToggleMismatchApproval"
+                              OnClick="ToggleMismatchApproval" CssClass="btn btn-primary" Disabled="_isApprovingMismatch" HideIfNoAccess="true">
+                    @(_selectedMismatch.MismatchStatusCode == "approved" ? "בטל אישור" : "אשר")
+                </SecureButton>
+                <button class="btn btn-secondary" @onclick="CloseMismatchModal">סגור</button>
+            </div>
+        </div>
+    </div>
+}
+
 @code {
     protected override string PageName => "meitardata";
 
@@ -680,6 +743,10 @@
     private MeitarRetrieveModal? _meitarRetrieveModal;
 
     private bool _isMatchRechecking;
+    private bool _mismatchOnlyRecheck;
+    private bool _showMismatchModal;
+    private bool _isApprovingMismatch;
+    private MeitarMucarimListItemDto? _selectedMismatch;
     private bool _showMatchRecheckSummary;
     private string _matchRecheckError = "";
     private MeitarMucarimEntitlementMatchResultDto? _matchRecheckResult;
@@ -1120,9 +1187,35 @@
 
     private async Task RefreshData() => await LoadDataAsync();
 
+    private async Task RecheckMucarimMismatches()
+    {
+        _isMatchRechecking = true;
+        _mismatchOnlyRecheck = true;
+        _matchRecheckError = "";
+        _matchRecheckResult = null;
+        try
+        {
+            var response = await ApiService.PostAsync<object, ApiResponse<MeitarMucarimEntitlementMatchResultDto>>(
+                $"meitar-mucarim-entitlement-matches/recheck-mismatches?year={_filterYear}&month={_filterMonth}", new { });
+            _matchRecheckResult = response?.Data;
+            await LoadDataAsync(showSpinner: false);
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error rechecking mucarim unit mismatches: {ex.Message}");
+            _matchRecheckError = "שגיאה בבדיקת אי-התאמות היחידות. נסה שוב.";
+        }
+        finally
+        {
+            _isMatchRechecking = false;
+            _showMatchRecheckSummary = true;
+        }
+    }
+
     private async Task RecheckMucarimEntitlementMatches()
     {
         _isMatchRechecking = true;
+        _mismatchOnlyRecheck = false;
         _matchRecheckError = "";
         _matchRecheckResult = null;
         try
@@ -1170,6 +1263,48 @@
             _isLoadingMucarimMatches = false;
         }
     }
+
+    private void ShowMismatch(MeitarMucarimListItemDto item)
+    {
+        _selectedMismatch = item;
+        _showMismatchModal = true;
+    }
+
+    private void CloseMismatchModal()
+    {
+        _showMismatchModal = false;
+        _selectedMismatch = null;
+    }
+
+    private async Task ToggleMismatchApproval()
+    {
+        if (_selectedMismatch?.MismatchId == null)
+            return;
+
+        _isApprovingMismatch = true;
+        try
+        {
+            var response = await ApiService.PutAsync<object, ApiResponse<DataMismatchApprovalDto>>(
+                $"data-mismatches/{_selectedMismatch.MismatchId}/approve", new { });
+            if (response?.Data != null)
+                _selectedMismatch.MismatchStatusCode = response.Data.StatusCode;
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error approving mucarim mismatch: {ex.Message}");
+        }
+        finally
+        {
+            _isApprovingMismatch = false;
+        }
+    }
+
+    private static string MismatchStatusLabel(string? code) => code switch
+    {
+        "approved" => "אושר",
+        "new" => "חדש",
+        _ => string.IsNullOrEmpty(code) ? "—" : code
+    };
 
     private void CloseMucarimMatchesModal()
     {

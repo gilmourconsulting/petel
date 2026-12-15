@@ -1,3 +1,4 @@
+using System.Globalization;
 using Microsoft.EntityFrameworkCore;
 using PetelAssistants.Api.Data;
 using PetelAssistants.Api.DTOs.Meitar;
@@ -72,16 +73,21 @@ namespace PetelAssistants.Api.Services
             process.UpdateUser = userId;
             await _context.SaveChangesAsync(cancellationToken);
 
+            var (newMismatchCount, voidedMismatchCount) = await RefreshUnitMismatchesAsync(
+                entityId, lineIds, process.Id, userId, cancellationToken);
+
             _logger.LogInformation(
-                "MUCARIM entitlement match period {Year}/{Month}: disabled={Disabled}, matched={Matched}, unmatchedLines={Unmatched}",
-                periodYear, periodMonth, disabledCount, matchedCount, unmatchedLineCount);
+                "MUCARIM entitlement match period {Year}/{Month}: disabled={Disabled}, matched={Matched}, unmatchedLines={Unmatched}, newMismatches={NewMismatches}, voidedMismatches={VoidedMismatches}",
+                periodYear, periodMonth, disabledCount, matchedCount, unmatchedLineCount, newMismatchCount, voidedMismatchCount);
 
             return new MeitarMucarimEntitlementMatchResultDto
             {
                 ProcessId = process.Id,
                 DisabledCount = disabledCount,
                 MatchedCount = matchedCount,
-                UnmatchedLineCount = unmatchedLineCount
+                UnmatchedLineCount = unmatchedLineCount,
+                NewMismatchCount = newMismatchCount,
+                VoidedMismatchCount = voidedMismatchCount
             };
         }
 
@@ -203,17 +209,101 @@ namespace PetelAssistants.Api.Services
             process.UpdateUser = userId;
             await _context.SaveChangesAsync(cancellationToken);
 
+            var affectedLineIds = existing.Select(m => m.MeitarMucarimId)
+                .Concat(lines.Select(l => l.Id))
+                .Distinct()
+                .ToList();
+            var (newMismatchCount, voidedMismatchCount) = await RefreshUnitMismatchesAsync(
+                entityId, affectedLineIds, process.Id, userId, cancellationToken);
+
             _logger.LogInformation(
-                "MUCARIM entitlement match for entitlement {EntitlementId}: disabled={Disabled}, matched={Matched}",
-                entitlementId, disabledCount, matchedCount);
+                "MUCARIM entitlement match for entitlement {EntitlementId}: disabled={Disabled}, matched={Matched}, newMismatches={NewMismatches}, voidedMismatches={VoidedMismatches}",
+                entitlementId, disabledCount, matchedCount, newMismatchCount, voidedMismatchCount);
 
             return new MeitarMucarimEntitlementMatchResultDto
             {
                 ProcessId = process.Id,
                 DisabledCount = disabledCount,
                 MatchedCount = matchedCount,
-                UnmatchedLineCount = 0
+                UnmatchedLineCount = 0,
+                NewMismatchCount = newMismatchCount,
+                VoidedMismatchCount = voidedMismatchCount
             };
+        }
+
+        public async Task<MeitarMucarimEntitlementMatchResultDto> RecheckUnitMismatchesAsync(
+            int entityId,
+            int periodYear,
+            int periodMonth,
+            int? userId,
+            CancellationToken cancellationToken = default)
+        {
+            if (periodMonth < 1 || periodMonth > 12)
+                throw new ArgumentOutOfRangeException(nameof(periodMonth));
+
+            var lineIds = await _context.MeitarMucarim
+                .Where(m => m.PeriodYear == periodYear && m.PeriodMonth == periodMonth)
+                .Select(m => m.Id)
+                .ToListAsync(cancellationToken);
+
+            var (newMismatchCount, voidedMismatchCount) = await RefreshUnitMismatchesAsync(
+                entityId, lineIds, matchProcessId: null, userId, cancellationToken);
+
+            return new MeitarMucarimEntitlementMatchResultDto
+            {
+                NewMismatchCount = newMismatchCount,
+                VoidedMismatchCount = voidedMismatchCount
+            };
+        }
+
+        public async Task<Dictionary<int, MeitarMucarimCurrentMismatchDto>> GetCurrentUnitMismatchesAsync(
+            IEnumerable<int> mucarimIds,
+            CancellationToken cancellationToken = default)
+        {
+            var ids = mucarimIds.Distinct().ToList();
+            if (ids.Count == 0)
+                return new Dictionary<int, MeitarMucarimCurrentMismatchDto>();
+
+            var rows = await _context.DataMismatches
+                .AsNoTracking()
+                .Where(m => m.IsCurrent
+                            && m.Source == DataMismatchSources.Mucarim
+                            && m.CheckCode == DataMismatchCheckCodes.UnitsMismatch
+                            && m.MeitarMucarimId != null
+                            && ids.Contains(m.MeitarMucarimId.Value))
+                .Select(m => new
+                {
+                    MeitarMucarimId = m.MeitarMucarimId!.Value,
+                    m.Id,
+                    m.StatusId,
+                    m.Message,
+                    m.ExpectedValue
+                })
+                .ToListAsync(cancellationToken);
+
+            if (rows.Count == 0)
+                return new Dictionary<int, MeitarMucarimCurrentMismatchDto>();
+
+            var statusIds = rows.Select(r => r.StatusId).Distinct().ToList();
+            var statusCodes = await _shared.Statuses.AsNoTracking()
+                .Where(s => statusIds.Contains(s.Id))
+                .ToDictionaryAsync(s => s.Id, s => s.Code, cancellationToken);
+
+            return rows
+                .GroupBy(r => r.MeitarMucarimId)
+                .ToDictionary(
+                    g => g.Key,
+                    g =>
+                    {
+                        var row = g.First();
+                        return new MeitarMucarimCurrentMismatchDto
+                        {
+                            Id = row.Id,
+                            StatusCode = statusCodes.GetValueOrDefault(row.StatusId) ?? "",
+                            Message = row.Message,
+                            ExpectedUnits = row.ExpectedValue
+                        };
+                    });
         }
 
         public async Task<List<MeitarMucarimEntitlementMatchListItemDto>> GetActiveByPeriodAsync(
@@ -572,6 +662,185 @@ namespace PetelAssistants.Api.Services
                 return false;
 
             return Math.Abs(linePercent.Value - entitlementPercent.Value) <= 0.01m;
+        }
+
+        private async Task<(int NewCount, int VoidedCount)> RefreshUnitMismatchesAsync(
+            int entityId,
+            IReadOnlyCollection<int> lineIds,
+            int? matchProcessId,
+            int? userId,
+            CancellationToken cancellationToken)
+        {
+            var ids = lineIds.Distinct().ToList();
+            if (ids.Count == 0)
+                return (0, 0);
+
+            var statusIds = await _shared.Statuses.AsNoTracking()
+                .Where(s => s.Object == StatusObjects.DataMismatch && s.IsActive)
+                .ToDictionaryAsync(s => s.Code, s => s.Id, cancellationToken);
+            if (!statusIds.TryGetValue(DataMismatchStatusCodes.New, out var newStatusId) ||
+                !statusIds.TryGetValue(DataMismatchStatusCodes.Void, out var voidStatusId))
+                throw new InvalidOperationException("סטטוסי אי-התאמה 'חדש' או 'בוטל' לא נמצאו בטבלת הסטטוסים");
+
+            var lines = await _context.MeitarMucarim
+                .Where(m => ids.Contains(m.Id))
+                .Select(m => new { m.Id, m.PeriodYear, m.PeriodMonth, m.UnitCount })
+                .ToListAsync(cancellationToken);
+            var lineById = lines.ToDictionary(l => l.Id);
+
+            var matchRows = await (
+                from match in _context.MeitarMucarimEntitlementMatches
+                join ent in _context.Entitlements on match.EntitlementId equals ent.Id
+                where match.IsActive && ids.Contains(match.MeitarMucarimId)
+                select new { match.MeitarMucarimId, ent.Hours, ent.AssistantTypeId }
+            ).ToListAsync(cancellationToken);
+            var matchesByLine = matchRows
+                .GroupBy(m => m.MeitarMucarimId)
+                .ToDictionary(g => g.Key, g => g.Select(x => (x.Hours, x.AssistantTypeId)).ToList());
+
+            var assistantTypes = (await _shared.AssistantTypes.AsNoTracking()
+                .Select(t => new { t.Id, t.Name, t.DisplayName })
+                .ToListAsync(cancellationToken))
+                .ToDictionary(t => t.Id, t => (t.Name, t.DisplayName));
+
+            var current = await _context.DataMismatches
+                .Where(m => m.IsCurrent
+                            && m.Source == DataMismatchSources.Mucarim
+                            && m.CheckCode == DataMismatchCheckCodes.UnitsMismatch
+                            && m.MeitarMucarimId != null
+                            && ids.Contains(m.MeitarMucarimId.Value))
+                .ToListAsync(cancellationToken);
+            var currentByLine = new Dictionary<int, DataMismatch>();
+            foreach (var row in current)
+            {
+                var lineId = row.MeitarMucarimId!.Value;
+                if (!currentByLine.ContainsKey(lineId))
+                    currentByLine[lineId] = row;
+            }
+
+            var keptIds = new HashSet<int>();
+            var newCount = 0;
+            var now = DateTime.UtcNow;
+
+            foreach (var lineId in ids)
+            {
+                if (!lineById.TryGetValue(lineId, out var line))
+                    continue;
+
+                matchesByLine.TryGetValue(lineId, out var matches);
+                var outcome = EvaluateUnitMismatch(line.UnitCount, matches, assistantTypes);
+                currentByLine.TryGetValue(lineId, out var open);
+
+                if (outcome == null)
+                    continue;
+
+                if (open != null)
+                {
+                    open.Message = outcome.Value.Message;
+                    open.ActualValue = outcome.Value.Actual;
+                    open.ExpectedValue = outcome.Value.Expected;
+                    open.PeriodYear = line.PeriodYear;
+                    open.PeriodMonth = line.PeriodMonth;
+                    if (matchProcessId.HasValue)
+                        open.MatchProcessId = matchProcessId;
+                    open.UpdatedAt = now;
+                    open.UpdateUser = userId;
+                    keptIds.Add(open.Id);
+                    continue;
+                }
+
+                _context.DataMismatches.Add(new DataMismatch
+                {
+                    EntityId = entityId,
+                    Source = DataMismatchSources.Mucarim,
+                    CheckCode = DataMismatchCheckCodes.UnitsMismatch,
+                    Message = outcome.Value.Message,
+                    PeriodYear = line.PeriodYear,
+                    PeriodMonth = line.PeriodMonth,
+                    ActualValue = outcome.Value.Actual,
+                    ExpectedValue = outcome.Value.Expected,
+                    IsCurrent = true,
+                    StatusId = newStatusId,
+                    MeitarMucarimId = lineId,
+                    MatchProcessId = matchProcessId,
+                    CreatedAt = now,
+                    UserId = userId,
+                    UpdatedAt = now,
+                    UpdateUser = userId
+                });
+                newCount++;
+            }
+
+            var voidedCount = 0;
+            foreach (var row in current)
+            {
+                if (keptIds.Contains(row.Id))
+                    continue;
+                row.IsCurrent = false;
+                row.StatusId = voidStatusId;
+                row.UpdatedAt = now;
+                row.UpdateUser = userId;
+                voidedCount++;
+            }
+
+            await _context.SaveChangesAsync(cancellationToken);
+            return (newCount, voidedCount);
+        }
+
+        private static (decimal? Actual, decimal Expected, string Message)? EvaluateUnitMismatch(
+            decimal? unitCount,
+            List<(decimal Hours, int AssistantTypeId)>? matches,
+            Dictionary<int, (string Name, string DisplayName)> assistantTypes)
+        {
+            if (matches == null || matches.Count == 0)
+                return null;
+
+            UnitCheckRule? rule = null;
+            foreach (var match in matches)
+            {
+                assistantTypes.TryGetValue(match.AssistantTypeId, out var type);
+                var next = ResolveUnitCheckRule(type.Name, type.DisplayName);
+                if (next == UnitCheckRule.None)
+                    return null;
+                if (rule == null)
+                    rule = next;
+                else if (rule != next)
+                    return null;
+            }
+
+            var expected = rule == UnitCheckRule.PositionCount
+                ? matches.Count
+                : matches.Sum(m => m.Hours);
+
+            if (unitCount.HasValue && Math.Abs(unitCount.Value - expected) <= 0.01m)
+                return null;
+
+            var actualText = unitCount.HasValue
+                ? unitCount.Value.ToString("0.##", CultureInfo.InvariantCulture)
+                : "חסר";
+            var expectedText = expected.ToString("0.##", CultureInfo.InvariantCulture);
+            var message = rule == UnitCheckRule.PositionCount
+                ? $"מספר יחידות {actualText} אינו תואם למספר הזכאויות {expectedText}"
+                : $"מספר יחידות {actualText} אינו תואם לסכום השעות השבועיות {expectedText}";
+            return (unitCount, expected, message);
+        }
+
+        private static UnitCheckRule ResolveUnitCheckRule(string? typeName, string? displayName)
+        {
+            if (string.Equals(typeName, "second_help", StringComparison.OrdinalIgnoreCase))
+                return UnitCheckRule.PositionCount;
+            if (string.Equals(typeName, "class_help", StringComparison.OrdinalIgnoreCase))
+                return UnitCheckRule.WeeklyHours;
+            if (string.Equals(displayName?.Trim(), "סייעת רפואית", StringComparison.Ordinal))
+                return UnitCheckRule.WeeklyHours;
+            return UnitCheckRule.None;
+        }
+
+        private enum UnitCheckRule
+        {
+            None,
+            WeeklyHours,
+            PositionCount
         }
 
         private sealed record EntitlementMatchCandidate(

@@ -446,22 +446,24 @@ namespace PetelAssistants.Api.Services
             var typeNames = await _shared.AssistantTypes.AsNoTracking()
                 .ToDictionaryAsync(t => t.Id, t => t.DisplayName);
 
-            var newStatusId = await _shared.Statuses.AsNoTracking()
-                .Where(s => s.Object == StatusObjects.SalaryAnomaly && s.Code == SalaryAnomalyStatusCodes.New)
-                .Select(s => s.Id)
-                .FirstOrDefaultAsync();
-            if (newStatusId == 0)
-                throw new InvalidOperationException("סטטוס חריגת שכר 'חדש' לא נמצא בטבלת הסטטוסים");
+            var statusIds = await _shared.Statuses.AsNoTracking()
+                .Where(s => s.Object == StatusObjects.DataMismatch && s.IsActive)
+                .ToDictionaryAsync(s => s.Code, s => s.Id);
+            if (!statusIds.TryGetValue(DataMismatchStatusCodes.New, out var newStatusId) ||
+                !statusIds.TryGetValue(DataMismatchStatusCodes.Void, out var voidStatusId))
+                throw new InvalidOperationException("סטטוסי אי-התאמה 'חדש' או 'בוטל' לא נמצאו בטבלת הסטטוסים");
 
-            var existing = await _context.SalaryAnomalies
-                .Where(a => a.ProcessId == process.Id)
+            var existing = await _context.DataMismatches
+                .Where(a => a.IsCurrent
+                            && a.Source == DataMismatchSources.Salary
+                            && a.SalaryProcessId == process.Id)
                 .ToListAsync();
             var existingBySalaryId = existing
                 .Where(a => a.SalaryId.HasValue)
                 .GroupBy(a => a.SalaryId!.Value)
-                .ToDictionary(g => g.Key, g => g.First());
+                .ToDictionary(g => g.Key, g => g.ToList());
 
-            var keepSalaryIds = new HashSet<int>();
+            var keepIds = new HashSet<int>();
             var now = DateTime.UtcNow;
 
             foreach (var salary in salaries)
@@ -477,35 +479,46 @@ namespace PetelAssistants.Api.Services
                 }
 
                 var reason = ResolvePrimaryReason(salary, mappedTypeId, allocationTypeId);
+                existingBySalaryId.TryGetValue(salary.Id, out var openRows);
+                openRows ??= new List<DataMismatch>();
+
                 if (reason == null)
                     continue;
 
-                keepSalaryIds.Add(salary.Id);
                 var message = BuildReasonMessage(reason, salary, mappedTypeId, allocationTypeId, typeNames);
-
-                if (existingBySalaryId.TryGetValue(salary.Id, out var row))
+                var same = openRows.FirstOrDefault(a => a.CheckCode == reason);
+                if (same != null)
                 {
-                    row.NationalId = salary.NationalId;
-                    row.DepartmentId = salary.DepartmentId;
-                    row.DepartmentName = salary.DepartmentName;
-                    row.PositionPercentage = salary.PositionPercentage;
-                    row.TotalSalary = salary.TotalSalary;
-                    row.MatchedPersonId = salary.MatchedPersonId;
-                    row.MatchedAllocationId = salary.MatchedAllocationId;
-                    row.MappedAssistantTypeId = mappedTypeId;
-                    row.AllocationAssistantTypeId = allocationTypeId;
-                    row.ReasonCode = reason;
-                    row.Message = message;
-                    row.UpdatedAt = now;
-                    row.UpdateUser = userId;
+                    same.NationalId = salary.NationalId;
+                    same.DepartmentId = salary.DepartmentId;
+                    same.DepartmentName = salary.DepartmentName;
+                    same.PositionPercentage = salary.PositionPercentage;
+                    same.TotalSalary = salary.TotalSalary;
+                    same.MatchedPersonId = salary.MatchedPersonId;
+                    same.MatchedAllocationId = salary.MatchedAllocationId;
+                    same.MappedAssistantTypeId = mappedTypeId;
+                    same.AllocationAssistantTypeId = allocationTypeId;
+                    same.Message = message;
+                    same.PeriodYear = process.PeriodYear;
+                    same.PeriodMonth = process.PeriodMonth;
+                    same.UpdatedAt = now;
+                    same.UpdateUser = userId;
+                    keepIds.Add(same.Id);
                     continue;
                 }
 
-                _context.SalaryAnomalies.Add(new SalaryAnomaly
+                _context.DataMismatches.Add(new DataMismatch
                 {
                     EntityId = process.EntityId,
-                    ProcessId = process.Id,
+                    Source = DataMismatchSources.Salary,
+                    CheckCode = reason,
+                    Message = message,
+                    PeriodYear = process.PeriodYear,
+                    PeriodMonth = process.PeriodMonth,
+                    IsCurrent = true,
+                    StatusId = newStatusId,
                     SalaryId = salary.Id,
+                    SalaryProcessId = process.Id,
                     NationalId = salary.NationalId,
                     DepartmentId = salary.DepartmentId,
                     DepartmentName = salary.DepartmentName,
@@ -515,9 +528,6 @@ namespace PetelAssistants.Api.Services
                     MatchedAllocationId = salary.MatchedAllocationId,
                     MappedAssistantTypeId = mappedTypeId,
                     AllocationAssistantTypeId = allocationTypeId,
-                    ReasonCode = reason,
-                    Message = message,
-                    StatusId = newStatusId,
                     CreatedAt = now,
                     UserId = userId,
                     UpdatedAt = now,
@@ -525,9 +535,13 @@ namespace PetelAssistants.Api.Services
                 });
             }
 
-            var stale = existing.Where(a => !a.SalaryId.HasValue || !keepSalaryIds.Contains(a.SalaryId.Value)).ToList();
-            if (stale.Count > 0)
-                _context.SalaryAnomalies.RemoveRange(stale);
+            foreach (var row in existing.Where(a => !keepIds.Contains(a.Id)))
+            {
+                row.IsCurrent = false;
+                row.StatusId = voidStatusId;
+                row.UpdatedAt = now;
+                row.UpdateUser = userId;
+            }
 
             await _context.SaveChangesAsync();
         }

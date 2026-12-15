@@ -36,7 +36,8 @@ namespace PetelAssistants.Api.Controllers
             [FromQuery] int month,
             [FromQuery] int? processId,
             [FromQuery] int? statusId,
-            [FromQuery] string? reasonCode)
+            [FromQuery] string? reasonCode,
+            [FromQuery] bool includeHistory = false)
         {
             var session = GetCurrentSession();
             if (session == null)
@@ -65,18 +66,21 @@ namespace PetelAssistants.Api.Controllers
             if (!hasSummaries && hasSalaries)
                 await _comparisonService.RebuildSalaryProcessAsync(resolvedProcessId.Value, userId);
 
-            var query = _context.SalaryAnomalies.AsNoTracking()
-                .Where(a => a.ProcessId == resolvedProcessId.Value);
+            var query = _context.DataMismatches.AsNoTracking()
+                .Where(a => a.Source == DataMismatchSources.Salary
+                            && a.SalaryProcessId == resolvedProcessId.Value);
 
             if (statusId.HasValue)
                 query = query.Where(a => a.StatusId == statusId.Value);
+            else if (!includeHistory)
+                query = query.Where(a => a.IsCurrent);
             if (!string.IsNullOrWhiteSpace(reasonCode))
-                query = query.Where(a => a.ReasonCode == reasonCode);
+                query = query.Where(a => a.CheckCode == reasonCode);
 
             var anomalies = await query.ToListAsync();
 
             var statuses = await _shared.Statuses.AsNoTracking()
-                .Where(s => s.Object == StatusObjects.SalaryAnomaly)
+                .Where(s => s.Object == StatusObjects.DataMismatch)
                 .ToDictionaryAsync(s => s.Id);
 
             var typeNames = await _shared.AssistantTypes.AsNoTracking()
@@ -104,13 +108,13 @@ namespace PetelAssistants.Api.Controllers
                     return new SalaryAnomalyDto
                     {
                         Id = a.Id,
-                        ProcessId = a.ProcessId,
+                        ProcessId = a.SalaryProcessId ?? 0,
                         SalaryId = a.SalaryId,
-                        NationalId = a.NationalId,
-                        DepartmentId = a.DepartmentId,
+                        NationalId = a.NationalId ?? "",
+                        DepartmentId = a.DepartmentId ?? "",
                         DepartmentName = a.DepartmentName,
-                        PositionPercentage = a.PositionPercentage,
-                        TotalSalary = a.TotalSalary,
+                        PositionPercentage = a.PositionPercentage ?? 0,
+                        TotalSalary = a.TotalSalary ?? 0,
                         MatchedPersonId = a.MatchedPersonId,
                         MatchedPersonName = a.MatchedPersonId.HasValue
                             ? personNames.GetValueOrDefault(a.MatchedPersonId.Value)
@@ -124,7 +128,7 @@ namespace PetelAssistants.Api.Controllers
                         AllocationAssistantTypeName = a.AllocationAssistantTypeId.HasValue
                             ? typeNames.GetValueOrDefault(a.AllocationAssistantTypeId.Value)
                             : null,
-                        ReasonCode = a.ReasonCode,
+                        ReasonCode = a.CheckCode,
                         Message = a.Message,
                         StatusId = a.StatusId,
                         StatusCode = status?.Code ?? "",
@@ -146,15 +150,18 @@ namespace PetelAssistants.Api.Controllers
 
             int? userId = int.TryParse(session.UserId, out int uid) ? uid : null;
 
-            var anomaly = await _context.SalaryAnomalies.FirstOrDefaultAsync(a => a.Id == id);
+            var anomaly = await _context.DataMismatches
+                .FirstOrDefaultAsync(a => a.Id == id && a.Source == DataMismatchSources.Salary);
             if (anomaly == null)
                 return NotFound(new { success = false, message = "חריגה לא נמצאה" });
+            if (!anomaly.IsCurrent)
+                return BadRequest(new { success = false, message = "אי-התאמה שבוטלה אינה ניתנת לעדכון" });
 
             var status = await _shared.Statuses.AsNoTracking()
                 .FirstOrDefaultAsync(s => s.Id == request.StatusId &&
-                                          s.Object == StatusObjects.SalaryAnomaly &&
+                                          s.Object == StatusObjects.DataMismatch &&
                                           s.IsActive);
-            if (status == null)
+            if (status == null || status.Code == DataMismatchStatusCodes.Void)
                 return BadRequest(new { success = false, message = "סטטוס לא תקין" });
 
             anomaly.StatusId = status.Id;

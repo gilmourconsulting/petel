@@ -21,5 +21,9 @@ namespace PetelAssistants.Api.DTOs.Meitar
         public decimal? CalculatedDifference { get; set; }
         public string? UnitDescription { get; set; }
         public int ActiveMatchCount { get; set; }
+        public int? MismatchId { get; set; }
+        public string? MismatchStatusCode { get; set; }
+        public string? MismatchMessage { get; set; }
+        public decimal? MismatchExpectedUnits { get; set; }
     }
 }
