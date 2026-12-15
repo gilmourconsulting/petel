@@ -781,6 +781,17 @@
     white-space: nowrap;
 }
 
+.data-table thead tr.column-totals th {
+    font-weight: 700;
+    cursor: default;
+    border-bottom: 1px solid var(--table-header-border);
+    padding-bottom: 4px;
+}
+
+.data-table thead tr.column-totals + tr th {
+    padding-top: 4px;
+}
+
 .data-table th.sortable {
     cursor: pointer;
     user-select: none;

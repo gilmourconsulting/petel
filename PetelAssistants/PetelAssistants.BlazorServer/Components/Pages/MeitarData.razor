@@ -245,6 +245,11 @@
 
                 @if (_activeTab == DataTab.Mutavim)
                 {
+                    var mutavimRows = FilteredItems;
+                    var mutavimCostTotal = mutavimRows.Sum(i => i.Cost ?? 0);
+                    var mutavimCalculatedTotal = mutavimRows.Sum(i => i.CalculatedAmount);
+                    var mutavimPreviousTotal = mutavimRows.Sum(i => i.PreviousCalculatedAmount ?? 0);
+                    var mutavimDifferenceTotal = mutavimRows.Sum(i => i.CalculatedDifference ?? 0);
                     @if (_items.Count > 0)
                     {
                         <div class="summary-grid" style="margin-bottom: 16px;">
@@ -256,7 +261,7 @@
                             </div>
                             <div class="summary-card">
                                 <div class="summary-info">
-                                    <div class="summary-value">@_items.Sum(i => i.CalculatedAmount).ToString("N0")</div>
+                                    <div class="summary-value">@mutavimCalculatedTotal.ToString("N2")</div>
                                     <div class="summary-label">סה"כ סכום מחושב (₪)</div>
                                 </div>
                             </div>
@@ -272,12 +277,11 @@
                     @if (_items.Count > 0)
                     {
                         <div style="margin-bottom: 12px; color: var(--text-muted); font-size: 0.9em;">
-                            מציג @FilteredItems.Count מתוך @_items.Count רשומות
-                            · סה״כ סכום מחושב: @FilteredItems.Sum(i => i.CalculatedAmount).ToString("N2")
+                            מציג @mutavimRows.Count מתוך @_items.Count רשומות
                         </div>
                     }
 
-                    @if (FilteredItems.Count == 0)
+                    @if (mutavimRows.Count == 0)
                     {
                         <div class="no-data-message">לא נמצאו נתוני מיתר לתקופה זו</div>
                     }
@@ -287,6 +291,18 @@
                             <div class="table-container">
                                 <table class="data-table">
                                     <thead>
+                                        <tr class="column-totals">
+                                            <th></th>
+                                            <th></th>
+                                            <th></th>
+                                            <th></th>
+                                            <th></th>
+                                            <th>@mutavimCostTotal.ToString("N2")</th>
+                                            <th></th>
+                                            <th>@mutavimCalculatedTotal.ToString("N2")</th>
+                                            <th>@mutavimPreviousTotal.ToString("N2")</th>
+                                            <th>@mutavimDifferenceTotal.ToString("N2")</th>
+                                        </tr>
                                         <tr>
                                             <th @onclick='() => SortTable("CalcDate")' style="cursor:pointer">
                                                 תאריך חישוב @GetSortArrow("CalcDate", _sortColumn, _sortAscending)
@@ -319,7 +335,7 @@
                                         </tr>
                                     </thead>
                                     <tbody>
-                                        @foreach (var item in FilteredItems)
+                                        @foreach (var item in mutavimRows)
                                         {
                                             <tr>
                                                 <td>@item.CalcDate.ToString("dd/MM/yyyy")</td>
@@ -342,6 +358,12 @@
                 }
                 else if (_activeTab == DataTab.Mucarim)
                 {
+                    var mucarimRows = FilteredMucarimItems;
+                    var mucarimUnitTotal = mucarimRows.Sum(i => i.UnitCount ?? 0);
+                    var mucarimCostTotal = mucarimRows.Sum(i => i.Cost ?? 0);
+                    var mucarimCalculatedTotal = mucarimRows.Sum(i => i.CalculatedAmount);
+                    var mucarimPreviousTotal = mucarimRows.Sum(i => i.PreviousCalculatedAmount ?? 0);
+                    var mucarimDifferenceTotal = mucarimRows.Sum(i => i.CalculatedDifference ?? 0);
                     @if (_mucarimItems.Count > 0)
                     {
                         <div class="summary-grid" style="margin-bottom: 16px;">
@@ -353,13 +375,13 @@
                             </div>
                             <div class="summary-card">
                                 <div class="summary-info">
-                                    <div class="summary-value">@_mucarimItems.Sum(i => i.CalculatedAmount).ToString("N0")</div>
+                                    <div class="summary-value">@mucarimCalculatedTotal.ToString("N2")</div>
                                     <div class="summary-label">סה"כ סכום מחושב (₪)</div>
                                 </div>
                             </div>
                             <div class="summary-card">
                                 <div class="summary-info">
-                                    <div class="summary-value">@_mucarimItems.Sum(i => i.CalculatedDifference ?? 0).ToString("N0")</div>
+                                    <div class="summary-value">@mucarimDifferenceTotal.ToString("N2")</div>
                                     <div class="summary-label">סה"כ הפרש / שולם (₪)</div>
                                 </div>
                             </div>
@@ -387,13 +409,11 @@
                     @if (_mucarimItems.Count > 0)
                     {
                         <div style="margin-bottom: 12px; color: var(--text-muted); font-size: 0.9em;">
-                            מציג @FilteredMucarimItems.Count מתוך @_mucarimItems.Count רשומות
-                            · סה״כ סכום מחושב: @FilteredMucarimItems.Sum(i => i.CalculatedAmount).ToString("N2")
-                            · סה״כ הפרש: @FilteredMucarimItems.Sum(i => i.CalculatedDifference ?? 0).ToString("N2")
+                            מציג @mucarimRows.Count מתוך @_mucarimItems.Count רשומות
                         </div>
                     }
 
-                    @if (FilteredMucarimItems.Count == 0)
+                    @if (mucarimRows.Count == 0)
                     {
                         <div class="no-data-message">לא נמצאו נתוני מוכרים לתקופה זו</div>
                     }
@@ -403,6 +423,24 @@
                             <div class="table-container">
                                 <table class="data-table">
                                     <thead>
+                                        <tr class="column-totals">
+                                            <th></th>
+                                            <th></th>
+                                            <th></th>
+                                            <th></th>
+                                            <th></th>
+                                            <th></th>
+                                            <th></th>
+                                            <th></th>
+                                            <th></th>
+                                            <th>@mucarimUnitTotal.ToString("N2")</th>
+                                            <th></th>
+                                            <th>@mucarimCostTotal.ToString("N2")</th>
+                                            <th>@mucarimCalculatedTotal.ToString("N2")</th>
+                                            <th>@mucarimPreviousTotal.ToString("N2")</th>
+                                            <th>@mucarimDifferenceTotal.ToString("N2")</th>
+                                            <th></th>
+                                        </tr>
                                         <tr>
                                             <th>אי-התאמה</th>
                                             <th>זכאויות</th>
@@ -443,7 +481,7 @@
                                         </tr>
                                     </thead>
                                     <tbody>
-                                        @foreach (var item in FilteredMucarimItems)
+                                        @foreach (var item in mucarimRows)
                                         {
                                             <tr>
                                                 <td>
@@ -497,6 +535,8 @@
                 }
                 else if (_activeTab == DataTab.Sharatim)
                 {
+                    var sharatimRows = FilteredSharatimItems;
+                    var sharatimClassTotal = sharatimRows.Sum(i => i.ClassCount);
                     @if (_sharatimItems.Count > 0)
                     {
                         <div class="summary-grid" style="margin-bottom: 16px;">
@@ -514,7 +554,7 @@
                             </div>
                             <div class="summary-card">
                                 <div class="summary-info">
-                                    <div class="summary-value">@_sharatimItems.Sum(i => i.ClassCount)</div>
+                                    <div class="summary-value">@sharatimClassTotal</div>
                                     <div class="summary-label">סה"כ כיתות</div>
                                 </div>
                             </div>
@@ -524,12 +564,11 @@
                     @if (_sharatimItems.Count > 0)
                     {
                         <div style="margin-bottom: 12px; color: var(--text-muted); font-size: 0.9em;">
-                            מציג @FilteredSharatimItems.Count מתוך @_sharatimItems.Count רשומות
-                            · סה״כ כיתות: @FilteredSharatimItems.Sum(i => i.ClassCount)
+                            מציג @sharatimRows.Count מתוך @_sharatimItems.Count רשומות
                         </div>
                     }
 
-                    @if (FilteredSharatimItems.Count == 0)
+                    @if (sharatimRows.Count == 0)
                     {
                         <div class="no-data-message">לא נמצאו נתוני שרתים לתקופה זו</div>
                     }
@@ -539,6 +578,14 @@
                             <div class="table-container">
                                 <table class="data-table">
                                     <thead>
+                                        <tr class="column-totals">
+                                            <th></th>
+                                            <th></th>
+                                            <th></th>
+                                            <th></th>
+                                            <th></th>
+                                            <th>@sharatimClassTotal</th>
+                                        </tr>
                                         <tr>
                                             <th @onclick='() => SortSharatimTable("CalcDate")' style="cursor:pointer">
                                                 תאריך חישוב @GetSortArrow("CalcDate", _sharatimSortColumn, _sharatimSortAscending)
@@ -559,7 +606,7 @@
                                         </tr>
                                     </thead>
                                     <tbody>
-                                        @foreach (var item in FilteredSharatimItems)
+                                        @foreach (var item in sharatimRows)
                                         {
                                             <tr>
                                                 <td>@item.CalcDate.ToString("dd/MM/yyyy")</td>
@@ -578,6 +625,12 @@
                 }
                 else
                 {
+                    var cheshbonitRows = FilteredCheshbonitItems;
+                    var cheshbonitPaidTotal = cheshbonitRows.Sum(i => i.PaidAmount ?? 0);
+                    var cheshbonitDueTotal = cheshbonitRows.Sum(i => i.TotalDue ?? 0);
+                    var cheshbonitPaymentDifferenceTotal = cheshbonitRows.Sum(i => i.PaymentDifference ?? 0);
+                    var cheshbonitDebtTotal = cheshbonitRows.Sum(i => i.DebtBalance ?? 0);
+                    var cheshbonitExecutionTotal = cheshbonitRows.Sum(i => i.MonthlyExecutionBalance ?? 0);
                     @if (_cheshbonitItems.Count > 0)
                     {
                         <div class="summary-grid" style="margin-bottom: 16px;">
@@ -589,13 +642,13 @@
                             </div>
                             <div class="summary-card">
                                 <div class="summary-info">
-                                    <div class="summary-value">@_cheshbonitItems.Sum(i => i.PaidAmount ?? 0).ToString("N0")</div>
+                                    <div class="summary-value">@cheshbonitPaidTotal.ToString("N2")</div>
                                     <div class="summary-label">סה"כ שולם</div>
                                 </div>
                             </div>
                             <div class="summary-card">
                                 <div class="summary-info">
-                                    <div class="summary-value">@_cheshbonitItems.Sum(i => i.TotalDue ?? 0).ToString("N0")</div>
+                                    <div class="summary-value">@cheshbonitDueTotal.ToString("N2")</div>
                                     <div class="summary-label">סה"כ לתשלום</div>
                                 </div>
                             </div>
@@ -611,12 +664,11 @@
                     @if (_cheshbonitItems.Count > 0)
                     {
                         <div style="margin-bottom: 12px; color: var(--text-muted); font-size: 0.9em;">
-                            מציג @FilteredCheshbonitItems.Count מתוך @_cheshbonitItems.Count רשומות
-                            · סה״כ שולם: @FilteredCheshbonitItems.Sum(i => i.PaidAmount ?? 0).ToString("N2")
+                            מציג @cheshbonitRows.Count מתוך @_cheshbonitItems.Count רשומות
                         </div>
                     }
 
-                    @if (FilteredCheshbonitItems.Count == 0)
+                    @if (cheshbonitRows.Count == 0)
                     {
                         <div class="no-data-message">לא נמצאו נתוני חשבונית לתקופה זו</div>
                     }
@@ -626,6 +678,20 @@
                             <div class="table-container">
                                 <table class="data-table">
                                     <thead>
+                                        <tr class="column-totals">
+                                            <th></th>
+                                            <th></th>
+                                            <th></th>
+                                            <th></th>
+                                            <th></th>
+                                            <th></th>
+                                            <th>@cheshbonitDueTotal.ToString("N2")</th>
+                                            <th>@cheshbonitPaidTotal.ToString("N2")</th>
+                                            <th>@cheshbonitPaymentDifferenceTotal.ToString("N2")</th>
+                                            <th>@cheshbonitDebtTotal.ToString("N2")</th>
+                                            <th>@cheshbonitExecutionTotal.ToString("N2")</th>
+                                            <th></th>
+                                        </tr>
                                         <tr>
                                             <th>קוד מוטב</th>
                                             <th @onclick='() => SortCheshbonitTable("CalcDate")' style="cursor:pointer">
@@ -658,7 +724,7 @@
                                         </tr>
                                     </thead>
                                     <tbody>
-                                        @foreach (var item in FilteredCheshbonitItems)
+                                        @foreach (var item in cheshbonitRows)
                                         {
                                             <tr>
                                                 <td>@item.BeneficiaryCode</td>

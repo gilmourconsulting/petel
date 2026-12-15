@@ -456,18 +456,18 @@
                         }
                         else
                         {
+                            var meitarMatchRows = FilteredMeitarMatches;
+                            var meitarDifferenceTotal = meitarMatchRows.Sum(r => r.CalculatedDifference ?? 0);
                             <div style="display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin-bottom: 8px; font-size: 0.9em;">
                                 <label style="display: flex; align-items: center; gap: 6px; margin: 0; white-space: nowrap;">
                                     <input type="checkbox" @bind="_meitarFilterNonZeroDifference" />
                                     רק הפרש ≠ 0
                                 </label>
                                 <span>
-                                    סה״כ הפרש (שולם לזכאות):
-                                    <strong>@FilteredMeitarMatches.Sum(r => r.CalculatedDifference ?? 0).ToString("N2")</strong>
-                                    · מציג @FilteredMeitarMatches.Count מתוך @_meitarMatches.Count שורות
+                                    מציג @meitarMatchRows.Count מתוך @_meitarMatches.Count שורות
                                 </span>
                             </div>
-                            @if (FilteredMeitarMatches.Count == 0)
+                            @if (meitarMatchRows.Count == 0)
                             {
                                 <div class="no-data-message">אין שורות העומדות בסינון</div>
                             }
@@ -477,6 +477,16 @@
                                     <div class="table-container">
                                         <table class="data-table">
                                             <thead>
+                                                <tr class="column-totals">
+                                                    <th></th>
+                                                    <th></th>
+                                                    <th></th>
+                                                    <th></th>
+                                                    <th></th>
+                                                    <th></th>
+                                                    <th></th>
+                                                    <th>@meitarDifferenceTotal.ToString("N2")</th>
+                                                </tr>
                                                 <tr>
                                                     <th>תקופה</th>
                                                     <th>תחולה</th>
@@ -489,7 +499,7 @@
                                                 </tr>
                                             </thead>
                                             <tbody>
-                                                @foreach (var row in FilteredMeitarMatches)
+                                                @foreach (var row in meitarMatchRows)
                                                 {
                                                     <tr>
                                                         <td>@row.PeriodMonth/@row.PeriodYear</td>
