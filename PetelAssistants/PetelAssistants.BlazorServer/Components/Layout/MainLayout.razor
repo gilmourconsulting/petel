@@ -1,4 +1,5 @@
 ﻿@inherits LayoutComponentBase
+@implements IDisposable
 @inject SessionStateService SessionState
 @inject NavigationManager Navigation
 @inject ApiService ApiService
@@ -62,7 +63,17 @@
         
         <!-- Main Content Area -->
         <div class="main-content" id="mainContentScroller">
-            <div id="dynamicContent">
+            <div id="dynamicContent" class="@(_contextCollapsed ? "context-buttons-collapsed" : null)">
+                <button type="button"
+                        id="contextButtonsToggle"
+                        class="context-buttons-toggle"
+                        hidden="@(!_hasContextButtons)"
+                        title="@(_contextCollapsed ? "הצג כפתורים" : "הסתר כפתורים")"
+                        aria-label="@(_contextCollapsed ? "הצג כפתורים" : "הסתר כפתורים")"
+                        aria-expanded="@(!_contextCollapsed)"
+                        @onclick="ToggleContextButtons">
+                    @(_contextCollapsed ? "‹" : "›")
+                </button>
                 @Body
             </div>
         </div>
@@ -127,6 +138,9 @@
 
     private string _topLogo = "/images/petel_logo.png";
     private string _logoStyle = "";
+    private bool _contextCollapsed;
+    private bool _hasContextButtons;
+    private DotNetObjectReference<MainLayout>? _layoutRef;
 
     protected override async Task OnInitializedAsync()
     {
@@ -370,9 +384,21 @@
         {
             // Initialize session timeout after first render
             await TimeoutService.InitializeAsync();
-            
+
+            try
+            {
+                _contextCollapsed = await JSRuntime.InvokeAsync<bool>("LayoutHelpers.getContextButtonsCollapsed");
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"Error reading context button state: {ex.Message}");
+            }
+
             // Initialize scroll recalculation observer
             await InitializeScrollObserver();
+
+            if (_contextCollapsed)
+                StateHasChanged();
         }
     }
 
@@ -380,12 +406,42 @@
     {
         try
         {
-            await JSRuntime.InvokeVoidAsync("LayoutHelpers.initializeScrollObserver");
+            _layoutRef ??= DotNetObjectReference.Create(this);
+            await JSRuntime.InvokeVoidAsync("LayoutHelpers.initializeScrollObserver", _layoutRef);
         }
         catch (Exception ex)
         {
             Console.WriteLine($"Error initializing scroll observer: {ex.Message}");
         }
+    }
+
+    private async Task ToggleContextButtons()
+    {
+        _contextCollapsed = !_contextCollapsed;
+        try
+        {
+            await JSRuntime.InvokeVoidAsync("LayoutHelpers.setContextButtonsCollapsed", _contextCollapsed);
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error saving context button state: {ex.Message}");
+        }
+    }
+
+    [JSInvokable]
+    public Task SetHasContextButtons(bool has)
+    {
+        if (_hasContextButtons == has)
+            return Task.CompletedTask;
+
+        _hasContextButtons = has;
+        return InvokeAsync(StateHasChanged);
+    }
+
+    public void Dispose()
+    {
+        _layoutRef?.Dispose();
+        _layoutRef = null;
     }
 
     // DTO for distributor response

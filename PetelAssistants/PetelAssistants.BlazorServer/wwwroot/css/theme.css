@@ -220,28 +220,15 @@
 .summary-card {
     padding: 10px !important; /* Further reduced */
     border-radius: 6px !important;
-    width: 190px !important; /* Fixed width - 25% wider than previous 150px */
-    min-width: 190px !important; /* Maintain fixed size */
-    max-width: 190px !important;
+    width: calc(190px * 2 / 3) !important;
+    min-width: calc(190px * 2 / 3) !important;
+    max-width: calc(190px * 2 / 3) !important;
 }
 
 .summary-grid {
     gap: 12px !important; /* Remove gaps between cards */
-    grid-template-columns: repeat(auto-fill, 190px) !important; /* Fixed width columns, no growth */
+    grid-template-columns: repeat(auto-fill, calc(190px * 2 / 3)) !important;
     justify-content: start !important; /* Align to start instead of stretching */
-}
-
-/* Year hub: override fixed 190px so all nav cards stay on one row */
-.year-hub-grid.summary-grid {
-    grid-template-columns: repeat(auto-fit, minmax(0, 1fr)) !important;
-    gap: 8px !important;
-    justify-content: stretch !important;
-}
-
-.year-hub-grid .summary-card {
-    width: auto !important;
-    min-width: 0 !important;
-    max-width: none !important;
 }
 
 .summary-card-wide {
@@ -252,7 +239,7 @@
 }
 
 .summary-value {
-    font-size: 1.4em !important; /* Further reduced */
+    font-size: calc(1.4em * 0.85) !important;
     margin-bottom: 2px !important;
 }
 

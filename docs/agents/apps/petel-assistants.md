@@ -478,6 +478,10 @@ PetelAssistants.BlazorServer uses **pure Blazor Server** with `@rendermode Inter
 
 **Table Excel download:** every Assistants `data-table` is wrapped in `TableExcelExport` (same client-side pattern as ATH). See [core/blazor-patterns.md](../core/blazor-patterns.md) § Generic Client-Side Excel Export.
 
+**Context button column:** the action column is 162px wide, and `.context-btn` / `.context-navigation-btn` text is 80% of `--font-size-medium`. A 36px chevron in `MainLayout` points right while the column is open and left while it is collapsed (**הסתר כפתורים** / **הצג כפתורים**); the choice is kept in `sessionStorage` for the browser session. Click-and-drag inside `.table-container` pans that table horizontally, and pans the table or the page vertically. Clicks on buttons, links, and inputs are unchanged.
+
+**Summary cards:** shared `.summary-card` width is `calc(190px * 2 / 3)` and `.summary-value` is `calc(1.4em * 0.85)`, the salaries card size. The Entitlements “לפי סוג סייעת” bar stays full width.
+
 Both projects reference the shared libraries:
 
 - `PetelAssistants.Api` → `shared/Petel.Core`

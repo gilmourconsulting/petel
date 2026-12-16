@@ -108,7 +108,7 @@
     min-width: 100px;
     height: 48px;
     border-radius: var(--border-radius);
-    font-size: var(--font-size-medium);
+    font-size: calc(var(--font-size-medium) * 0.8);
     font-weight: 600;
     cursor: pointer;
     transition: var(--button-transition);
@@ -129,7 +129,7 @@
     min-width: 100px;
     height: 48px;
     border-radius: var(--border-radius);
-    font-size: var(--font-size-medium);
+    font-size: calc(var(--font-size-medium) * 0.8);
     font-weight: 600;
     cursor: pointer;
     transition: var(--button-transition);
@@ -753,6 +753,17 @@
     border: 1px solid var(--border-color);
     border-radius: var(--border-radius);
     background: white;
+    cursor: grab;
+}
+
+.table-container.is-dragging {
+    cursor: grabbing;
+    user-select: none;
+}
+
+body.table-drag-scrolling {
+    user-select: none;
+    cursor: grabbing;
 }
 
 .data-table {

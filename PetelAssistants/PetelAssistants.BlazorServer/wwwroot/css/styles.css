@@ -244,6 +244,7 @@ html, body {
 }
 
 #dynamicContent {
+    position: relative;
     display: flex;
     flex-direction: row-reverse;
     gap: 20px;
@@ -255,18 +256,56 @@ html, body {
 /* ── Context Buttons Section ───────────────────────── */
 .context-buttons-section {
     order: 2;
-    width: 180px;
-    min-width: 180px;
-    max-width: 180px;
-    height: 260px;
+    width: 162px;
+    min-width: 162px;
+    max-width: 162px;
+    height: 284px;
     display: flex;
     flex-direction: column;
     align-items: stretch;
     justify-content: flex-start;
     gap: 18px;
-    padding: 18px 8px;
+    padding: 42px 8px 18px;
     box-sizing: border-box;
     flex-shrink: 0;
+}
+
+.context-buttons-toggle {
+    position: absolute;
+    z-index: 30;
+    width: 36px;
+    height: 36px;
+    margin: 0;
+    padding: 0;
+    border: 1px solid rgba(0, 0, 0, 0.15);
+    border-radius: var(--border-radius);
+    background: #fff;
+    color: rgba(84, 4, 87, 0.85);
+    font-family: var(--primary-font);
+    font-size: 18px;
+    font-weight: 600;
+    line-height: 1;
+    direction: ltr;
+    cursor: pointer;
+    box-sizing: border-box;
+}
+
+.context-buttons-toggle:hover {
+    background: #f3f1ef;
+}
+
+#dynamicContent.context-buttons-collapsed .context-buttons-section {
+    width: 36px;
+    min-width: 36px;
+    max-width: 36px;
+    height: 36px;
+    padding: 4px;
+    gap: 0;
+    overflow: hidden;
+}
+
+#dynamicContent.context-buttons-collapsed .context-buttons-section > * {
+    display: none;
 }
 
 /* ── Dashboard wrappers ────────────────────────────── */
@@ -438,7 +477,7 @@ html, body {
     cursor: pointer;
     width: 100%;
     min-height: 44px;
-    font-size: 15px;
+    font-size: calc(var(--font-size-medium) * 0.8);
     font-weight: 600;
     font-family: var(--primary-font);
     transition: var(--button-transition);
@@ -466,7 +505,7 @@ html, body {
     cursor: pointer;
     width: 100%;
     min-height: 44px;
-    font-size: 15px;
+    font-size: calc(var(--font-size-medium) * 0.8);
     font-weight: 600;
     font-family: var(--primary-font);
     transition: var(--button-transition);
@@ -490,7 +529,7 @@ html, body {
 /* ── Summary Cards ─────────────────────────────────── */
 .summary-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fill, 190px);
+    grid-template-columns: repeat(auto-fill, calc(190px * 2 / 3));
     gap: 12px;
     margin-bottom: 20px;
     direction: rtl;
@@ -520,29 +559,6 @@ button.summary-card {
     background: linear-gradient(135deg, #f8f9fa 0%, #e9ecef 100%);
 }
 
-.year-hub-grid.summary-grid {
-    display: grid !important;
-    grid-template-columns: repeat(auto-fit, minmax(0, 1fr)) !important;
-    gap: 8px !important;
-    width: 100% !important;
-    justify-content: stretch !important;
-}
-
-.year-hub-grid .year-hub-card.summary-card,
-.year-hub-grid .summary-card,
-.year-hub-grid button.summary-card {
-    width: auto !important;
-    min-width: 0 !important;
-    max-width: none !important;
-}
-
-.year-hub-card.summary-card {
-    min-height: 0 !important;
-    height: auto !important;
-    align-items: flex-start;
-    padding: 6px 8px !important;
-}
-
 .year-hub-card .summary-info {
     display: flex;
     flex-direction: column;
@@ -552,14 +568,12 @@ button.summary-card {
 }
 
 .year-hub-card .summary-label {
-    font-size: var(--font-size-medium) !important;
     font-weight: 600;
     margin-bottom: 0;
     color: var(--text-primary);
 }
 
 .year-hub-card .summary-value {
-    font-size: 1.15em !important;
     margin-bottom: 0 !important;
 }
 
@@ -615,26 +629,11 @@ button.summary-card {
 }
 
 .summary-value {
-    font-size: 2em;
+    font-size: calc(1.4em * 0.85);
     font-weight: 700;
     color: var(--color-secondary);
     line-height: 1;
     margin-bottom: 5px;
-}
-
-/* Salaries page: two-thirds of the shared 190px card, figures 15% smaller. */
-.salary-summary-grid.summary-grid {
-    grid-template-columns: repeat(auto-fill, calc(190px * 2 / 3)) !important;
-}
-
-.salary-summary-grid .summary-card {
-    width: calc(190px * 2 / 3) !important;
-    min-width: calc(190px * 2 / 3) !important;
-    max-width: calc(190px * 2 / 3) !important;
-}
-
-.salary-summary-grid .summary-value {
-    font-size: calc(1.4em * 0.85) !important;
 }
 
 .salary-summary-grid .summary-card-active {
