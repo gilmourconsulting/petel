@@ -59,6 +59,34 @@
         <div class="page-title-section">
             <h1 class="page-title">נתוני שכר</h1>
         </div>
+        @if (!_returnYearId.HasValue && !_returnGregorianYear.HasValue && _years.Count > 0)
+        {
+            <div style="display: flex; flex-direction: column; gap: 4px; align-items: flex-start; margin-bottom: 8px;">
+                <label style="font-size: 0.82em; font-weight: 600;">שנת לימודים</label>
+                <select class="form-control" style="min-width: 180px;"
+                        @bind="_selectedYearId" @bind:event="onchange" @bind:after="OnSchoolYearChanged">
+                    @foreach (var year in _years)
+                    {
+                        <option value="@year.Id">@year.YearName</option>
+                    }
+                </select>
+            </div>
+        }
+        @if (_schoolMonths.Count > 0)
+        {
+            <div class="salary-month-buttons analysis-month-buttons">
+                @foreach (var period in _schoolMonths)
+                {
+                    var year = period.Year;
+                    var month = period.Month;
+                    <button type="button"
+                            class="salary-month-btn @(_filterYear == year && _filterMonth == month ? "active" : null)"
+                            @onclick="() => SelectMonth(year, month)">
+                        <span class="month-name">@GetMonthAbbreviation(month)</span>
+                    </button>
+                }
+            </div>
+        }
         <div class="content-card">
             @if (_isLoading)
             {
@@ -68,107 +96,62 @@
             {
                 @if (_items.Count > 0)
                 {
-                    <div class="summary-grid" style="margin-bottom: 16px;">
+                    <div class="summary-grid salary-summary-grid" style="margin-bottom: 16px;">
                         <div class="summary-card">
                             <div class="summary-info">
-                                <div class="summary-value">@_items.Count</div>
+                                <div class="summary-value">@VisibleRows.Count</div>
                                 <div class="summary-label">סה"כ רשומות שכר</div>
                             </div>
                         </div>
                         <div class="summary-card">
                             <div class="summary-info">
-                                <div class="summary-value">@_items.Sum(i => i.TotalSalary).ToString("N0")</div>
+                                <div class="summary-value">@VisibleRows.Sum(i => i.TotalSalary).ToString("N0")</div>
                                 <div class="summary-label">סה"כ שכר (₪)</div>
                             </div>
                         </div>
                         <div class="summary-card">
                             <div class="summary-info">
-                                <div class="summary-value">@_items.Select(i => i.NationalId).Distinct().Count()</div>
-                                <div class="summary-label">ת"ז ייחודיות</div>
-                            </div>
-                        </div>
-                        <div class="summary-card summary-card-clickable" @onclick="ShowUnmatched"
-                             title="הצג רק רשומות שלא נמצאה עבורן התאמה לאדם">
-                            <div class="summary-info">
-                                <div class="summary-value">@UnmatchedItems.Count()</div>
-                                <div class="summary-label">לא קיימים בטבלת האנשים</div>
-                                <div class="summary-extra">₪ @UnmatchedItems.Sum(i => i.TotalSalary).ToString("N0")</div>
-                            </div>
-                        </div>
-                        <div class="summary-card summary-card-clickable" @onclick="ShowNoAllocation"
-                             title="הצג רק רשומות מאומתות ללא שיבוץ פעיל בתקופה">
-                            <div class="summary-info">
-                                <div class="summary-value">@NoAllocationItems.Count()</div>
-                                <div class="summary-label">מאומתים ללא שיבוץ לתקופה</div>
-                                <div class="summary-extra">₪ @NoAllocationItems.Sum(i => i.TotalSalary).ToString("N0")</div>
+                                <div class="summary-value">@VisiblePositionFte.ToString("N2")</div>
+                                <div class="summary-label">משרות</div>
                             </div>
                         </div>
                         <div class="summary-card">
                             <div class="summary-info">
-                                <div class="summary-value">@_items.Count(i => i.HasIdWarning)</div>
-                                <div class="summary-label">אזהרות ת"ז</div>
+                                <div class="summary-value">@VisibleRows.Select(i => i.NationalId).Distinct().Count()</div>
+                                <div class="summary-label">ת"ז ייחודיות</div>
+                            </div>
+                        </div>
+                        <div class="summary-card summary-card-clickable @(_filterMatched == "no" ? "summary-card-active" : null)"
+                             @onclick="ShowUnmatched"
+                             title="לא קיימים בטבלת האנשים">
+                            <div class="summary-info">
+                                <div class="summary-value">@UnmatchedItems.Count()</div>
+                                <div class="summary-label">לא מזוהים</div>
+                            </div>
+                        </div>
+                        <div class="summary-card summary-card-clickable @(_filterAllocation == "no" ? "summary-card-active" : null)"
+                             @onclick="ShowNoAllocation"
+                             title="הצג רק רשומות מאומתות ללא שיבוץ פעיל בתקופה">
+                            <div class="summary-info">
+                                <div class="summary-value">@NoAllocationItems.Count()</div>
+                                <div class="summary-label">חסרי שיבוץ</div>
                             </div>
                         </div>
                     </div>
                 }
 
-                <div class="filter-bar" style="display: flex; flex-direction: column; gap: 10px; margin-bottom: 16px;">
-                    @if (!_returnYearId.HasValue && !_returnGregorianYear.HasValue && _years.Count > 0)
-                    {
-                        <div style="display: flex; flex-direction: column; gap: 4px; align-self: flex-start;">
-                            <label style="font-size: 0.82em; font-weight: 600;">שנת לימודים</label>
-                            <select class="form-control" style="min-width: 180px;"
-                                    @bind="_selectedYearId" @bind:event="onchange" @bind:after="OnSchoolYearChanged">
-                                @foreach (var year in _years)
-                                {
-                                    <option value="@year.Id">@year.YearName</option>
-                                }
-                            </select>
-                        </div>
-                    }
-                    <div class="salary-month-buttons">
-                        @foreach (var period in _schoolMonths)
-                        {
-                            var year = period.Year;
-                            var month = period.Month;
-                            <button type="button"
-                                    class="salary-month-btn @(_filterYear == year && _filterMonth == month ? "active" : null)"
-                                    @onclick="() => SelectMonth(year, month)">
-                                <span class="month-name">@GetMonthName(month)</span>
-                                <span class="month-total">₪ @GetMonthTotal(year, month).ToString("N0")</span>
-                            </button>
-                        }
-                    </div>
-                    <div style="display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end;">
+                <div class="filter-bar" style="display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; margin-bottom: 16px;">
                     <div style="display: flex; flex-direction: column; gap: 4px;">
-                        <label style="font-size: 0.82em; font-weight: 600;">ת"ז</label>
-                        <input type="text" class="form-control" style="min-width: 140px;"
-                               @bind="_filterNationalId" @bind:event="oninput"
-                               placeholder="חיפוש ת״ז..." />
+                        <label style="font-size: 0.82em; font-weight: 600;">שם / מזהה</label>
+                        <input type="text" class="form-control" style="min-width: 180px;"
+                               @bind="_filterPerson" @bind:event="oninput"
+                               placeholder="שם, ת״ז או מזהה..." />
                     </div>
                     <div style="display: flex; flex-direction: column; gap: 4px;">
                         <label style="font-size: 0.82em; font-weight: 600;">מחלקה</label>
                         <input type="text" class="form-control" style="min-width: 140px;"
                                @bind="_filterDepartment" @bind:event="oninput"
                                placeholder="קוד או שם..." />
-                    </div>
-                    <div style="display: flex; flex-direction: column; gap: 4px;">
-                        <label style="font-size: 0.82em; font-weight: 600;">התאמה לאדם</label>
-                        <select class="form-control" style="min-width: 120px;"
-                                @bind="_filterMatched" @bind:event="onchange">
-                            <option value="">הכל</option>
-                            <option value="yes">מאומת</option>
-                            <option value="no">לא מאומת</option>
-                        </select>
-                    </div>
-                    <div style="display: flex; flex-direction: column; gap: 4px;">
-                        <label style="font-size: 0.82em; font-weight: 600;">שיבוץ לתקופה</label>
-                        <select class="form-control" style="min-width: 120px;"
-                                @bind="_filterAllocation" @bind:event="onchange">
-                            <option value="">הכל</option>
-                            <option value="yes">עם שיבוץ</option>
-                            <option value="no">ללא שיבוץ</option>
-                        </select>
                     </div>
                     <div style="display: flex; flex-direction: column; gap: 4px;">
                         <label style="font-size: 0.82em; font-weight: 600;">אזהרת ת"ז</label>
@@ -187,7 +170,6 @@
                     {
                         <button class="btn btn-secondary" style="align-self: flex-end;" @onclick="ClearClientFilters">נקה סינון</button>
                     }
-                    </div>
                 </div>
 
                 @if (_items.Count > 0)
@@ -344,38 +326,66 @@
 @if (_showAnomalyModal && _selectedAnomaly != null)
 {
     <div class="modal-overlay" @onclick="CloseAnomalyModal">
-        <div class="modal-content" @onclick:stopPropagation="true">
+        <div class="modal-content modal-large" @onclick:stopPropagation="true">
             <div class="modal-header">
                 <h3>חריגת שכר</h3>
                 <button class="modal-close" @onclick="CloseAnomalyModal">&times;</button>
             </div>
             <div class="modal-body">
-                <div class="form-group"><label>מזהה סייעת</label>
-                    <div>
-                        <EntityFocusLink Screen="@EntityFocus.AssistantsScreen"
-                                         YearId="@_selectedYearId"
-                                         Id="@_selectedAnomaly.MatchedPersonId" />
+                <div class="anomaly-detail">
+                    <div class="anomaly-detail-row">
+                        <div class="anomaly-detail-field">
+                            <label>מזהה</label>
+                            <div>
+                                <EntityFocusLink Screen="@EntityFocus.AssistantsScreen"
+                                                 YearId="@_selectedYearId"
+                                                 Id="@_selectedAnomaly.MatchedPersonId" />
+                            </div>
+                        </div>
+                        <div class="anomaly-detail-field">
+                            <label>ת"ז</label>
+                            <div>@_selectedAnomaly.NationalId</div>
+                        </div>
+                        <div class="anomaly-detail-field">
+                            <label>שם</label>
+                            <div>@(string.IsNullOrWhiteSpace(_selectedAnomaly.MatchedPersonName) ? "—" : _selectedAnomaly.MatchedPersonName)</div>
+                        </div>
+                    </div>
+                    <div class="anomaly-detail-row">
+                        <div class="anomaly-detail-field">
+                            <label>מחלקה</label>
+                            <div>@FormatDepartment(_selectedAnomaly.DepartmentId, _selectedAnomaly.DepartmentName)</div>
+                        </div>
+                        <div class="anomaly-detail-field">
+                            <label>אחוז משרה</label>
+                            <div>@_selectedAnomaly.PositionPercentage.ToString("0.##")%</div>
+                        </div>
+                        <div class="anomaly-detail-field">
+                            <label>שכר</label>
+                            <div>₪ @_selectedAnomaly.TotalSalary.ToString("N2")</div>
+                        </div>
+                    </div>
+                    <div class="anomaly-detail-row">
+                        <div class="anomaly-detail-field">
+                            <label>סוג הקצאה</label>
+                            <div>@(string.IsNullOrWhiteSpace(_selectedAnomaly.AllocationAssistantTypeName) ? "—" : _selectedAnomaly.AllocationAssistantTypeName)</div>
+                        </div>
+                        <div class="anomaly-detail-field">
+                            <label>סיבה</label>
+                            <div>@(string.IsNullOrWhiteSpace(_selectedAnomaly.Message) ? "—" : _selectedAnomaly.Message)</div>
+                        </div>
+                        <div class="anomaly-detail-field">
+                            <label>סטטוס</label>
+                            <div>@(string.IsNullOrWhiteSpace(_selectedAnomaly.StatusName) ? "—" : _selectedAnomaly.StatusName)</div>
+                        </div>
+                    </div>
+                    <div class="anomaly-detail-row anomaly-detail-note">
+                        <div class="anomaly-detail-field">
+                            <label>הערה</label>
+                            <div>@(string.IsNullOrWhiteSpace(_selectedAnomaly.Notes) ? "—" : _selectedAnomaly.Notes)</div>
+                        </div>
                     </div>
                 </div>
-                <div class="form-group"><label>ת"ז</label><div>@_selectedAnomaly.NationalId</div></div>
-                <div class="form-group">
-                    <label>מחלקה</label>
-                    <div>
-                        @_selectedAnomaly.DepartmentId
-                        @if (!string.IsNullOrEmpty(_selectedAnomaly.DepartmentName))
-                        {
-                            <span> (@_selectedAnomaly.DepartmentName)</span>
-                        }
-                    </div>
-                </div>
-                <div class="form-group"><label>% משרה</label><div>@_selectedAnomaly.PositionPercentage.ToString("N2")</div></div>
-                <div class="form-group"><label>שכר</label><div>@_selectedAnomaly.TotalSalary.ToString("N2")</div></div>
-                <div class="form-group"><label>סייעת</label><div>@(_selectedAnomaly.MatchedPersonName ?? "—")</div></div>
-                <div class="form-group"><label>סוג ממופה</label><div>@(_selectedAnomaly.MappedAssistantTypeName ?? "—")</div></div>
-                <div class="form-group"><label>סוג הקצאה</label><div>@(_selectedAnomaly.AllocationAssistantTypeName ?? "—")</div></div>
-                <div class="form-group"><label>סיבה</label><div>@_selectedAnomaly.Message</div></div>
-                <div class="form-group"><label>סטטוס</label><div>@(_selectedAnomaly.StatusName ?? "—")</div></div>
-                <div class="form-group"><label>הערה</label><div>@(string.IsNullOrWhiteSpace(_selectedAnomaly.Notes) ? "—" : _selectedAnomaly.Notes)</div></div>
             </div>
             <div class="modal-footer">
                 <button class="btn btn-secondary" @onclick="CloseAnomalyModal">סגור</button>
@@ -588,7 +598,6 @@
     private int _selectedYearId;
     private List<YearDto> _years = new();
     private List<(int Year, int Month)> _schoolMonths = new();
-    private Dictionary<(int Year, int Month), decimal> _monthTotals = new();
 
     private bool _isRechecking;
     private bool _showRecheckSummary;
@@ -612,7 +621,7 @@
 
     private int _filterYear;
     private int _filterMonth;
-    private string _filterNationalId = "";
+    private string _filterPerson = "";
     private string _filterDepartment = "";
     private string _filterMatched = "";
     private string _filterIdWarning = "";
@@ -628,58 +637,79 @@
         "יולי", "אוגוסט", "ספטמבר", "אוקטובר", "נובמבר", "דצמבר"
     };
 
+    private static readonly string[] MonthAbbreviations =
+    {
+        "", "ינו׳", "פבר׳", "מרץ", "אפר׳", "מאי", "יונ׳",
+        "יול׳", "אוג׳", "ספט׳", "אוק׳", "נוב׳", "דצמ׳"
+    };
+
     private bool HasActiveClientFilters =>
-        !string.IsNullOrWhiteSpace(_filterNationalId) ||
+        !string.IsNullOrWhiteSpace(_filterPerson) ||
         !string.IsNullOrWhiteSpace(_filterDepartment) ||
         !string.IsNullOrEmpty(_filterMatched) ||
         !string.IsNullOrEmpty(_filterIdWarning) ||
         !string.IsNullOrEmpty(_filterAllocation) ||
         _filterAnomaliesOnly;
 
+    private List<SalaryListItemDto> VisibleRows => FilteredItems;
+
+    private decimal VisiblePositionFte =>
+        VisibleRows.Sum(i => i.PositionPercentage) / 100m;
+
     private IEnumerable<SalaryListItemDto> UnmatchedItems =>
-        _items.Where(i => !i.MatchedPersonId.HasValue);
+        ApplySharedFilters(_items).Where(i => !i.MatchedPersonId.HasValue);
 
     private IEnumerable<SalaryListItemDto> NoAllocationItems =>
-        _items.Where(i => i.MatchedPersonId.HasValue && !i.HasAllocationForPeriod);
+        ApplySharedFilters(_items).Where(i => i.MatchedPersonId.HasValue && !i.HasAllocationForPeriod);
+
+    private IEnumerable<SalaryListItemDto> ApplySharedFilters(IEnumerable<SalaryListItemDto> query)
+    {
+        if (!string.IsNullOrWhiteSpace(_filterPerson))
+        {
+            var term = _filterPerson.Trim();
+            query = query.Where(i =>
+                i.NationalId.Contains(term, StringComparison.OrdinalIgnoreCase) ||
+                (!string.IsNullOrEmpty(i.MatchedPersonName) &&
+                 i.MatchedPersonName.Contains(term, StringComparison.OrdinalIgnoreCase)) ||
+                (i.MatchedPersonId.HasValue &&
+                 i.MatchedPersonId.Value.ToString().Contains(term)));
+        }
+
+        if (!string.IsNullOrWhiteSpace(_filterDepartment))
+        {
+            var term = _filterDepartment.Trim();
+            query = query.Where(i =>
+                i.DepartmentId.Contains(term, StringComparison.OrdinalIgnoreCase) ||
+                (!string.IsNullOrEmpty(i.DepartmentName) &&
+                 i.DepartmentName.Contains(term, StringComparison.OrdinalIgnoreCase)));
+        }
+
+        if (_filterIdWarning == "yes")
+            query = query.Where(i => i.HasIdWarning);
+        else if (_filterIdWarning == "no")
+            query = query.Where(i => !i.HasIdWarning);
+
+        if (_filterAnomaliesOnly)
+            query = query.Where(i => _anomaliesBySalaryId.ContainsKey(i.Id));
+
+        return query;
+    }
 
     private List<SalaryListItemDto> FilteredItems
     {
         get
         {
-            IEnumerable<SalaryListItemDto> query = _items;
-
-            if (!string.IsNullOrWhiteSpace(_filterNationalId))
-            {
-                var term = _filterNationalId.Trim();
-                query = query.Where(i => i.NationalId.Contains(term, StringComparison.OrdinalIgnoreCase));
-            }
-
-            if (!string.IsNullOrWhiteSpace(_filterDepartment))
-            {
-                var term = _filterDepartment.Trim();
-                query = query.Where(i =>
-                    i.DepartmentId.Contains(term, StringComparison.OrdinalIgnoreCase) ||
-                    (!string.IsNullOrEmpty(i.DepartmentName) &&
-                     i.DepartmentName.Contains(term, StringComparison.OrdinalIgnoreCase)));
-            }
+            IEnumerable<SalaryListItemDto> query = ApplySharedFilters(_items);
 
             if (_filterMatched == "yes")
                 query = query.Where(i => i.MatchedPersonId.HasValue);
             else if (_filterMatched == "no")
                 query = query.Where(i => !i.MatchedPersonId.HasValue);
 
-            if (_filterIdWarning == "yes")
-                query = query.Where(i => i.HasIdWarning);
-            else if (_filterIdWarning == "no")
-                query = query.Where(i => !i.HasIdWarning);
-
             if (_filterAllocation == "yes")
                 query = query.Where(i => i.MatchedPersonId.HasValue && i.HasAllocationForPeriod);
             else if (_filterAllocation == "no")
                 query = query.Where(i => i.MatchedPersonId.HasValue && !i.HasAllocationForPeriod);
-
-            if (_filterAnomaliesOnly)
-                query = query.Where(i => _anomaliesBySalaryId.ContainsKey(i.Id));
 
             query = _sortColumn switch
             {
@@ -713,7 +743,6 @@
         await LoadSchoolYearAsync();
         RebuildMonths();
         PickDefaultMonth();
-        await LoadMonthTotalsAsync();
         await LoadDataAsync();
     }
 
@@ -827,7 +856,6 @@
     {
         RebuildMonths();
         PickDefaultMonth();
-        await LoadMonthTotalsAsync();
         await LoadDataAsync();
     }
 
@@ -839,30 +867,6 @@
         _filterMonth = month;
         await LoadDataAsync(showSpinner: false);
     }
-
-    private async Task LoadMonthTotalsAsync()
-    {
-        _monthTotals = new();
-        if (_schoolMonths.Count == 0)
-            return;
-
-        try
-        {
-            var from = _schoolMonths[0];
-            var to = _schoolMonths[^1];
-            var response = await ApiService.GetAsync<ApiResponse<List<SalaryMonthTotalDto>>>(
-                $"salaries/month-totals?fromYear={from.Year}&fromMonth={from.Month}&toYear={to.Year}&toMonth={to.Month}");
-            foreach (var row in response?.Data ?? new())
-                _monthTotals[(row.PeriodYear, row.PeriodMonth)] = row.TotalSalary;
-        }
-        catch (Exception ex)
-        {
-            Console.WriteLine($"Error loading salary month totals: {ex.Message}");
-        }
-    }
-
-    private decimal GetMonthTotal(int year, int month) =>
-        _monthTotals.TryGetValue((year, month), out var total) ? total : 0;
 
     private async Task LoadDataAsync(bool showSpinner = true)
     {
@@ -897,7 +901,6 @@
 
     private async Task RefreshData()
     {
-        await LoadMonthTotalsAsync();
         await LoadDataAsync();
     }
 
@@ -1062,7 +1065,7 @@
 
     private void ClearClientFilters()
     {
-        _filterNationalId = "";
+        _filterPerson = "";
         _filterDepartment = "";
         _filterMatched = "";
         _filterIdWarning = "";
@@ -1072,12 +1075,24 @@
 
     private void ShowUnmatched()
     {
+        if (_filterMatched == "no")
+        {
+            _filterMatched = "";
+            return;
+        }
+
         _filterMatched = "no";
         _filterAllocation = "";
     }
 
     private void ShowNoAllocation()
     {
+        if (_filterAllocation == "no")
+        {
+            _filterAllocation = "";
+            return;
+        }
+
         _filterAllocation = "no";
         _filterMatched = "";
     }
@@ -1129,4 +1144,12 @@
 
     private static string GetMonthName(int month) =>
         month is >= 1 and <= 12 ? MonthNames[month] : month.ToString();
+
+    private static string GetMonthAbbreviation(int month) =>
+        month is >= 1 and <= 12 ? MonthAbbreviations[month] : month.ToString();
+
+    private static string FormatDepartment(string departmentId, string? departmentName) =>
+        string.IsNullOrWhiteSpace(departmentName)
+            ? departmentId
+            : $"{departmentName} ({departmentId})";
 }
