@@ -6,7 +6,7 @@
 @if (_isVisible)
 {
     <div class="modal-overlay" style="display: flex;">
-        <div class="modal-content" style="max-width: 800px; width: 90%;">
+        <div class="modal-content" style="max-width: 900px; width: 92%;">
             <div class="modal-header">
                 <div id="salaryUploadModalTitle">@_modalTitle</div>
                 <button class="modal-close" @onclick="CloseModal">&times;</button>
@@ -15,30 +15,39 @@
                 @if (_currentStep == UploadStep.FileSelection)
                 {
                     <div>
-                        <div class="form-group" style="display: flex; gap: 16px; flex-wrap: wrap;">
-                            <div style="flex: 1; min-width: 120px;">
-                                <label for="salaryPeriodMonth">חודש *</label>
-                                <select id="salaryPeriodMonth" class="form-control" @bind="_periodMonth">
-                                    @for (var m = 1; m <= 12; m++)
-                                    {
-                                        <option value="@m">@m</option>
-                                    }
-                                </select>
+                        <p style="margin-bottom: 12px; direction: rtl;">בחרו קבצי שכר, או תיקייה. התקופה נקראת מתוך הקובץ.</p>
+                        <div class="form-group" style="display: flex; gap: 12px; flex-wrap: wrap; direction: rtl;">
+                            <div>
+                                <InputFile id="salaryFiles" OnChange="OnFilesSelected" accept=".csv,.xls,.xlsx" multiple style="display: none;" />
+                                <button type="button" class="btn-file-select" @onclick="TriggerFilesInput">
+                                    <span>בחירת קבצים</span>
+                                </button>
                             </div>
-                            <div style="flex: 1; min-width: 120px;">
-                                <label for="salaryPeriodYear">שנה *</label>
-                                <input id="salaryPeriodYear" type="number" class="form-control" @bind="_periodYear" min="2000" max="2100" />
-                            </div>
-                        </div>
-                        <div class="form-group" style="margin-top: 12px;">
-                            <label for="salaryFile">בחר קובץ (CSV, XLS, XLSX) *</label>
-                            <div class="file-input-wrapper">
-                                <InputFile id="salaryFile" OnChange="OnFileSelected" accept=".csv,.xls,.xlsx" style="display: none;" />
-                                <button type="button" class="btn-file-select" @onclick="TriggerFileInput">
-                                    <span>@_fileNameDisplay</span>
+                            <div>
+                                <InputFile id="salaryFolder" OnChange="OnFolderSelected" multiple webkitdirectory="webkitdirectory" directory="directory" style="display: none;" />
+                                <button type="button" class="btn-file-select" @onclick="TriggerFolderInput">
+                                    <span>בחירת תיקייה</span>
                                 </button>
                             </div>
                         </div>
+                        @if (_files.Count > 0)
+                        {
+                            <div style="margin-top: 12px; direction: rtl;">
+                                <div style="font-weight: bold; margin-bottom: 6px;">@_files.Count קבצים</div>
+                                <ul style="margin: 0; padding-inline-start: 18px;">
+                                    @foreach (var file in _files)
+                                    {
+                                        <li>@file.Name</li>
+                                    }
+                                </ul>
+                            </div>
+                        }
+                        @if (_skippedNames.Count > 0)
+                        {
+                            <div style="margin-top: 10px; direction: rtl; color: #856404;">
+                                דולגו: @string.Join(", ", _skippedNames)
+                            </div>
+                        }
                         @if (!string.IsNullOrEmpty(_statusMessage))
                         {
                             <div class="upload-status upload-status-@_statusType" style="margin-top: 10px;">
@@ -51,7 +60,7 @@
                 {
                     <div>
                         <p style="margin-bottom: 10px; color: #666; direction: rtl;">
-                            תקופה: @_periodMonth/@_periodYear — התאם את עמודות הקובץ לשדות המערכת.
+                            מיפוי אחד לכל הקבצים. עמודות להתעלמות יכולות להופיע רק בחלק מהקבצים.
                         </p>
                         <div class="form-group" style="margin-bottom: 12px; direction: rtl;">
                             <label style="display: flex; align-items: center; gap: 8px; cursor: pointer;">
@@ -105,16 +114,81 @@
                 else if (_currentStep == UploadStep.ConfirmReplace)
                 {
                     <div class="upload-status upload-status-warning" style="direction: rtl;">
-                        <p style="font-weight: bold; margin-bottom: 10px;">קיימים נתוני שכר לתקופה @_periodMonth/@_periodYear</p>
-                        <p>שורות קיימות: @_existingRowCount</p>
-                        <p>סכום שכר קיים: @_existingTotalSalary.ToString("N2")</p>
-                        <p style="margin-top: 12px;">להמשיך? הנתונים הקיימים יימחקו ויוחלפו בנתונים החדשים.</p>
+                        <p style="font-weight: bold; margin-bottom: 10px;">קיימים נתוני שכר למחלקות אלה</p>
+                        <p>החלפה מוחקת רק את המחלקות ברשימה. מחלקות חדשות יתווספו.</p>
+                        <div style="max-height: 280px; overflow-y: auto; margin-top: 12px; background: white; border-radius: 8px;">
+                            <table style="width: 100%; border-collapse: collapse;">
+                                <thead>
+                                    <tr style="border-bottom: 1px solid #dee2e6;">
+                                        <th style="padding: 8px; text-align: right;">תקופה</th>
+                                        <th style="padding: 8px; text-align: right;">מחלקה</th>
+                                        <th style="padding: 8px; text-align: right;">שורות קיימות</th>
+                                        <th style="padding: 8px; text-align: right;">קבצים</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    @foreach (var conflict in _conflicts)
+                                    {
+                                        <tr style="border-bottom: 1px solid #f0f0f0;">
+                                            <td style="padding: 8px;">@conflict.PeriodMonth/@conflict.PeriodYear</td>
+                                            <td style="padding: 8px;">@FormatDepartment(conflict.DepartmentId, conflict.DepartmentName)</td>
+                                            <td style="padding: 8px;">@conflict.ExistingCount</td>
+                                            <td style="padding: 8px;">@string.Join(", ", conflict.FileNames ?? new List<string>())</td>
+                                        </tr>
+                                    }
+                                </tbody>
+                            </table>
+                        </div>
                     </div>
                 }
                 else if (_currentStep == UploadStep.UploadComplete)
                 {
-                    <div class="upload-status upload-status-@_statusType">
-                        @((MarkupString)_statusMessage.Replace("\n", "<br>"))
+                    <div style="direction: rtl;">
+                        <div class="upload-status upload-status-@_statusType" style="margin-bottom: 12px;">
+                            @((MarkupString)_statusMessage.Replace("\n", "<br>"))
+                        </div>
+                        @if (_logs.Count > 0)
+                        {
+                            <div style="max-height: 320px; overflow-y: auto; border: 1px solid #dee2e6; border-radius: 8px;">
+                                <table style="width: 100%; border-collapse: collapse;">
+                                    <thead style="position: sticky; top: 0; background: #f8f9fa;">
+                                        <tr>
+                                            <th style="padding: 8px; text-align: right;">קובץ</th>
+                                            <th style="padding: 8px; text-align: right;">תקופה</th>
+                                            <th style="padding: 8px; text-align: right;">מחלקות</th>
+                                            <th style="padding: 8px; text-align: right;">רשומות</th>
+                                            <th style="padding: 8px; text-align: right;">תאריך</th>
+                                            <th style="padding: 8px; text-align: right;">משתמש</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        @foreach (var log in _logs)
+                                        {
+                                            <tr style="border-bottom: 1px solid #f0f0f0;">
+                                                <td style="padding: 8px;">@log.FileName</td>
+                                                <td style="padding: 8px;">@log.PeriodMonth/@log.PeriodYear</td>
+                                                <td style="padding: 8px;">@log.Departments</td>
+                                                <td style="padding: 8px;">@log.RecordCount</td>
+                                                <td style="padding: 8px;">@FormatWhen(log.CreatedAt)</td>
+                                                <td style="padding: 8px;">@log.UserName</td>
+                                            </tr>
+                                        }
+                                    </tbody>
+                                </table>
+                            </div>
+                        }
+                        @if (_resultWarnings.Count > 0)
+                        {
+                            <div style="margin-top: 12px;">אזהרות: @string.Join(" | ", _resultWarnings.Take(20))</div>
+                        }
+                        @if (_resultErrors.Count > 0)
+                        {
+                            <div style="margin-top: 12px; color: #842029;">שגיאות: @string.Join(" | ", _resultErrors.Take(20))</div>
+                        }
+                        @if (_skippedNames.Count > 0)
+                        {
+                            <div style="margin-top: 12px;">קבצים שדולגו: @string.Join(", ", _skippedNames)</div>
+                        }
                     </div>
                 }
             </div>
@@ -122,8 +196,8 @@
                 @if (_currentStep == UploadStep.FileSelection)
                 {
                     <button type="button" class="btn-secondary" @onclick="CloseModal">ביטול</button>
-                    <button type="button" class="btn-primary" @onclick="HandleFileSelection" disabled="@_isProcessing">
-                        @(_isProcessing ? "מעבד..." : "המשך")
+                    <button type="button" class="btn-primary" @onclick="HandleFileSelection" disabled="@(_isProcessing || _files.Count == 0)">
+                        @(_isProcessing ? "קורא..." : "המשך")
                     </button>
                 }
                 else if (_currentStep == UploadStep.ColumnMapping)
@@ -131,14 +205,14 @@
                     <button type="button" class="btn-secondary" @onclick="CloseModal">ביטול</button>
                     <button type="button" class="btn-secondary" @onclick="BackToFileSelection">חזרה</button>
                     <button type="button" class="btn-primary" @onclick="HandleProceedToUpload" disabled="@_isProcessing">
-                        @(_isProcessing ? "בודק..." : "העלה קובץ")
+                        @(_isProcessing ? "בודק..." : "העלה קבצים")
                     </button>
                 }
                 else if (_currentStep == UploadStep.ConfirmReplace)
                 {
-                    <button type="button" class="btn-secondary" @onclick="BackToMapping" disabled="@_isProcessing">ביטול</button>
-                    <button type="button" class="btn-primary" @onclick="() => ExecuteUpload(true)" disabled="@_isProcessing">
-                        @(_isProcessing ? "מעלה..." : "המשך והחלף")
+                    <button type="button" class="btn-secondary" @onclick="BackToMappingOrFiles" disabled="@_isProcessing">ביטול</button>
+                    <button type="button" class="btn-danger" @onclick="() => ExecuteUpload(true)" disabled="@_isProcessing">
+                        @(_isProcessing ? "מעלה..." : "החלף")
                     </button>
                 }
                 else if (_currentStep == UploadStep.UploadComplete)
@@ -151,6 +225,18 @@
 }
 
 @code {
+    private const int MaxFiles = 30;
+    private const long MaxFileBytes = 10 * 1024 * 1024;
+    private static readonly string[] RequiredFields = ["national_id", "department_id", "position_percentage", "total_salary", "period"];
+    private static readonly Dictionary<string, string> RequiredLabels = new()
+    {
+        ["national_id"] = "תעודת זהות",
+        ["department_id"] = "מזהה מחלקה",
+        ["position_percentage"] = "אחוז משרה",
+        ["total_salary"] = "שכר כולל",
+        ["period"] = "תקופה"
+    };
+
     private enum UploadStep
     {
         FileSelection,
@@ -159,31 +245,36 @@
         UploadComplete
     }
 
+    private sealed class LocalFile
+    {
+        public string Name { get; set; } = string.Empty;
+        public string ContentType { get; set; } = "application/octet-stream";
+        public byte[] Content { get; set; } = Array.Empty<byte>();
+        public List<string> Headers { get; set; } = new();
+    }
+
     [Parameter] public EventCallback OnUploadComplete { get; set; }
 
     private bool _isVisible;
     private UploadStep _currentStep = UploadStep.FileSelection;
     private string _modalTitle = "העלאת קובץ שכר";
-    private string _fileNameDisplay = "לא נבחר קובץ";
     private string _statusMessage = string.Empty;
     private string _statusType = "info";
     private bool _isProcessing;
-
-    private int _periodMonth;
-    private int _periodYear;
     private bool _idIncludesCheckDigit = true;
     private bool _saveMapping;
-    private int _existingRowCount;
-    private decimal _existingTotalSalary;
+    private bool _showedMapping;
 
-    private IBrowserFile? _selectedFile;
-    private byte[]? _fileContent;
-    private string _fileContentType = string.Empty;
-    private string _fileName = string.Empty;
+    private List<LocalFile> _files = new();
+    private List<string> _skippedNames = new();
     private List<string> _fileHeaders = new();
     private Dictionary<string, string> _availableFields = new();
     private Dictionary<string, string> _columnMappings = new();
     private Dictionary<string, string>? _pendingReverseMapping;
+    private List<ConflictDto> _conflicts = new();
+    private List<LogDto> _logs = new();
+    private List<string> _resultErrors = new();
+    private List<string> _resultWarnings = new();
 
     public void Show()
     {
@@ -209,44 +300,93 @@
 
     private void ResetModal()
     {
-        var previous = DateTime.Today.AddMonths(-1);
-        _periodMonth = previous.Month;
-        _periodYear = previous.Year;
         _currentStep = UploadStep.FileSelection;
         _modalTitle = "העלאת קובץ שכר";
-        _fileNameDisplay = "לא נבחר קובץ";
         _statusMessage = string.Empty;
         _statusType = "info";
         _isProcessing = false;
         _idIncludesCheckDigit = true;
         _saveMapping = false;
-        _existingRowCount = 0;
-        _existingTotalSalary = 0;
-        _selectedFile = null;
-        _fileContent = null;
-        _fileContentType = string.Empty;
-        _fileName = string.Empty;
-        _fileHeaders.Clear();
-        _availableFields.Clear();
-        _columnMappings.Clear();
+        _showedMapping = false;
+        _files = new();
+        _skippedNames = new();
+        _fileHeaders = new();
+        _availableFields = new();
+        _columnMappings = new();
         _pendingReverseMapping = null;
+        _conflicts = new();
+        _logs = new();
+        _resultErrors = new();
+        _resultWarnings = new();
     }
 
-    private void OnFileSelected(InputFileChangeEventArgs e)
+    private async Task OnFilesSelected(InputFileChangeEventArgs e) => await LoadPickedFiles(e);
+
+    private async Task OnFolderSelected(InputFileChangeEventArgs e) => await LoadPickedFiles(e);
+
+    private async Task LoadPickedFiles(InputFileChangeEventArgs e)
     {
-        _selectedFile = e.File;
-        _fileNameDisplay = _selectedFile?.Name ?? "לא נבחר קובץ";
-        _fileName = _selectedFile?.Name ?? string.Empty;
-        _fileContentType = _selectedFile?.ContentType ?? "application/octet-stream";
-        _statusMessage = string.Empty;
+        IReadOnlyList<IBrowserFile> picked;
+        try
+        {
+            picked = e.GetMultipleFiles(MaxFiles);
+        }
+        catch (InvalidOperationException)
+        {
+            _statusMessage = $"ניתן לבחור עד {MaxFiles} קבצים";
+            _statusType = "error";
+            StateHasChanged();
+            return;
+        }
+
+        var accepted = new List<LocalFile>();
+        var skipped = new List<string>();
+        foreach (var file in picked)
+        {
+            var name = Path.GetFileName(file.Name);
+            var ext = Path.GetExtension(name).ToLowerInvariant();
+            if (ext is not ".csv" and not ".xls" and not ".xlsx")
+            {
+                skipped.Add(name);
+                continue;
+            }
+
+            if (file.Size > MaxFileBytes)
+            {
+                skipped.Add($"{name} (גדול מ-10MB)");
+                continue;
+            }
+
+            try
+            {
+                using var stream = file.OpenReadStream(MaxFileBytes);
+                using var memory = new MemoryStream();
+                await stream.CopyToAsync(memory);
+                accepted.Add(new LocalFile
+                {
+                    Name = name,
+                    ContentType = string.IsNullOrWhiteSpace(file.ContentType) ? "application/octet-stream" : file.ContentType,
+                    Content = memory.ToArray()
+                });
+            }
+            catch (Exception ex)
+            {
+                skipped.Add($"{name} ({ex.Message})");
+            }
+        }
+
+        _files = accepted;
+        _skippedNames = skipped;
+        _statusMessage = accepted.Count == 0 ? "לא נבחרו קובצי CSV או Excel" : string.Empty;
+        _statusType = accepted.Count == 0 ? "error" : "info";
         StateHasChanged();
     }
 
-    private async Task TriggerFileInput()
+    private async Task TriggerFilesInput()
     {
         try
         {
-            await JSRuntime.InvokeVoidAsync("FileUploadHelper.triggerFileInput", "salaryFile");
+            await JSRuntime.InvokeVoidAsync("FileUploadHelper.triggerFileInput", "salaryFiles");
         }
         catch (Exception ex)
         {
@@ -254,71 +394,97 @@
         }
     }
 
+    private async Task TriggerFolderInput()
+    {
+        try
+        {
+            await JSRuntime.InvokeVoidAsync("FileUploadHelper.triggerFileInput", "salaryFolder");
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error triggering folder input: {ex.Message}");
+        }
+    }
+
     private async Task HandleFileSelection()
     {
-        if (_selectedFile == null)
+        if (_files.Count == 0)
         {
-            _statusMessage = "אנא בחר קובץ";
-            _statusType = "error";
-            StateHasChanged();
-            return;
-        }
-
-        if (_periodMonth < 1 || _periodMonth > 12 || _periodYear < 2000)
-        {
-            _statusMessage = "תקופה לא תקינה";
+            _statusMessage = "אנא בחר קבצים";
             _statusType = "error";
             StateHasChanged();
             return;
         }
 
         _isProcessing = true;
-        _statusMessage = "קורא קובץ...";
+        _statusMessage = "קורא קבצים...";
         _statusType = "loading";
         StateHasChanged();
 
         try
         {
-            const long maxFileSize = 10 * 1024 * 1024;
-            using var stream = _selectedFile.OpenReadStream(maxFileSize);
-            using var memoryStream = new MemoryStream();
-            await stream.CopyToAsync(memoryStream);
-            _fileContent = memoryStream.ToArray();
-
-            using var content = new MultipartFormDataContent();
-            var fileContent = new ByteArrayContent(_fileContent);
-            fileContent.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue(_fileContentType);
-            content.Add(fileContent, "file", _fileName);
-
-            var response = await ApiService.PostMultipartAsync<PreviewResponse>(
-                "salaryfileupload/preview",
-                content);
-
-            if (response != null && response.Success)
+            using var content = BuildFileContent();
+            var response = await ApiService.PostMultipartAsync<PreviewResponse>("salaryfileupload/preview-batch", content);
+            if (response == null || !response.Success)
             {
-                _fileHeaders = response.Headers ?? new List<string>();
-                _availableFields = response.AvailableFields ?? new Dictionary<string, string>();
-
-                if (response.HasSavedMapping && response.SavedMapping != null && response.SavedMapping.Count > 0)
-                    _columnMappings = new Dictionary<string, string>(response.SavedMapping);
-                else if (response.SuggestedMappings != null)
-                    _columnMappings = new Dictionary<string, string>(response.SuggestedMappings);
-
-                _idIncludesCheckDigit = response.IdIncludesCheckDigit;
-                _saveMapping = response.HasSavedMapping;
-                _currentStep = UploadStep.ColumnMapping;
-                _modalTitle = "מיפוי עמודות שכר";
-                _statusMessage = string.Empty;
-            }
-            else
-            {
-                _statusMessage = $"❌ שגיאה: {response?.Message ?? "לא ניתן לקרוא את הקובץ"}";
+                _statusMessage = $"❌ שגיאה: {response?.Message ?? "לא ניתן לקרוא את הקבצים"}";
                 _statusType = "error";
+                return;
             }
+
+            var readable = response.Files?.Where(f => string.IsNullOrEmpty(f.Error)).ToList() ?? new List<PreviewFile>();
+            var failed = response.Files?.Where(f => !string.IsNullOrEmpty(f.Error)).ToList() ?? new List<PreviewFile>();
+            if (readable.Count == 0)
+            {
+                _statusMessage = "❌ " + string.Join("\n", failed.Select(f => $"{f.FileName}: {f.Error}"));
+                _statusType = "error";
+                return;
+            }
+
+            _files = _files.Where(file => readable.Any(r => string.Equals(r.FileName, file.Name, StringComparison.OrdinalIgnoreCase))).ToList();
+            foreach (var file in _files)
+            {
+                var match = readable.First(r => string.Equals(r.FileName, file.Name, StringComparison.OrdinalIgnoreCase));
+                file.Headers = match.Headers ?? new List<string>();
+            }
+
+            foreach (var fail in failed)
+                _skippedNames.Add($"{fail.FileName} ({fail.Error})");
+
+            _fileHeaders = response.Headers ?? new List<string>();
+            _availableFields = response.AvailableFields ?? new Dictionary<string, string>();
+            _columnMappings = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            if (response.SavedMapping != null)
+            {
+                foreach (var kvp in response.SavedMapping)
+                    _columnMappings[kvp.Key] = kvp.Value;
+            }
+            if (response.SuggestedMappings != null)
+            {
+                foreach (var kvp in response.SuggestedMappings)
+                {
+                    if (!_columnMappings.ContainsKey(kvp.Key))
+                        _columnMappings[kvp.Key] = kvp.Value;
+                }
+            }
+
+            _idIncludesCheckDigit = response.IdIncludesCheckDigit;
+            _saveMapping = response.HasSavedMapping;
+            _statusMessage = string.Empty;
+
+            if (response.MappingComplete)
+            {
+                await ExecuteUpload(false);
+                return;
+            }
+
+            _showedMapping = true;
+            _currentStep = UploadStep.ColumnMapping;
+            _modalTitle = "מיפוי עמודות שכר";
         }
         catch (Exception ex)
         {
-            _statusMessage = $"❌ שגיאה בקריאת הקובץ: {ex.Message}";
+            _statusMessage = $"❌ שגיאה בקריאת הקבצים: {ex.Message}";
             _statusType = "error";
         }
         finally
@@ -336,63 +502,51 @@
         StateHasChanged();
     }
 
-    private void BackToMapping()
+    private void BackToMappingOrFiles()
     {
-        _currentStep = UploadStep.ColumnMapping;
-        _modalTitle = "מיפוי עמודות שכר";
+        if (_showedMapping)
+        {
+            _currentStep = UploadStep.ColumnMapping;
+            _modalTitle = "מיפוי עמודות שכר";
+        }
+        else
+        {
+            _currentStep = UploadStep.FileSelection;
+            _modalTitle = "העלאת קובץ שכר";
+        }
+
         _statusMessage = string.Empty;
         StateHasChanged();
     }
 
     private async Task HandleProceedToUpload()
     {
-        if (_fileContent == null)
-        {
-            _statusMessage = "לא נבחר קובץ";
-            _statusType = "error";
-            StateHasChanged();
-            return;
-        }
-
         var reverseMapping = BuildReverseMapping();
         if (reverseMapping == null)
             return;
 
-        _pendingReverseMapping = reverseMapping;
-        _isProcessing = true;
-        _statusMessage = "בודק תקופה...";
-        _statusType = "loading";
-        StateHasChanged();
-
-        try
+        var missing = new List<string>();
+        foreach (var file in _files)
         {
-            var period = await ApiService.GetAsync<PeriodExistsResponse>(
-                $"salaryfileupload/period-exists?year={_periodYear}&month={_periodMonth}");
-
-            if (period?.Success == true && period.Exists)
+            foreach (var field in RequiredFields)
             {
-                _existingRowCount = period.RowCount;
-                _existingTotalSalary = period.TotalSalary;
-                _currentStep = UploadStep.ConfirmReplace;
-                _modalTitle = "אישור החלפת נתונים";
-                _statusMessage = string.Empty;
-            }
-            else
-            {
-                await ExecuteUpload(false);
-                return;
+                if (!reverseMapping.TryGetValue(field, out var header))
+                    continue;
+                if (!file.Headers.Any(h => string.Equals(h, header, StringComparison.OrdinalIgnoreCase)))
+                    missing.Add($"{file.Name}: חסרה עמודה {RequiredLabels[field]}");
             }
         }
-        catch (Exception ex)
+
+        if (missing.Count > 0)
         {
-            _statusMessage = $"❌ שגיאה בבדיקת תקופה: {ex.Message}";
+            _statusMessage = "❌ " + string.Join("\n", missing.Distinct());
             _statusType = "error";
-        }
-        finally
-        {
-            _isProcessing = false;
             StateHasChanged();
+            return;
         }
+
+        _pendingReverseMapping = reverseMapping;
+        await ExecuteUpload(false);
     }
 
     private Dictionary<string, string>? BuildReverseMapping()
@@ -400,33 +554,31 @@
         var reverseMapping = new Dictionary<string, string>();
         foreach (var kvp in _columnMappings)
         {
-            if (!string.IsNullOrEmpty(kvp.Value) && kvp.Value != "ignore")
+            if (string.IsNullOrEmpty(kvp.Value))
+                continue;
+
+            if (kvp.Value == "ignore")
             {
-                if (reverseMapping.ContainsKey(kvp.Value))
-                {
-                    _statusMessage = "❌ שגיאה: אותו שדה מערכת ממופה ליותר מעמודת קובץ אחת";
-                    _statusType = "error";
-                    StateHasChanged();
-                    return null;
-                }
-                reverseMapping[kvp.Value] = kvp.Key;
+                reverseMapping["ignore:" + kvp.Key] = kvp.Key;
+                continue;
             }
+
+            if (reverseMapping.ContainsKey(kvp.Value))
+            {
+                _statusMessage = "❌ שגיאה: אותו שדה מערכת ממופה ליותר מעמודת קובץ אחת";
+                _statusType = "error";
+                StateHasChanged();
+                return null;
+            }
+
+            reverseMapping[kvp.Value] = kvp.Key;
         }
 
-        string[] required = ["national_id", "department_id", "position_percentage", "total_salary"];
-        var labels = new Dictionary<string, string>
-        {
-            ["national_id"] = "תעודת זהות",
-            ["department_id"] = "מזהה מחלקה",
-            ["position_percentage"] = "אחוז משרה",
-            ["total_salary"] = "שכר כולל"
-        };
-
-        foreach (var field in required)
+        foreach (var field in RequiredFields)
         {
             if (!reverseMapping.ContainsKey(field))
             {
-                _statusMessage = $"❌ שגיאה: יש למפות את השדה {labels[field]}";
+                _statusMessage = $"❌ שגיאה: יש למפות את השדה {RequiredLabels[field]}";
                 _statusType = "error";
                 StateHasChanged();
                 return null;
@@ -436,86 +588,72 @@
         return reverseMapping;
     }
 
-    private async Task ExecuteUpload(bool replaceExisting)
+    private async Task ExecuteUpload(bool replaceConfirmed)
     {
-        if (_fileContent == null || _pendingReverseMapping == null)
+        if (_pendingReverseMapping == null)
         {
-            _statusMessage = "לא נבחר קובץ";
-            _statusType = "error";
-            StateHasChanged();
-            return;
+            _pendingReverseMapping = BuildReverseMapping();
+            if (_pendingReverseMapping == null)
+                return;
         }
 
         _isProcessing = true;
-        _statusMessage = "מעלה קובץ...";
+        _statusMessage = replaceConfirmed ? "מעלה קבצים..." : "בודק נתונים קיימים...";
         _statusType = "loading";
         StateHasChanged();
 
         try
         {
-            using var content = new MultipartFormDataContent();
-            var fileContent = new ByteArrayContent(_fileContent);
-            fileContent.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue(_fileContentType);
-            content.Add(fileContent, "file", _fileName);
+            using var content = BuildFileContent();
             content.Add(new StringContent(System.Text.Json.JsonSerializer.Serialize(_pendingReverseMapping)), "mappingJson");
-            content.Add(new StringContent(_periodYear.ToString()), "periodYear");
-            content.Add(new StringContent(_periodMonth.ToString()), "periodMonth");
-            content.Add(new StringContent(replaceExisting ? "true" : "false"), "replaceExisting");
+            content.Add(new StringContent(replaceConfirmed ? "true" : "false"), "replaceConfirmed");
             content.Add(new StringContent(_idIncludesCheckDigit ? "true" : "false"), "idIncludesCheckDigit");
             content.Add(new StringContent(_saveMapping ? "true" : "false"), "saveMapping");
 
-            var response = await ApiService.PostMultipartAsync<UploadResponse>(
-                "salaryfileupload/upload",
-                content);
-
-            if (response != null && response.Success)
+            var response = await ApiService.PostMultipartAsync<BatchUploadResponse>("salaryfileupload/upload-batch", content);
+            if (response == null)
             {
-                var summaryMessage = $"✅ הקובץ עובד בהצלחה!<br><br>" +
-                    $"📅 תקופה: {_periodMonth}/{_periodYear}<br>" +
-                    $"➕ שורות: {response.Created}<br>" +
-                    $"💰 סכום שכר: {response.TotalSalarySum:N2}<br>";
-
-                if (response.Warnings > 0)
-                {
-                    summaryMessage += $"<br>⚠️ אזהרות ת.ז: {response.Warnings}";
-                    if (response.Details?.WarningList != null && response.Details.WarningList.Any())
-                    {
-                        var items = string.Join("", response.Details.WarningList.Take(50).Select(e =>
-                            $"<div style='padding: 8px; border-bottom: 1px solid #f0f0f0; background: #fff3cd;'>{e}</div>"));
-                        summaryMessage += $"<br><br><div style='font-weight: bold; margin-bottom: 10px;'>רשימת אזהרות:</div>" +
-                            $"<div style='max-height: 200px; overflow-y: auto; border: 1px solid #dee2e6; border-radius: 8px; background: white; direction: rtl;'>{items}</div>";
-                    }
-                }
-
-                if (response.Errors > 0)
-                {
-                    summaryMessage += $"<br><br>❌ שגיאות: {response.Errors}";
-                    if (response.Details?.ErrorList != null && response.Details.ErrorList.Any())
-                    {
-                        var items = string.Join("", response.Details.ErrorList.Take(50).Select(e =>
-                            $"<div style='padding: 8px; border-bottom: 1px solid #f0f0f0; background: #f8d7da;'>{e}</div>"));
-                        summaryMessage += $"<br><br><div style='font-weight: bold; margin-bottom: 10px;'>רשימת שגיאות:</div>" +
-                            $"<div style='max-height: 200px; overflow-y: auto; border: 1px solid #dee2e6; border-radius: 8px; background: white; direction: rtl;'>{items}</div>";
-                    }
-                }
-
-                _statusMessage = summaryMessage;
-                _statusType = "success";
-                _currentStep = UploadStep.UploadComplete;
-                _modalTitle = "סיכום העלאת שכר";
-            }
-            else
-            {
-                _statusMessage = $"❌ שגיאה: {response?.Message ?? "העלאת הקובץ נכשלה"}";
+                _statusMessage = "❌ העלאת הקבצים נכשלה";
                 _statusType = "error";
-                _currentStep = UploadStep.ColumnMapping;
+                if (_showedMapping)
+                    _currentStep = UploadStep.ColumnMapping;
+                return;
             }
+
+            if (response.NeedsConfirmation)
+            {
+                _conflicts = response.Conflicts ?? new List<ConflictDto>();
+                _currentStep = UploadStep.ConfirmReplace;
+                _modalTitle = "החלפת מחלקות קיימות";
+                _statusMessage = string.Empty;
+                return;
+            }
+
+            if (!response.Success)
+            {
+                _statusMessage = "❌ " + (response.Message ?? "העלאת הקבצים נכשלה");
+                if (response.Errors != null && response.Errors.Count > 0)
+                    _statusMessage += "\n" + string.Join("\n", response.Errors.Take(20));
+                _statusType = "error";
+                if (_showedMapping)
+                    _currentStep = UploadStep.ColumnMapping;
+                return;
+            }
+
+            _logs = response.Logs ?? new List<LogDto>();
+            _resultErrors = response.Errors ?? new List<string>();
+            _resultWarnings = response.Warnings ?? new List<string>();
+            _statusMessage = $"✅ הועלו {response.Created} שורות";
+            _statusType = _resultErrors.Count > 0 ? "warning" : "success";
+            _currentStep = UploadStep.UploadComplete;
+            _modalTitle = "סיכום העלאת שכר";
         }
         catch (Exception ex)
         {
-            _statusMessage = $"❌ שגיאה בהעלאת הקובץ: {ex.Message}";
+            _statusMessage = $"❌ שגיאה בהעלאת הקבצים: {ex.Message}";
             _statusType = "error";
-            _currentStep = UploadStep.ColumnMapping;
+            if (_showedMapping)
+                _currentStep = UploadStep.ColumnMapping;
         }
         finally
         {
@@ -524,8 +662,21 @@
         }
     }
 
+    private MultipartFormDataContent BuildFileContent()
+    {
+        var content = new MultipartFormDataContent();
+        foreach (var file in _files)
+        {
+            var bytes = new ByteArrayContent(file.Content);
+            bytes.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue(file.ContentType);
+            content.Add(bytes, "files", file.Name);
+        }
+
+        return content;
+    }
+
     private string GetMappingValue(string header) =>
-        _columnMappings.GetValueOrDefault(header, string.Empty);
+        _columnMappings.TryGetValue(header, out var value) ? value : string.Empty;
 
     private void UpdateMapping(string header, string? systemField)
     {
@@ -535,40 +686,66 @@
             _columnMappings[header] = systemField;
     }
 
+    private static string FormatDepartment(string? id, string? name) =>
+        string.IsNullOrWhiteSpace(name) ? id ?? string.Empty : $"{id} {name}";
+
+    private static string FormatWhen(DateTime value)
+    {
+        var local = value.Kind == DateTimeKind.Utc ? value.ToLocalTime() : value;
+        return local.ToString("dd/MM/yyyy HH:mm");
+    }
+
     private class PreviewResponse
     {
         public bool Success { get; set; }
         public string? Message { get; set; }
         public List<string>? Headers { get; set; }
+        public List<PreviewFile>? Files { get; set; }
         public Dictionary<string, string>? AvailableFields { get; set; }
         public Dictionary<string, string>? SuggestedMappings { get; set; }
         public Dictionary<string, string>? SavedMapping { get; set; }
+        public bool MappingComplete { get; set; }
         public bool IdIncludesCheckDigit { get; set; } = true;
         public bool HasSavedMapping { get; set; }
     }
 
-    private class PeriodExistsResponse
+    private class PreviewFile
     {
-        public bool Success { get; set; }
-        public bool Exists { get; set; }
-        public int RowCount { get; set; }
-        public decimal TotalSalary { get; set; }
+        public string FileName { get; set; } = string.Empty;
+        public List<string>? Headers { get; set; }
+        public string? Error { get; set; }
     }
 
-    private class UploadResponse
+    private class BatchUploadResponse
     {
         public bool Success { get; set; }
         public string? Message { get; set; }
+        public bool NeedsConfirmation { get; set; }
         public int Created { get; set; }
-        public int Errors { get; set; }
-        public int Warnings { get; set; }
-        public decimal TotalSalarySum { get; set; }
-        public UploadDetails? Details { get; set; }
+        public List<ConflictDto>? Conflicts { get; set; }
+        public List<LogDto>? Logs { get; set; }
+        public List<string>? Errors { get; set; }
+        public List<string>? Warnings { get; set; }
     }
 
-    private class UploadDetails
+    private class ConflictDto
     {
-        public List<string>? ErrorList { get; set; }
-        public List<string>? WarningList { get; set; }
+        public int PeriodYear { get; set; }
+        public int PeriodMonth { get; set; }
+        public string? DepartmentId { get; set; }
+        public string? DepartmentName { get; set; }
+        public int ExistingCount { get; set; }
+        public List<string>? FileNames { get; set; }
+    }
+
+    private class LogDto
+    {
+        public string FileName { get; set; } = string.Empty;
+        public int PeriodYear { get; set; }
+        public int PeriodMonth { get; set; }
+        public string Departments { get; set; } = string.Empty;
+        public int RecordCount { get; set; }
+        public DateTime CreatedAt { get; set; }
+        public string UserName { get; set; } = string.Empty;
     }
 }
