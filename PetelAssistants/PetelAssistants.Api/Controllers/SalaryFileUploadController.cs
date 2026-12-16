@@ -152,6 +152,16 @@ namespace PetelAssistants.Api.Controllers
                     {
                         if (string.IsNullOrWhiteSpace(kvp.Value))
                             continue;
+
+                        if (SalaryFileProcessor.IsIgnoreMappingKey(kvp.Key))
+                        {
+                            var matchedHeader = headers.FirstOrDefault(h =>
+                                string.Equals(h, kvp.Value, StringComparison.OrdinalIgnoreCase));
+                            if (matchedHeader != null)
+                                defaultColumnMappings[matchedHeader] = SalaryFileProcessor.IgnoreField;
+                            continue;
+                        }
+
                         if (headers.Any(h => string.Equals(h, kvp.Value, StringComparison.OrdinalIgnoreCase)))
                             defaultColumnMappings[kvp.Value] = kvp.Key;
                     }
@@ -197,6 +207,9 @@ namespace PetelAssistants.Api.Controllers
             if (request.PeriodMonth < 1 || request.PeriodMonth > 12)
                 return BadRequest(new { success = false, message = "חודש לא תקין" });
 
+            if (request.ReplaceExisting && request.AppendExisting)
+                return BadRequest(new { success = false, message = "לא ניתן גם להחליף וגם להוסיף" });
+
             Dictionary<string, string>? mapping;
             try
             {
@@ -230,6 +243,7 @@ namespace PetelAssistants.Api.Controllers
                     request.PeriodYear,
                     request.PeriodMonth,
                     request.ReplaceExisting,
+                    request.AppendExisting,
                     request.IdIncludesCheckDigit,
                     request.File.FileName,
                     rows);
@@ -267,6 +281,235 @@ namespace PetelAssistants.Api.Controllers
             {
                 _logger.LogError(ex, "Error uploading salary file");
                 return StatusCode(500, new { success = false, message = "שגיאה בעיבוד הקובץ: " + ex.Message });
+            }
+        }
+
+        [HttpPost("preview-batch")]
+        [Consumes("multipart/form-data")]
+        [RequestSizeLimit(300_000_000)]
+        [RequestFormLimits(MultipartBodyLengthLimit = 300_000_000)]
+        public async Task<IActionResult> PreviewBatch([FromForm] SalaryBatchPreviewRequest request)
+        {
+            var session = GetCurrentSession();
+            if (session == null)
+                return Unauthorized(new { success = false, message = "נדרש אימות" });
+
+            var files = request.Files?.Where(f => f != null && f.Length > 0).ToList() ?? new List<IFormFile>();
+            if (files.Count == 0)
+                return BadRequest(new { success = false, message = "לא הועלו קבצים" });
+            if (files.Count > SalaryFileProcessor.MaxBatchFiles)
+                return BadRequest(new { success = false, message = $"ניתן להעלות עד {SalaryFileProcessor.MaxBatchFiles} קבצים" });
+
+            try
+            {
+                var saved = await _processor.GetSavedMappingAsync();
+                Dictionary<string, string>? savedMapping = null;
+                if (saved != null)
+                {
+                    try
+                    {
+                        savedMapping = JsonSerializer.Deserialize<Dictionary<string, string>>(saved.MappingJson);
+                    }
+                    catch (JsonException)
+                    {
+                        savedMapping = null;
+                    }
+                }
+
+                var filePreviews = new List<SalaryBatchFilePreview>();
+                var union = new List<string>();
+                foreach (var file in files)
+                {
+                    var preview = new SalaryBatchFilePreview { FileName = Path.GetFileName(file.FileName) };
+                    if (file.Length > SalaryFileProcessor.MaxFileBytes)
+                    {
+                        preview.Error = "הקובץ גדול מ-10MB";
+                        filePreviews.Add(preview);
+                        continue;
+                    }
+
+                    try
+                    {
+                        preview.Headers = _processor.ReadHeaders(file);
+                        if (preview.Headers.Count == 0)
+                            preview.Error = "לא נמצאו כותרות בקובץ או הקובץ ריק";
+                    }
+                    catch (InvalidOperationException ex)
+                    {
+                        preview.Error = ex.Message;
+                    }
+
+                    if (preview.Error == null)
+                    {
+                        preview.MissingFields = SalaryFileProcessor.MissingRequiredFieldLabels(preview.Headers, savedMapping);
+                        foreach (var header in preview.Headers)
+                        {
+                            if (!union.Any(h => string.Equals(h, header, StringComparison.OrdinalIgnoreCase)))
+                                union.Add(header);
+                        }
+                    }
+
+                    filePreviews.Add(preview);
+                }
+
+                var suggested = SalaryFileProcessor.GenerateSuggestedMappings(union);
+                Dictionary<string, string>? defaultColumnMappings = null;
+                var unmapped = new List<string>();
+                if (savedMapping != null)
+                {
+                    defaultColumnMappings = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+                    foreach (var kvp in savedMapping)
+                    {
+                        if (string.IsNullOrWhiteSpace(kvp.Value))
+                            continue;
+
+                        if (SalaryFileProcessor.IsIgnoreMappingKey(kvp.Key))
+                        {
+                            var matchedHeader = union.FirstOrDefault(h =>
+                                string.Equals(h, kvp.Value, StringComparison.OrdinalIgnoreCase));
+                            if (matchedHeader != null)
+                                defaultColumnMappings[matchedHeader] = SalaryFileProcessor.IgnoreField;
+                            continue;
+                        }
+
+                        var header = union.FirstOrDefault(h =>
+                            string.Equals(h, kvp.Value, StringComparison.OrdinalIgnoreCase));
+                        if (header != null)
+                            defaultColumnMappings[header] = kvp.Key;
+                    }
+                }
+
+                foreach (var header in union)
+                {
+                    var covered = defaultColumnMappings != null &&
+                                  defaultColumnMappings.Keys.Any(h => string.Equals(h, header, StringComparison.OrdinalIgnoreCase));
+                    if (!covered)
+                        unmapped.Add(header);
+                }
+
+                var readable = filePreviews.Where(f => f.Error == null).ToList();
+                var mappingComplete = savedMapping != null &&
+                                      unmapped.Count == 0 &&
+                                      readable.Count > 0 &&
+                                      readable.All(f => f.MissingFields.Count == 0);
+
+                return Ok(new
+                {
+                    success = true,
+                    headers = union,
+                    files = filePreviews,
+                    suggestedMappings = suggested,
+                    availableFields = SalaryFileProcessor.GetAvailableFields(),
+                    savedMapping = defaultColumnMappings,
+                    unmappedHeaders = unmapped,
+                    mappingComplete,
+                    idIncludesCheckDigit = saved?.IdIncludesCheckDigit ?? true,
+                    hasSavedMapping = savedMapping != null
+                });
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Error previewing salary batch");
+                return StatusCode(500, new { success = false, message = "שגיאה בקריאת הקבצים: " + ex.Message });
+            }
+        }
+
+        [HttpPost("upload-batch")]
+        [Consumes("multipart/form-data")]
+        [RequestSizeLimit(300_000_000)]
+        [RequestFormLimits(MultipartBodyLengthLimit = 300_000_000)]
+        public async Task<IActionResult> UploadBatch([FromForm] SalaryBatchUploadRequest request)
+        {
+            var session = GetCurrentSession();
+            if (session == null)
+                return Unauthorized(new { success = false, message = "נדרש אימות" });
+
+            if (!int.TryParse(session.EntityId, out int entityId))
+                return BadRequest(new { success = false, message = "מזהה רשות לא תקין" });
+
+            var files = request.Files?.Where(f => f != null && f.Length > 0).ToList() ?? new List<IFormFile>();
+            if (files.Count == 0)
+                return BadRequest(new { success = false, message = "לא הועלו קבצים" });
+            if (files.Count > SalaryFileProcessor.MaxBatchFiles)
+                return BadRequest(new { success = false, message = $"ניתן להעלות עד {SalaryFileProcessor.MaxBatchFiles} קבצים" });
+
+            Dictionary<string, string>? mapping;
+            try
+            {
+                mapping = string.IsNullOrWhiteSpace(request.MappingJson)
+                    ? null
+                    : JsonSerializer.Deserialize<Dictionary<string, string>>(request.MappingJson);
+            }
+            catch (JsonException)
+            {
+                return BadRequest(new { success = false, message = "מיפוי עמודות לא תקין" });
+            }
+
+            if (mapping == null || mapping.Count == 0)
+                return BadRequest(new { success = false, message = "יש לספק מיפוי עמודות" });
+
+            var mappingError = SalaryFileProcessor.ValidateBatchMapping(mapping);
+            if (mappingError != null)
+                return BadRequest(new { success = false, message = mappingError });
+
+            int? userId = int.TryParse(session.UserId, out int uid) ? uid : null;
+
+            try
+            {
+                var result = await _processor.ProcessBatchAsync(
+                    entityId,
+                    userId,
+                    files,
+                    mapping,
+                    request.ReplaceConfirmed,
+                    request.IdIncludesCheckDigit);
+
+                if (result.NeedsConfirmation)
+                {
+                    return Conflict(new
+                    {
+                        success = false,
+                        needsConfirmation = true,
+                        message = "קיימים נתוני שכר למחלקות בתקופה. לאשר החלפה?",
+                        conflicts = result.Conflicts,
+                        errors = result.Errors,
+                        warnings = result.Warnings
+                    });
+                }
+
+                if (result.Created == 0 && result.Logs.Count == 0)
+                {
+                    return BadRequest(new
+                    {
+                        success = false,
+                        message = result.Errors.FirstOrDefault() ?? "לא נמצאו שורות נתונים בקובץ",
+                        errors = result.Errors,
+                        warnings = result.Warnings
+                    });
+                }
+
+                if (request.SaveMapping)
+                    await _processor.SaveMappingAsync(entityId, userId, mapping, request.IdIncludesCheckDigit);
+
+                return Ok(new
+                {
+                    success = true,
+                    message = "הקבצים עובדו",
+                    created = result.Created,
+                    logs = result.Logs,
+                    errors = result.Errors,
+                    warnings = result.Warnings,
+                    userName = result.UserName
+                });
+            }
+            catch (InvalidOperationException ex)
+            {
+                return BadRequest(new { success = false, message = ex.Message });
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Error uploading salary batch");
+                return StatusCode(500, new { success = false, message = "שגיאה בעיבוד הקבצים: " + ex.Message });
             }
         }
     }

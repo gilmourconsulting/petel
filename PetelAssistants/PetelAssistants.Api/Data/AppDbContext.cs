@@ -33,6 +33,7 @@ namespace PetelAssistants.Api.Data
         public DbSet<Entitlement>            Entitlements           { get; set; }
         public DbSet<EntitlementAllocation>  EntitlementAllocations { get; set; }
         public DbSet<SalaryUploadProcess>    SalaryUploadProcesses  { get; set; }
+        public DbSet<SalaryUploadFileLog>    SalaryUploadFileLogs   { get; set; }
         public DbSet<Salary>                 Salaries               { get; set; }
         public DbSet<SalaryUploadWarning>    SalaryUploadWarnings   { get; set; }
         public DbSet<SalaryFieldMapping>     SalaryFieldMappings    { get; set; }
@@ -366,6 +367,26 @@ namespace PetelAssistants.Api.Data
                     .OnDelete(DeleteBehavior.Cascade);
 
                 entity.HasQueryFilter(w => _tenantContext.EntityId != 0 && w.EntityId == _tenantContext.EntityId);
+            });
+
+            modelBuilder.Entity<SalaryUploadFileLog>(entity =>
+            {
+                entity.ToTable("salary_upload_file_logs");
+                entity.HasKey(e => e.Id);
+                entity.HasIndex(e => e.EntityId);
+                entity.HasIndex(e => e.ProcessId);
+
+                entity.HasOne(e => e.Process)
+                    .WithMany()
+                    .HasForeignKey(e => e.ProcessId)
+                    .OnDelete(DeleteBehavior.Cascade);
+
+                entity.HasOne(e => e.User)
+                    .WithMany()
+                    .HasForeignKey(e => e.UserId)
+                    .OnDelete(DeleteBehavior.SetNull);
+
+                entity.HasQueryFilter(e => _tenantContext.EntityId != 0 && e.EntityId == _tenantContext.EntityId);
             });
 
             modelBuilder.Entity<SalaryFieldMapping>(entity =>

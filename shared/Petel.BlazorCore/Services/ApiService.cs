@@ -602,7 +602,29 @@ namespace Petel.BlazorCore.Services
                     );
                 }
 
-                response.EnsureSuccessStatusCode();
+                if (!response.IsSuccessStatusCode)
+                {
+                    var errorContent = await response.Content.ReadAsStringAsync();
+                    if (!string.IsNullOrWhiteSpace(errorContent))
+                    {
+                        try
+                        {
+                            var errorResponse = JsonSerializer.Deserialize<T>(errorContent, _jsonOptions);
+                            if (errorResponse != null)
+                                return errorResponse;
+                        }
+                        catch (JsonException)
+                        {
+                            // fall through to exception
+                        }
+                    }
+
+                    throw new HttpStatusException(
+                        response.StatusCode,
+                        $"Request failed: {response.StatusCode}",
+                        errorContent);
+                }
+
                 return await response.Content.ReadFromJsonAsync<T>(_jsonOptions);
             }
             catch (ObjectDisposedException ex)

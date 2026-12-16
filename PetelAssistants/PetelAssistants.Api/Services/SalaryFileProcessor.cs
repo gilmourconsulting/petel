@@ -9,21 +9,30 @@ using PetelAssistants.Api.Models;
 
 namespace PetelAssistants.Api.Services
 {
-    public class SalaryFileProcessor
+    public partial class SalaryFileProcessor
     {
+        public const int MaxBatchFiles = 30;
+        public const long MaxFileBytes = 10 * 1024 * 1024;
+
         private readonly AssistDbContext _context;
+        private readonly SharedDbContext _shared;
         private readonly MonthlyImportComparisonService _comparisonService;
         private readonly ILogger<SalaryFileProcessor> _logger;
 
         public SalaryFileProcessor(
             AssistDbContext context,
+            SharedDbContext shared,
             MonthlyImportComparisonService comparisonService,
             ILogger<SalaryFileProcessor> logger)
         {
             _context = context;
+            _shared = shared;
             _comparisonService = comparisonService;
             _logger = logger;
         }
+
+        public const string IgnoreField = "ignore";
+        public const string IgnoreKeyPrefix = "ignore:";
 
         public static Dictionary<string, string> GetAvailableFields() => new()
         {
@@ -32,19 +41,31 @@ namespace PetelAssistants.Api.Services
             { "department_name", "שם מחלקה" },
             { "position_percentage", "אחוז משרה" },
             { "total_salary", "שכר כולל" },
-            { "ignore", "התעלם" }
+            { "period", "תקופה" },
+            { IgnoreField, "התעלם" }
         };
+
+        public static bool IsIgnoreMappingKey(string key) =>
+            string.Equals(key, IgnoreField, StringComparison.Ordinal)
+            || key.StartsWith(IgnoreKeyPrefix, StringComparison.Ordinal);
 
         public static string? ValidateMapping(Dictionary<string, string> mapping)
         {
+            var dataMapping = mapping
+                .Where(kv => !IsIgnoreMappingKey(kv.Key))
+                .ToDictionary(kv => kv.Key, kv => kv.Value, StringComparer.Ordinal);
+
             string[] required = ["national_id", "department_id", "position_percentage", "total_salary"];
             foreach (var field in required)
             {
-                if (!mapping.ContainsKey(field) || string.IsNullOrWhiteSpace(mapping[field]))
+                if (!dataMapping.ContainsKey(field) || string.IsNullOrWhiteSpace(dataMapping[field]))
                     return $"יש למפות את השדה: {GetAvailableFields().GetValueOrDefault(field, field)}";
             }
 
-            var headers = mapping.Values.Where(v => !string.IsNullOrWhiteSpace(v)).ToList();
+            var headers = dataMapping.Values
+                .Concat(mapping.Where(kv => IsIgnoreMappingKey(kv.Key)).Select(kv => kv.Value))
+                .Where(v => !string.IsNullOrWhiteSpace(v))
+                .ToList();
             if (headers.Count != headers.Distinct(StringComparer.OrdinalIgnoreCase).Count())
                 return "לא ניתן למפות את אותה עמודת קובץ לשני שדות מערכת";
 
@@ -60,6 +81,7 @@ namespace PetelAssistants.Api.Services
                 { "department_id", new[] { "מזהה מחלקה", "קוד מחלקה", "department_id", "dept_id", "מחלקה" } },
                 { "department_name", new[] { "שם מחלקה", "department_name", "department", "מחלקה" } },
                 { "position_percentage", new[] { "אחוז משרה", "אחוז", "position", "percentage", "משרה" } },
+                { "period", new[] { "תקופה", "חודש שכר", "חודש משכורת", "חודש", "period", "salary_period" } },
                 { "total_salary", new[] { "שכר כולל", "שכר", "total_salary", "salary", "סכום" } }
             };
 
@@ -82,6 +104,11 @@ namespace PetelAssistants.Api.Services
                             continue;
                         if (field.Key == "national_id" &&
                             (normalized.Contains("מחלקה") || normalized.Contains("department")))
+                            continue;
+                        if (field.Key == "period" &&
+                            (normalized.Contains("מחלקה") || normalized.Contains("אחוז") || normalized.Contains("department")))
+                            continue;
+                        if (field.Key == "total_salary" && normalized.Contains("חודש"))
                             continue;
 
                         if (!mappings.ContainsKey(header))
@@ -192,6 +219,7 @@ namespace PetelAssistants.Api.Services
             int periodYear,
             int periodMonth,
             bool replaceExisting,
+            bool appendExisting,
             bool idIncludesCheckDigit,
             string? fileName,
             List<SalaryFileRow> rows)
@@ -200,8 +228,8 @@ namespace PetelAssistants.Api.Services
                 throw new InvalidOperationException("חודש לא תקין");
 
             var (exists, _, _) = await GetPeriodStatsAsync(periodYear, periodMonth);
-            if (exists && !replaceExisting)
-                throw new PeriodExistsException("קיימים נתוני שכר לתקופה זו. יש לאשר החלפה.");
+            if (exists && !replaceExisting && !appendExisting)
+                throw new PeriodExistsException("קיימים נתוני שכר לתקופה זו. יש לאשר החלפה או הוספה.");
 
             var now = DateTime.UtcNow;
             var process = new SalaryUploadProcess
@@ -324,7 +352,9 @@ namespace PetelAssistants.Api.Services
                 {
                     _logger.LogWarning(ex, "Duplicate or DB error on salary row {Row}", row.RowNumber);
                     result.Errors++;
-                    result.ErrorList.Add($"שורה {row.RowNumber}: רשומה כפולה או שגיאת מסד נתונים");
+                    result.ErrorList.Add(appendExisting
+                        ? $"שורה {row.RowNumber}: רשומה כבר קיימת לתקופה ולא נוספה"
+                        : $"שורה {row.RowNumber}: רשומה כפולה או שגיאת מסד נתונים");
                     _context.ChangeTracker.Clear();
                 }
                 catch (Exception ex)
@@ -347,10 +377,61 @@ namespace PetelAssistants.Api.Services
             await _context.SaveChangesAsync();
 
             await MatchPersonsAndAllocationsForProcessAsync(process.Id, userId);
+
+            if (appendExisting)
+            {
+                await AttachExistingPeriodRowsAsync(periodYear, periodMonth, process.Id);
+                var periodQuery = _context.Salaries.AsNoTracking().Where(s => s.ProcessId == process.Id);
+                var periodCount = await periodQuery.CountAsync();
+                var periodSum = periodCount == 0 ? 0m : await periodQuery.SumAsync(s => s.TotalSalary);
+                processToUpdate = await _context.SalaryUploadProcesses.FindAsync(process.Id) ?? processToUpdate;
+                processToUpdate.RowCount = periodCount;
+                processToUpdate.TotalSalarySum = periodSum;
+                processToUpdate.UpdatedAt = DateTime.UtcNow;
+                processToUpdate.UpdateUser = userId;
+                await _context.SaveChangesAsync();
+            }
+
             await _comparisonService.RebuildSalaryProcessAsync(process.Id, userId);
 
             result.TotalSalarySum = sum;
             return result;
+        }
+
+        /// <summary>
+        /// Keeps salary rows already stored for the period and points them at the new process,
+        /// so the latest process is the full period for summaries, comparisons, and mismatches.
+        /// </summary>
+        private async Task AttachExistingPeriodRowsAsync(int periodYear, int periodMonth, int processId)
+        {
+            var oldSalaries = await _context.Salaries
+                .Where(s => s.PeriodYear == periodYear && s.PeriodMonth == periodMonth && s.ProcessId != processId)
+                .ToListAsync();
+            if (oldSalaries.Count == 0)
+                return;
+
+            var oldIds = oldSalaries.Select(s => s.Id).ToList();
+            var oldProcessIds = oldSalaries.Select(s => s.ProcessId).Distinct().ToList();
+
+            var warnings = await _context.SalaryUploadWarnings
+                .Where(w => oldIds.Contains(w.SalaryId))
+                .ToListAsync();
+            foreach (var warning in warnings)
+                warning.ProcessId = processId;
+
+            var mismatches = await _context.DataMismatches
+                .Where(m => m.IsCurrent
+                            && m.Source == DataMismatchSources.Salary
+                            && m.SalaryProcessId != null
+                            && oldProcessIds.Contains(m.SalaryProcessId.Value))
+                .ToListAsync();
+            foreach (var mismatch in mismatches)
+                mismatch.SalaryProcessId = processId;
+
+            foreach (var salary in oldSalaries)
+                salary.ProcessId = processId;
+
+            await _context.SaveChangesAsync();
         }
 
         /// <summary>
@@ -625,11 +706,13 @@ namespace PetelAssistants.Api.Services
             var departmentName = GetMapped("department_name");
             var positionRaw = GetMapped("position_percentage");
             var salaryRaw = GetMapped("total_salary");
+            var periodRaw = mapping.ContainsKey("period") ? GetMapped("period") : string.Empty;
 
             if (string.IsNullOrWhiteSpace(nationalId) &&
                 string.IsNullOrWhiteSpace(departmentId) &&
                 string.IsNullOrWhiteSpace(positionRaw) &&
-                string.IsNullOrWhiteSpace(salaryRaw))
+                string.IsNullOrWhiteSpace(salaryRaw) &&
+                string.IsNullOrWhiteSpace(periodRaw))
                 return null;
 
             var row = new SalaryFileRow
@@ -639,6 +722,19 @@ namespace PetelAssistants.Api.Services
                 DepartmentId = departmentId,
                 DepartmentName = departmentName
             };
+
+            if (mapping.ContainsKey("period"))
+            {
+                if (!TryParsePeriod(periodRaw, out var periodYear, out var periodMonth, out var periodError))
+                {
+                    row.ParseError = true;
+                    row.ParseErrorMessage = periodError;
+                    return row;
+                }
+
+                row.PeriodYear = periodYear;
+                row.PeriodMonth = periodMonth;
+            }
 
             if (!TryParseDecimal(positionRaw, out var positionPct))
             {
@@ -658,6 +754,197 @@ namespace PetelAssistants.Api.Services
             row.TotalSalary = totalSalary;
             return row;
         }
+
+        public static bool TryParsePeriod(string? raw, out int year, out int month, out string? error)
+        {
+            year = 0;
+            month = 0;
+            error = null;
+            if (string.IsNullOrWhiteSpace(raw))
+            {
+                error = "תקופה חסרה";
+                return false;
+            }
+
+            var tokens = raw.Trim()
+                .Split(['/', '\\', '.', '-', ' ', '\t'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                .Select(NormalizePeriodToken)
+                .Where(token => token.Length > 0)
+                .ToList();
+
+            if (tokens.Count is < 2 or > 3)
+            {
+                error = "תקופה לא תקינה";
+                return false;
+            }
+
+            int? parsedYear = null;
+            int? namedMonth = null;
+            var monthCandidates = new List<int>();
+            var otherNumbers = new List<int>();
+
+            foreach (var token in tokens)
+            {
+                if (TryNamedMonth(token, out var named))
+                {
+                    if (namedMonth != null)
+                    {
+                        error = "תקופה לא תקינה";
+                        return false;
+                    }
+
+                    namedMonth = named;
+                    continue;
+                }
+
+                if (!int.TryParse(token, NumberStyles.None, CultureInfo.InvariantCulture, out var number))
+                {
+                    error = "תקופה לא תקינה";
+                    return false;
+                }
+
+                if (token.Length == 4)
+                {
+                    if (parsedYear != null)
+                    {
+                        error = "תקופה לא תקינה";
+                        return false;
+                    }
+
+                    parsedYear = number;
+                    continue;
+                }
+
+                if (number is >= 1 and <= 12)
+                    monthCandidates.Add(number);
+                else if (number is >= 0 and <= 99)
+                    otherNumbers.Add(number);
+                else
+                {
+                    error = "תקופה לא תקינה";
+                    return false;
+                }
+            }
+
+            if (parsedYear == null && otherNumbers.Count == 1 && (namedMonth != null || monthCandidates.Count > 0))
+            {
+                parsedYear = 2000 + otherNumbers[0];
+                otherNumbers.Clear();
+            }
+
+            if (parsedYear == null)
+            {
+                error = monthCandidates.Count > 1 ? "תקופה לא חד-משמעית" : "תקופה לא תקינה";
+                return false;
+            }
+
+            if (parsedYear is < 2000 or > 2100)
+            {
+                error = "תקופה לא תקינה";
+                return false;
+            }
+
+            if (namedMonth != null)
+            {
+                if (monthCandidates.Count > 0)
+                {
+                    error = "תקופה לא תקינה";
+                    return false;
+                }
+
+                year = parsedYear.Value;
+                month = namedMonth.Value;
+                return true;
+            }
+
+            if (tokens.Count == 2)
+            {
+                if (monthCandidates.Count != 1)
+                {
+                    error = monthCandidates.Count > 1 ? "תקופה לא חד-משמעית" : "תקופה לא תקינה";
+                    return false;
+                }
+
+                year = parsedYear.Value;
+                month = monthCandidates[0];
+                return true;
+            }
+
+            if (monthCandidates.Count == 1)
+            {
+                year = parsedYear.Value;
+                month = monthCandidates[0];
+                return true;
+            }
+
+            if (monthCandidates.Count == 2 && tokens[0].Length == 4 &&
+                int.TryParse(tokens[1], out var yearFirstMonth) && yearFirstMonth is >= 1 and <= 12)
+            {
+                year = parsedYear.Value;
+                month = yearFirstMonth;
+                return true;
+            }
+
+            if (monthCandidates.Count == 2 && tokens[^1].Length == 4 &&
+                int.TryParse(tokens[1], out var yearLastMonth) && yearLastMonth is >= 1 and <= 12)
+            {
+                year = parsedYear.Value;
+                month = yearLastMonth;
+                return true;
+            }
+
+            error = "תקופה לא חד-משמעית";
+            return false;
+        }
+
+        private static string NormalizePeriodToken(string token)
+        {
+            var cleaned = token.Trim().Trim('\'', '"', '׳', '״', ',');
+            return cleaned.Any(c => c is >= 'A' and <= 'Z' or >= 'a' and <= 'z')
+                ? cleaned.ToLowerInvariant()
+                : cleaned;
+        }
+
+        private static bool TryNamedMonth(string token, out int month)
+        {
+            if (HebrewMonths.TryGetValue(token, out month))
+                return true;
+            return EnglishMonths.TryGetValue(token, out month);
+        }
+
+        private static readonly Dictionary<string, int> HebrewMonths = new(StringComparer.Ordinal)
+        {
+            ["ינואר"] = 1,
+            ["פברואר"] = 2,
+            ["מרץ"] = 3,
+            ["מרס"] = 3,
+            ["אפריל"] = 4,
+            ["מאי"] = 5,
+            ["יוני"] = 6,
+            ["יולי"] = 7,
+            ["אוגוסט"] = 8,
+            ["אגוסט"] = 8,
+            ["ספטמבר"] = 9,
+            ["אוקטובר"] = 10,
+            ["נובמבר"] = 11,
+            ["דצמבר"] = 12
+        };
+
+        private static readonly Dictionary<string, int> EnglishMonths = new(StringComparer.OrdinalIgnoreCase)
+        {
+            ["january"] = 1, ["jan"] = 1,
+            ["february"] = 2, ["feb"] = 2,
+            ["march"] = 3, ["mar"] = 3,
+            ["april"] = 4, ["apr"] = 4,
+            ["may"] = 5,
+            ["june"] = 6, ["jun"] = 6,
+            ["july"] = 7, ["jul"] = 7,
+            ["august"] = 8, ["aug"] = 8,
+            ["september"] = 9, ["sep"] = 9, ["sept"] = 9,
+            ["october"] = 10, ["oct"] = 10,
+            ["november"] = 11, ["nov"] = 11,
+            ["december"] = 12, ["dec"] = 12
+        };
 
         private static bool TryParseDecimal(string? raw, out decimal value)
         {
