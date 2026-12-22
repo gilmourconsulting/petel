@@ -286,6 +286,8 @@ namespace PetelAssistants.Api.Data
                         v => v == null ? null : _encryptionService.EncryptDeterministic(v),
                         v => v == null ? null : _encryptionService.DecryptDeterministic(v));
 
+                entity.Property(e => e.PositionPercentage).HasPrecision(5, 2);
+
                 entity.HasOne(e => e.Institution)
                     .WithMany()
                     .HasForeignKey(e => e.InstitutionId)

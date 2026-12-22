@@ -29,7 +29,8 @@ Domain context: assistants and entitlements are managed per Jewish school year. 
 Side menu
     └── ניהול שנה → /year-elements     (Year Elements — shared year rates hub)
             ├── tab: class-assistant-hours
-            └── tab: hour-value
+            ├── tab: hour-value
+            └── tab: full-position-hours
 ```
 
 - **Main dashboard** (`MainDashboard.razor`, `/maindashboard`): context buttons stay on the left — **העלאת קובץ שכר**, **נתוני שכר**, **שליפת נתוני מיתר**, **נתוני מיתר**, **מיפוי מחלקות שכר**, **בתי ספר וגנים** (`maindashboard_org_units` → `/org-units?fromDashboard=1`, redirects to the current Hebrew year), **שאלות AI** (`maindashboard_ai_chat` → `/ai-chat`). Center of the page is a two-column year picker (visual left = **שנה לועזית** current/previous + בחר שנה; visual right = **שנת לימודים** current/previous + בחר שנה). Gregorian click → `/gregorian/{Year}`. School-year click → `/year/{YearId}`.
@@ -38,7 +39,7 @@ Side menu
 - **Gregorian entitlements / assistants**: overlap lists (`/gregorian/{Year}/entitlements`, `/gregorian/{Year}/assistants`) with a school-year column and `EntityFocusLink` into the operational screens. No create/edit/upload.
 - **Year management hub** (`YearManagement.razor`, `/year/{YearId}`): displays the year name and clickable summary cards — **סייעות**, **זכאויות**, **תקציב**, **שכר**, **מיתר**, **בתי ספר וגנים** — in one compact row. Below the cards: **ניתוח נתונים** panel (`BudgetVsSummaryPanel`) over Hebrew-year months (typically Sep–Aug; abbreviated month labels), same toolbar/chart/table behavior as the Gregorian hub (chart starts collapsed; graph and table scroll while cards and filters stay visible) (income-vs-expenses default; single toolbar with date field, budget toggle, assistant-type filter, series/unit toggles; filter applies to KPI cards + table + chart; **לא ממופה** drill-down; expandable salary-department groups and Meitar topic lines on the money table). Context buttons: institutional entitlements upload, **העלאת סייעות כיתתיות** (`ClassAssistantEntitlementUploadModal` → expands class rows into `class_help` entitlements), department map, and salary/Meitar summaries. Salary upload and Meitar retrieve live on `/salaries` and `/meitar-data` respectively. Data: `GET api/years/{id}/hub-summary` + `GET api/yearly-budgets?yearId=` for the panel.
 - **Org units / year roster + calendar** (`OrgUnits.razor`, `/year/{YearId}/org-units`): institutions for that Hebrew year (name/symbol/type/level/special-ed) plus inline calendar fields (ימי לימוד בשבוע, שעות שבועיות, יום לימודים ארוך) with bulk **שמור**. Filters: name/symbol, type, school level. Empty year can **copy from previous** or **upload Excel/CSV once**. Entry from year hub or main dashboard. Legacy `/year/{YearId}/institution-year-settings` redirects here. `GET/POST/PUT api/org-units?yearId=`, `GET copy-status`, `POST copy-from-previous`, `POST upload/preview` + `upload`, `PUT api/institution-year-settings` for calendar save. SQL: `add-institution-year-roster.sql`, `merge-orgunits-calendar-settings.sql`.
-- **Year Elements hub** (`YearElements.razor`, `/year-elements`): shared admin multi-tab screen for year-scoped configuration (tabs: class assistant budget hours, hour monetary value, study days per month). Menu item **ניהול שנה**.
+- **Year Elements hub** (`YearElements.razor`, `/year-elements`): shared admin multi-tab screen for year-scoped configuration (tabs: class assistant budget hours, hour monetary value, full-position hours, study days per month). Menu item **ניהול שנה**.
 - **Salaries view** (`Salaries.razor`, `/salaries`): read-only salary table with **העלאת קובץ שכר** context button (`SalaryUploadModal`; uses `yearmanagement_salary_upload` when opened via `?fromYear=`, else `maindashboard_salary_upload`). Period buttons are at the top of the page and show abbreviated month names without amounts. From the school-year hub (`?fromYear=`), months are that Hebrew year (typically Sept–Aug). From the gregorian hub (`?fromGregorianYear=`), months are Jan–Dec of that calendar year (no Hebrew-year dropdown; back returns to `/gregorian/{Year}`). From the main dashboard, a Hebrew-year dropdown appears above the buttons. Summary cards follow the active filters and include משרות (sum of position percent / 100). The person filter matches name, national ID, or person id. The salary-issue modal shows person, pay, then the remaining fields, with the note last, and does not show the mapped assistant type.
 - **Salary month summary** (`SalaryMonthSummary.razor`, `/salaries/month-summary`): debug comparison of all salary payments vs last locked budget. Month buttons follow the same range as salaries (`GET api/salary-month-summaries/for-year?yearId=` or `for-gregorian-year?year=`). From `?fromGregorianYear=`, months are Jan–Dec.
 - **Salary anomalies** (`SalaryAnomalies.razor`, `/salaries/anomalies`): debug investigation list with status/notes.
@@ -129,7 +130,7 @@ Downstream pages should read year from the route parameter `{YearId}` and/or ses
 | `GET api/yearly-budgets?yearId=` | Last yearly budget for year (includes `Comparisons`), or empty shell if none |
 | `GET api/yearly-budgets/{id}` | Specific budget version |
 | `PUT api/yearly-budgets/{id}` | Save open budget (year lines; months re-split) |
-| `POST api/yearly-budgets/{id}/calculate` | Calculate hours (class_help + personal) and amounts from entitlements + shared rates |
+| `POST api/yearly-budgets/{id}/calculate` | Calculate amounts from the existing hours path; for `class_help`, `medical_help`, and `integration_help` write FTE = sum of entitlement position ratios and Hours = sum of entitlement hours |
 | `POST api/yearly-budgets/{id}/recalculate-summaries` | Force-rebuild salary + Meitar month summaries for the Hebrew year, then refresh version comparisons |
 | `PUT api/yearly-budgets/{id}/lock` | Lock open version |
 | `POST api/yearly-budgets/new-version?yearId=` | Create first version (0) or next from locked last |
@@ -138,6 +139,8 @@ Downstream pages should read year from the route parameter `{YearId}` and/or ses
 | `PUT api/class-assistant-budget-hours` | Upsert pricing records for a year |
 | `GET api/budget-hour-values?yearId=` | Shared monetary hour value for a Hebrew year |
 | `PUT api/budget-hour-values` | Upsert hour value for a year |
+| `GET api/full-position-hours?yearId=` | Shared full-position hours for a Hebrew year |
+| `PUT api/full-position-hours` | Upsert full-position hours for a year |
 | `GET api/hebrew-year-month-study-days?yearId=` | Shared study days per Gregorian month in a Hebrew year |
 | `PUT api/hebrew-year-month-study-days` | Upsert study days for months in a year |
 
@@ -163,7 +166,7 @@ Run SQL scripts in order (see below). After running SQL, refresh the security ca
 | Assistants | `assistants` | `assistants_page_action` | `assistants_back`, `assistants_refresh`, `assistants_add`, `assistants_upload`, `assistants_view_details`, `assistants_edit`, `assistants_view_history` |
 | Entitlements | `entitlements` | `entitlements_page_action` | back, refresh, add, edit, deactivate, allocations, `entitlements_personal_upload`, `entitlements_class_assistants_upload`, `entitlements_second_help` |
 | Yearly budget | `yearly_budget` | `yearly_budget_page_action` | `yearly_budget_back`, `yearly_budget_refresh`, `yearly_budget_calculate`, `yearly_budget_recalculate_summaries`, `yearly_budget_save`, `yearly_budget_lock`, `yearly_budget_new_version`, `yearly_budget_delete` |
-| Year Elements | `year_elements` | `year_elements_page_action` | `year_elements_back`, `year_elements_refresh`, `year_elements_class_hours_save`, `year_elements_hour_value_save`, `year_elements_study_days_save` |
+| Year Elements | `year_elements` | `year_elements_page_action` | `year_elements_back`, `year_elements_refresh`, `year_elements_class_hours_save`, `year_elements_hour_value_save`, `year_elements_full_position_hours_save`, `year_elements_study_days_save` |
 | Org units | `org_units` | `org_units_page_action` | back, refresh, add, edit, deactivate (remove-from-year), `org_units_copy_from_previous`, `org_units_upload`, `org_units_save_calendar` |
 | Assistant types | `assistant_types` | `assistant_types_page_action` | back, refresh, add, edit |
 | Hebrew years | `hebrew_years` | `hebrew_years_page_action` | back, refresh, edit |
@@ -194,6 +197,7 @@ After user-management scripts:
 15b. `PetelAssistants/SQL/add-school-levels-middle-upper-special-rates.sql` — `middle`/`upper` levels; rate key includes `is_special_education`; migrate `high_school`→`upper`
 15c. `PetelAssistants/SQL/add-class-assistants-entitlement-upload-action.sql` — year hub button `yearmanagement_class_assistants_upload`
 16. `PetelAssistants/SQL/add-budget-hour-value.sql` — shared `budget_hour_values` + `year_elements_hour_value_save`
+16a. `PetelAssistants/SQL/add-full-position-hours.sql` — shared `full_position_hours` + `year_elements_full_position_hours_save`; entitlement `position_percentage` stored as 0–1 ratio
 17. `PetelAssistants/SQL/add-personal-approvals-pdf-action.sql` — PDF convert action (`entitlements_personal_approvals_pdf`)
 18. `PetelAssistants/SQL/add-personal-entitlement-upload.sql` — personal entitlement upload (`entitlements_personal_upload` + mappings table)
 18a. `PetelAssistants/SQL/add-second-help-entitlements-action.sql` — `entitlements_second_help` pick-list button

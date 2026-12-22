@@ -303,8 +303,9 @@ namespace PetelAssistants.Api.Services
             var assistantType = await LoadAssistantTypeAsync(request.AssistantTypeId);
             var year = await LoadHebrewYearAsync(request.HebrewYearId);
 
-            var (hours, hoursUnit, positionPercentage) = ResolveHoursForCreate(assistantType, request);
+            var (hours, hoursUnit, _) = ResolveHoursForCreate(assistantType, request);
             ValidateHoursUnit(hoursUnit);
+            var positionPercentage = await ComputePositionRatioAsync(request.HebrewYearId, hours);
 
             var startDate = request.StartDate ?? year.StartDate
                 ?? throw new InvalidOperationException("תאריך התחלה נדרש — הגדר תאריכים לשנה העברית");
@@ -764,16 +765,15 @@ namespace PetelAssistants.Api.Services
             {
                 if (byInstitution.TryGetValue(institutionId, out var entitlement))
                 {
-                    if (entitlement.PositionPercentage == percentage)
+                    var hours = DeriveHoursFromPositionPercentage(type, percentage);
+                    if (entitlement.Hours == hours)
                     {
                         result.SkippedCount++;
                         return;
                     }
 
-                    var hours = DeriveHoursFromPositionPercentage(type, percentage);
                     await CreateNewEntitlementVersionAsync(entitlement, userId, newVersion =>
                     {
-                        newVersion.PositionPercentage = percentage;
                         newVersion.Hours = hours;
                         newVersion.HoursUnit = HoursUnits.Weekly;
                     });
@@ -1419,6 +1419,7 @@ namespace PetelAssistants.Api.Services
             };
 
             applyUpdates(newVersion);
+            newVersion.PositionPercentage = await ComputePositionRatioAsync(newVersion.HebrewYearId, newVersion.Hours);
 
             // Keep is_active in sync with cancelled for legacy UI filters
             if (newVersion.IsCancelled)
@@ -1909,6 +1910,23 @@ namespace PetelAssistants.Api.Services
                 throw new InvalidOperationException("אחוז משרה חייב להיות בין 0 ל-100");
 
             return Math.Round(type.PositionHours.Value * positionPercentage / 100m, 2);
+        }
+
+        private async Task<decimal> ComputePositionRatioAsync(int hebrewYearId, decimal hours)
+        {
+            var fullPositionHours = await LoadFullPositionHoursAsync(hebrewYearId);
+            return Math.Round(hours / fullPositionHours, 2, MidpointRounding.AwayFromZero);
+        }
+
+        private async Task<decimal> LoadFullPositionHoursAsync(int hebrewYearId)
+        {
+            var row = await _sharedContext.FullPositionHours.AsNoTracking()
+                .FirstOrDefaultAsync(r => r.HebrewYearId == hebrewYearId);
+
+            if (row == null || row.Hours <= 0)
+                throw new InvalidOperationException("לא הוגדרו שעות משרה מלאה לשנה זו בניהול שנה");
+
+            return row.Hours;
         }
 
         private static decimal ResolveMinistryParticipationFromType(AssistantType type)

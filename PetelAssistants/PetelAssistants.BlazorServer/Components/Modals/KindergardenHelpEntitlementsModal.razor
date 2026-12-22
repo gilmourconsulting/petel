@@ -257,9 +257,10 @@
     private static decimal? NormalizePct(decimal? value)
     {
         if (value is null) return null;
-        if (value >= 75m) return 100m;
-        if (value >= 25m) return 50m;
-        return value;
+        var pct = value.Value <= 1.5m ? value.Value * 100m : value.Value;
+        if (pct >= 75m) return 100m;
+        if (pct >= 25m) return 50m;
+        return pct;
     }
 
     private static string PaneOf(decimal? pct) => pct switch

@@ -30,6 +30,7 @@ namespace PetelAssistants.Api.Data
         public DbSet<ClassClassification>         ClassClassifications         { get; set; }
         public DbSet<ClassAssistantBudgetHours>   ClassAssistantBudgetHours    { get; set; }
         public DbSet<BudgetHourValue>             BudgetHourValues             { get; set; }
+        public DbSet<FullPositionHours>           FullPositionHours            { get; set; }
         public DbSet<HebrewYearMonthStudyDays>    HebrewYearMonthStudyDays     { get; set; }
         public DbSet<Status>                      Statuses                     { get; set; }
 
@@ -191,6 +192,19 @@ namespace PetelAssistants.Api.Data
                 entity.ToTable("budget_hour_values");
                 entity.HasKey(e => e.Id);
                 entity.HasIndex(e => e.HebrewYearId).IsUnique();
+
+                entity.HasOne(e => e.HebrewYear)
+                    .WithMany()
+                    .HasForeignKey(e => e.HebrewYearId)
+                    .OnDelete(DeleteBehavior.Cascade);
+            });
+
+            modelBuilder.Entity<FullPositionHours>(entity =>
+            {
+                entity.ToTable("full_position_hours");
+                entity.HasKey(e => e.Id);
+                entity.HasIndex(e => e.HebrewYearId).IsUnique();
+                entity.Property(e => e.Hours).HasPrecision(8, 2);
 
                 entity.HasOne(e => e.HebrewYear)
                     .WithMany()

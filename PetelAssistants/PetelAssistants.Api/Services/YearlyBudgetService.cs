@@ -52,9 +52,11 @@ namespace PetelAssistants.Api.Services
         }
 
         /// <summary>
-        /// Calculates yearly hours for class_help (rate matrix) and personal-level types
-        /// (entitlement hours × participation %), then sets Amount = Hours × shared year hour value.
-        /// Failures on class_help rows do not block successful rows. Missing hour value fails the whole calculate.
+        /// Calculates yearly amounts for class_help (rate matrix) and personal-level types
+        /// (entitlement hours × participation %), then sets Amount = those hours × shared year hour value.
+        /// For class_help, medical_help, and integration_help, yearly FTE and Hours come from
+        /// entitlement position ratios and hours. Failures on class_help rows do not block successful rows.
+        /// Missing hour value fails the whole calculate.
         /// </summary>
         public async Task<CalculateYearlyBudgetResultDto> CalculateAsync(int entityId, int? userId, int id)
         {
@@ -210,14 +212,8 @@ namespace PetelAssistants.Api.Services
             totalHours = Round2(totalHours);
             var calculatedTypeIds = calculatedDetails.Keys.ToHashSet();
 
-            // ── amounts + month rebuild for all calculated types ──
+            // ── amounts from the existing hours path ──
             decimal totalAmount = 0;
-
-            var oldMonths = await _context.YearlyBudgetMonthDetails
-                .Where(m => m.YearlyBudgetId == budget.Id && calculatedTypeIds.Contains(m.AssistantTypeId))
-                .ToListAsync();
-            _context.YearlyBudgetMonthDetails.RemoveRange(oldMonths);
-
             var now = DateTime.UtcNow;
             foreach (var detail in calculatedDetails.Values)
             {
@@ -225,7 +221,34 @@ namespace PetelAssistants.Api.Services
                 detail.UpdatedAt = now;
                 detail.UpdateUser = userId;
                 totalAmount += detail.Amount;
+            }
 
+            // ── FTE / hours for class_help, medical_help, integration_help ──
+            var positionTypeIds = await ApplyPositionBudgetAsync(
+                entityId, userId, budget, calculatedDetails);
+            foreach (var typeId in positionTypeIds)
+                calculatedTypeIds.Add(typeId);
+
+            var monthDetailsByType = new Dictionary<int, YearlyBudgetDetail>(calculatedDetails);
+            foreach (var typeId in positionTypeIds)
+            {
+                if (monthDetailsByType.ContainsKey(typeId))
+                    continue;
+
+                var detail = await _context.YearlyBudgetDetails
+                    .FirstOrDefaultAsync(d => d.YearlyBudgetId == budget.Id && d.AssistantTypeId == typeId);
+                if (detail != null)
+                    monthDetailsByType[typeId] = detail;
+            }
+
+            // ── month rebuild for amount-calculated types and position types ──
+            var oldMonths = await _context.YearlyBudgetMonthDetails
+                .Where(m => m.YearlyBudgetId == budget.Id && calculatedTypeIds.Contains(m.AssistantTypeId))
+                .ToListAsync();
+            _context.YearlyBudgetMonthDetails.RemoveRange(oldMonths);
+
+            foreach (var detail in monthDetailsByType.Values)
+            {
                 foreach (var (periodYear, periodMonth) in months)
                 {
                     _context.YearlyBudgetMonthDetails.Add(new YearlyBudgetMonthDetail
@@ -268,6 +291,50 @@ namespace PetelAssistants.Api.Services
                 SuccessCount = successCount,
                 Failures = failures
             };
+        }
+
+        private static readonly string[] PositionBudgetTypeNames =
+            ["class_help", "medical_help", "integration_help"];
+
+        private async Task<HashSet<int>> ApplyPositionBudgetAsync(
+            int entityId,
+            int? userId,
+            YearlyBudget budget,
+            Dictionary<int, YearlyBudgetDetail> calculatedDetails)
+        {
+            var typeNames = PositionBudgetTypeNames.ToList();
+            var types = await _sharedContext.AssistantTypes.AsNoTracking()
+                .Where(t => typeNames.Contains(t.Name))
+                .ToListAsync();
+
+            var updatedTypeIds = new HashSet<int>();
+            foreach (var type in types)
+            {
+                var entitlements = await _context.Entitlements.AsNoTracking()
+                    .Where(e => e.HebrewYearId == budget.HebrewYearId
+                                && e.AssistantTypeId == type.Id
+                                && e.IsLastVersion
+                                && !e.IsCancelled
+                                && e.IsValid)
+                    .ToListAsync();
+
+                var fte = Round2(entitlements.Sum(e => e.PositionPercentage ?? 0m));
+                var hours = Round2(entitlements.Sum(e => e.Hours));
+
+                if (!calculatedDetails.TryGetValue(type.Id, out var detail))
+                {
+                    detail = await UpsertDetailHoursAsync(entityId, userId, budget.Id, type.Id, hours);
+                    calculatedDetails[type.Id] = detail;
+                }
+
+                detail.Fte = fte;
+                detail.Hours = hours;
+                detail.UpdatedAt = DateTime.UtcNow;
+                detail.UpdateUser = userId;
+                updatedTypeIds.Add(type.Id);
+            }
+
+            return updatedTypeIds;
         }
 
         private async Task<YearlyBudgetDetail> UpsertDetailHoursAsync(

@@ -407,8 +407,9 @@ namespace PetelAssistants.Api.Services
 
                 if (isPercentageBased)
                 {
-                    var pct = ent.PositionPercentage
-                        ?? Round2(ent.Hours / ResolvePositionHours(assistantType) * 100m);
+                    var pct = ent.PositionPercentage.HasValue
+                        ? Round2(ent.PositionPercentage.Value * 100m)
+                        : Round2(ent.Hours / ResolvePositionHours(assistantType) * 100m);
 
                     if (pct <= 0m)
                         continue;
@@ -675,7 +676,9 @@ namespace PetelAssistants.Api.Services
                 EntitlementEndDate = entitlement.EndDate,
                 EntitlementHours = entitlement.Hours,
                 EntitlementHoursUnit = entitlement.HoursUnit,
-                EntitlementPositionPercentage = entitlement.PositionPercentage,
+                EntitlementPositionPercentage = entitlement.PositionPercentage.HasValue
+                    ? Round2(entitlement.PositionPercentage.Value * 100m)
+                    : null,
                 AllocatedHours = allocatedHours
             };
         }

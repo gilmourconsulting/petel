@@ -28,6 +28,13 @@
                 שמור
             </SecureButton>
         }
+        else if (_activeTab == "full-position-hours")
+        {
+            <SecureButton ActionName="year_elements_full_position_hours_save" ScreenName="@PageName" FunctionName="SaveFullPositionHours"
+                          OnClick="() => InvokeFullPositionHoursSave()" CssClass="context-btn" HideIfNoAccess="true">
+                שמור
+            </SecureButton>
+        }
         else if (_activeTab == "study-days")
         {
             <SecureButton ActionName="year_elements_study_days_save" ScreenName="@PageName" FunctionName="SaveStudyDays"
@@ -63,6 +70,10 @@
             {
                 <YearElementsHourValueTab @ref="_hourValueTab" ScreenName="@PageName" />
             }
+            else if (_activeTab == "full-position-hours")
+            {
+                <YearElementsFullPositionHoursTab @ref="_fullPositionHoursTab" ScreenName="@PageName" />
+            }
             else if (_activeTab == "study-days")
             {
                 <YearElementsStudyDaysTab @ref="_studyDaysTab" ScreenName="@PageName" />
@@ -80,12 +91,14 @@
     private string _activeTab = "class-assistant-hours";
     private YearElementsClassAssistantHoursTab? _classHoursTab;
     private YearElementsHourValueTab? _hourValueTab;
+    private YearElementsFullPositionHoursTab? _fullPositionHoursTab;
     private YearElementsStudyDaysTab? _studyDaysTab;
 
     private static readonly (string Key, string Label)[] _tabs =
     {
         ("class-assistant-hours", "שעות תקציב סייעת כיתתית"),
         ("hour-value", "ערך שעה"),
+        ("full-position-hours", "שעות משרה מלאה"),
         ("study-days", "ימי לימוד בחודש")
     };
 
@@ -110,6 +123,8 @@
             await _classHoursTab.RefreshAsync();
         else if (_activeTab == "hour-value" && _hourValueTab != null)
             await _hourValueTab.RefreshAsync();
+        else if (_activeTab == "full-position-hours" && _fullPositionHoursTab != null)
+            await _fullPositionHoursTab.RefreshAsync();
         else if (_activeTab == "study-days" && _studyDaysTab != null)
             await _studyDaysTab.RefreshAsync();
     }
@@ -124,6 +139,12 @@
     {
         if (_hourValueTab != null)
             await _hourValueTab.SaveAsync();
+    }
+
+    private async Task InvokeFullPositionHoursSave()
+    {
+        if (_fullPositionHoursTab != null)
+            await _fullPositionHoursTab.SaveAsync();
     }
 
     private async Task InvokeStudyDaysSave()

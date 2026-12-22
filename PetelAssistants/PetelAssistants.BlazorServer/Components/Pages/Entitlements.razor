@@ -555,11 +555,11 @@
                                 <span class="entitlement-detail-label">סיווג כיתה</span>
                                 <span class="entitlement-detail-value">@(_selectedEntitlement.ClassClassificationName ?? "—")</span>
                             </div>
-                            @if (_selectedEntitlement.PositionPercentage.HasValue)
+                            @if (IsPercentagePositionType(selectedType?.PositionType))
                             {
                                 <div class="entitlement-detail">
                                     <span class="entitlement-detail-label">אחוז משרה</span>
-                                    <span class="entitlement-detail-value">@_selectedEntitlement.PositionPercentage.Value.ToString("0.##")%</span>
+                                    <span class="entitlement-detail-value">@FormatPositionPercent(_selectedEntitlement.PositionPercentage)</span>
                                 </div>
                                 <div class="entitlement-detail">
                                     <span class="entitlement-detail-label">שעות (נגזר)</span>
@@ -611,8 +611,7 @@
                     var isEdit = _editItem != null;
                     var selectedType = _assistantTypes.FirstOrDefault(t => t.Id == _formAssistantTypeId);
                     var isClassHelp = string.Equals(selectedType?.Name, "class_help", StringComparison.OrdinalIgnoreCase);
-                    var isPercentageType = IsPercentagePositionType(selectedType?.PositionType)
-                                           || (_editItem?.PositionPercentage.HasValue ?? false);
+                    var isPercentageType = IsPercentagePositionType(selectedType?.PositionType);
                 }
 
                 <!-- Assistant type — immutable after create -->
@@ -1802,10 +1801,19 @@
     private static bool IsPercentagePositionType(string? positionType)
         => string.Equals(positionType, "percentage", StringComparison.OrdinalIgnoreCase);
 
-    private static string FormatHoursOrPosition(EntitlementListItemDto item)
+    private AssistantTypeDto? GetAssistantType(int assistantTypeId)
+        => _assistantTypes.FirstOrDefault(t => t.Id == assistantTypeId);
+
+    private static decimal ToDisplayPercent(decimal? ratio)
+        => ratio.HasValue ? Math.Round(ratio.Value * 100m, 2, MidpointRounding.AwayFromZero) : 0m;
+
+    private static string FormatPositionPercent(decimal? ratio)
+        => ratio.HasValue ? $"{ToDisplayPercent(ratio):0.##}%" : "—";
+
+    private string FormatHoursOrPosition(EntitlementListItemDto item)
     {
-        if (item.PositionPercentage.HasValue)
-            return $"{item.PositionPercentage.Value.ToString("0.##")}% משרה";
+        if (IsPercentagePositionType(GetAssistantType(item.AssistantTypeId)?.PositionType))
+            return $"{FormatPositionPercent(item.PositionPercentage)} משרה";
         return $"{item.Hours} {GetHoursUnitLabel(item.HoursUnit)}";
     }
 
@@ -2491,7 +2499,7 @@
         _formPupilLastName = item.PupilLastName ?? string.Empty;
         _formHours = item.Hours;
         _formHoursUnit = item.HoursUnit;
-        _formPositionPercentage = item.PositionPercentage ?? 0;
+        _formPositionPercentage = ToDisplayPercent(item.PositionPercentage);
         _formMinistryPct = item.MinistryParticipationPct;
         _formStartDate = item.StartDate.ToDateTime(TimeOnly.MinValue);
         _formEndDate = item.EndDate.ToDateTime(TimeOnly.MinValue);

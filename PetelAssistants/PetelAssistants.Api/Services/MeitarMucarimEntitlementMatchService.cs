@@ -140,16 +140,17 @@ namespace PetelAssistants.Api.Services
                     g => g.First().MatchByPercent,
                     StringComparer.OrdinalIgnoreCase);
 
-            var positionHours = await _shared.AssistantTypes
+            var assistantType = await _shared.AssistantTypes
                 .AsNoTracking()
                 .Where(t => t.Id == entitlement.AssistantTypeId)
-                .Select(t => t.PositionHours)
+                .Select(t => new { t.Name, t.PositionHours })
                 .FirstOrDefaultAsync(cancellationToken);
             var entitlementPercent = ResolveEntitlementPercent(
                 entitlement.PositionPercentage,
                 entitlement.Hours,
-                positionHours,
-                entitlement.MinistryParticipationPct);
+                assistantType?.PositionHours,
+                entitlement.MinistryParticipationPct,
+                assistantType?.Name);
 
             var symbol = await ResolveInstitutionSymbolAsync(
                 entitlement.InstitutionId.Value, entitlement.HebrewYearId, cancellationToken);
@@ -399,10 +400,10 @@ namespace PetelAssistants.Api.Services
                 .GroupBy(i => NormalizeSymbol(i.Symbol!), StringComparer.OrdinalIgnoreCase)
                 .ToDictionary(g => g.Key, g => g.First().Id, StringComparer.OrdinalIgnoreCase);
 
-            var positionHoursByType = await _shared.AssistantTypes
+            var assistantTypesById = await _shared.AssistantTypes
                 .AsNoTracking()
-                .Select(t => new { t.Id, t.PositionHours })
-                .ToDictionaryAsync(t => t.Id, t => t.PositionHours, cancellationToken);
+                .Select(t => new { t.Id, t.Name, t.PositionHours })
+                .ToDictionaryAsync(t => t.Id, cancellationToken);
 
             var entitlements = await _context.Entitlements
                 .AsNoTracking()
@@ -424,7 +425,7 @@ namespace PetelAssistants.Api.Services
             var entitlementRows = entitlements
                 .Select(e =>
                 {
-                    positionHoursByType.TryGetValue(e.AssistantTypeId, out var positionHours);
+                    assistantTypesById.TryGetValue(e.AssistantTypeId, out var assistantType);
                     return new EntitlementMatchCandidate(
                         e.Id,
                         e.AssistantTypeId,
@@ -435,8 +436,9 @@ namespace PetelAssistants.Api.Services
                         ResolveEntitlementPercent(
                             e.PositionPercentage,
                             e.Hours,
-                            positionHours,
-                            e.MinistryParticipationPct));
+                            assistantType?.PositionHours,
+                            e.MinistryParticipationPct,
+                            assistantType?.Name));
                 })
                 .ToList();
 
@@ -630,17 +632,21 @@ namespace PetelAssistants.Api.Services
 
         /// <summary>
         /// Effective entitlement % for MUCARIM matching when topic.match_by_percent is on:
-        /// position_percentage, else hours / position_hours × 100, else ministry_participation_pct
+        /// stored position ratio × 100, else hours / position_hours × 100, else ministry_participation_pct
         /// (class-assistant topics 171/361 use Meitar percent as ministry participation).
         /// </summary>
         private static decimal? ResolveEntitlementPercent(
             decimal? positionPercentage,
             decimal hours,
             decimal? positionHours,
-            decimal ministryParticipationPct)
+            decimal ministryParticipationPct,
+            string? assistantTypeName)
         {
+            if (string.Equals(assistantTypeName, "class_help", StringComparison.OrdinalIgnoreCase))
+                return ministryParticipationPct;
+
             if (positionPercentage.HasValue)
-                return positionPercentage.Value;
+                return Math.Round(positionPercentage.Value * 100m, 2);
 
             if (positionHours is > 0)
                 return Math.Round(hours / positionHours.Value * 100m, 2);
