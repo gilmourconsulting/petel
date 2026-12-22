@@ -11,5 +11,6 @@ namespace PetelAssistants.Api.DTOs.Meitar
         public int RowCount { get; set; }
         public decimal Amount { get; set; }
         public decimal Hours { get; set; }
+        public decimal Fte { get; set; }
     }
 }

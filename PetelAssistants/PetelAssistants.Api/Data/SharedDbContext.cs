@@ -205,6 +205,8 @@ namespace PetelAssistants.Api.Data
                 entity.HasKey(e => e.Id);
                 entity.HasIndex(e => e.HebrewYearId).IsUnique();
                 entity.Property(e => e.Hours).HasPrecision(8, 2);
+                entity.Property(e => e.WeeksPerMonth).HasPrecision(8, 2);
+                entity.Property(e => e.KindergardenHelpSixDayExtraPct).HasPrecision(8, 2);
 
                 entity.HasOne(e => e.HebrewYear)
                     .WithMany()

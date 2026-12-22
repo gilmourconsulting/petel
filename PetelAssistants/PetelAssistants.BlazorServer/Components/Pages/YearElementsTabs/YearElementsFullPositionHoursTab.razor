@@ -40,12 +40,24 @@ else if (_selectedYearId <= 0)
 else
 {
     <p style="color: var(--text-muted); font-size: 0.9em; margin-bottom: 12px;">
-        שעות משרה מלאה לשנת הלימודים — משותף לכל הרשויות. אחוז המשרה בזכאות מחושב כשעות חלקי ערך זה.
+        שעות משרה מלאה, שבועות בחודש ותוספת עזרת גן / עוזרת גננת לשנת הלימודים — משותף לכל הרשויות. אחוז המשרה בזכאות מחושב כשעות חלקי שעות משרה מלאה, מלבד עוזרת גננת שמחושבת לפי ימי הלימוד בגן. משרות שהתקבלו ממיתר משתמשות גם בשבועות בחודש כשהיחידה היא שעות.
     </p>
-    <div style="display: flex; flex-direction: column; gap: 4px; max-width: 280px;">
-        <label style="font-size: 0.82em; font-weight: 600;">שעות משרה מלאה</label>
-        <input type="number" class="form-control" step="0.01" min="0.01"
-               @bind="_hours" @bind:event="onchange" />
+    <div style="display: flex; flex-wrap: wrap; gap: 16px;">
+        <div style="display: flex; flex-direction: column; gap: 4px; max-width: 280px;">
+            <label style="font-size: 0.82em; font-weight: 600;">שעות משרה מלאה</label>
+            <input type="number" class="form-control" step="0.01" min="0.01"
+                   @bind="_hours" @bind:event="onchange" />
+        </div>
+        <div style="display: flex; flex-direction: column; gap: 4px; max-width: 280px;">
+            <label style="font-size: 0.82em; font-weight: 600;">שבועות בחודש</label>
+            <input type="number" class="form-control" step="0.01" min="0.01"
+                   @bind="_weeksPerMonth" @bind:event="onchange" />
+        </div>
+        <div style="display: flex; flex-direction: column; gap: 4px; max-width: 360px;">
+            <label style="font-size: 0.82em; font-weight: 600;">תוספת אחוז לעזרת גן / עוזרת גננת בגן 6 ימים</label>
+            <input type="number" class="form-control" step="0.01" min="0"
+                   @bind="_kindergardenHelpSixDayExtraPct" @bind:event="onchange" />
+        </div>
     </div>
 }
 
@@ -55,6 +67,8 @@ else
     private List<YearDto> _years = new();
     private int _selectedYearId;
     private decimal _hours = 42.5m;
+    private decimal _weeksPerMonth = 4m;
+    private decimal _kindergardenHelpSixDayExtraPct = 17.85m;
     private bool _isLoading = true;
     private bool _isSaving;
     private string _error = string.Empty;
@@ -74,13 +88,27 @@ else
             return;
         }
 
+        if (_weeksPerMonth <= 0)
+        {
+            await JSRuntime.InvokeVoidAsync("alert", "שבועות בחודש חייבים להיות גדולים מאפס");
+            return;
+        }
+
+        if (_kindergardenHelpSixDayExtraPct < 0)
+        {
+            await JSRuntime.InvokeVoidAsync("alert", "תוספת אחוז לעוזרת גננת בגן 6 ימים חייבת להיות אי-שלילית");
+            return;
+        }
+
         _isSaving = true;
         try
         {
             var request = new UpsertFullPositionHoursRequest
             {
                 HebrewYearId = _selectedYearId,
-                Hours = _hours
+                Hours = _hours,
+                WeeksPerMonth = _weeksPerMonth,
+                KindergardenHelpSixDayExtraPct = _kindergardenHelpSixDayExtraPct
             };
 
             var response = await ApiService.PutAsync<UpsertFullPositionHoursRequest, ApiResponse<FullPositionHoursDto>>(
@@ -89,7 +117,9 @@ else
             if (response?.Success == true)
             {
                 _hours = response.Data?.Hours ?? _hours;
-                await JSRuntime.InvokeVoidAsync("alert", "שעות משרה מלאה נשמרו בהצלחה");
+                _weeksPerMonth = response.Data?.WeeksPerMonth ?? _weeksPerMonth;
+                _kindergardenHelpSixDayExtraPct = response.Data?.KindergardenHelpSixDayExtraPct ?? _kindergardenHelpSixDayExtraPct;
+                await JSRuntime.InvokeVoidAsync("alert", response.Message ?? "שעות משרה מלאה נשמרו בהצלחה");
             }
             else
             {
@@ -129,12 +159,18 @@ else
             if (_selectedYearId > 0)
                 await LoadValueAsync();
             else
+            {
                 _hours = 42.5m;
+                _weeksPerMonth = 4m;
+                _kindergardenHelpSixDayExtraPct = 17.85m;
+            }
         }
         catch (Exception ex)
         {
             _error = $"שגיאה בטעינה: {ex.Message}";
             _hours = 42.5m;
+            _weeksPerMonth = 4m;
+            _kindergardenHelpSixDayExtraPct = 17.85m;
         }
         finally
         {
@@ -159,6 +195,8 @@ else
         {
             _error = $"שגיאה בטעינה: {ex.Message}";
             _hours = 42.5m;
+            _weeksPerMonth = 4m;
+            _kindergardenHelpSixDayExtraPct = 17.85m;
         }
         finally
         {
@@ -175,9 +213,13 @@ else
         {
             _error = response?.Message ?? "שגיאה בטעינת שעות משרה מלאה";
             _hours = 42.5m;
+            _weeksPerMonth = 4m;
+            _kindergardenHelpSixDayExtraPct = 17.85m;
             return;
         }
 
         _hours = response.Data?.Hours ?? 42.5m;
+        _weeksPerMonth = response.Data?.WeeksPerMonth > 0 ? response.Data.WeeksPerMonth : 4m;
+        _kindergardenHelpSixDayExtraPct = response.Data?.KindergardenHelpSixDayExtraPct ?? 17.85m;
     }
 }

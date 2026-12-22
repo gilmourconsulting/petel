@@ -98,8 +98,9 @@ namespace PetelAssistants.Api.Services
             CancellationToken cancellationToken = default)
         {
             var entitlement = await _context.Entitlements
+                .IgnoreQueryFilters()
                 .AsNoTracking()
-                .FirstOrDefaultAsync(e => e.Id == entitlementId, cancellationToken)
+                .FirstOrDefaultAsync(e => e.Id == entitlementId && e.EntityId == entityId, cancellationToken)
                 ?? throw new InvalidOperationException("הזכאות לא נמצאה");
 
             if (!entitlement.IsLastVersion || entitlement.IsCancelled || !entitlement.IsValid)
@@ -109,7 +110,8 @@ namespace PetelAssistants.Api.Services
                 throw new InvalidOperationException("לזכאות אין מוסד מקושר");
 
             var existing = await _context.MeitarMucarimEntitlementMatches
-                .Where(m => m.IsActive && m.EntitlementId == entitlementId)
+                .IgnoreQueryFilters()
+                .Where(m => m.EntityId == entityId && m.IsActive && m.EntitlementId == entitlementId)
                 .ToListAsync(cancellationToken);
 
             var now = DateTime.UtcNow;
@@ -160,7 +162,9 @@ namespace PetelAssistants.Api.Services
             {
                 var symbolKey = NormalizeSymbol(symbol);
                 var candidates = await _context.MeitarMucarim
-                    .Where(m => m.EffectiveDate != null
+                    .IgnoreQueryFilters()
+                    .Where(m => m.EntityId == entityId
+                                && m.EffectiveDate != null
                                 && m.TopicCode != null
                                 && m.InstitutionCode != null)
                     .ToListAsync(cancellationToken);
@@ -533,6 +537,7 @@ namespace PetelAssistants.Api.Services
             CancellationToken cancellationToken)
         {
             var yearSymbol = await _context.InstitutionYearSettings
+                .IgnoreQueryFilters()
                 .AsNoTracking()
                 .Where(s => s.InstitutionId == institutionId && s.HebrewYearId == hebrewYearId)
                 .Select(s => s.Symbol)
@@ -542,6 +547,7 @@ namespace PetelAssistants.Api.Services
                 return yearSymbol;
 
             return await _context.Institutions
+                .IgnoreQueryFilters()
                 .AsNoTracking()
                 .Where(i => i.Id == institutionId)
                 .Select(i => i.Symbol)
@@ -689,20 +695,23 @@ namespace PetelAssistants.Api.Services
                 throw new InvalidOperationException("סטטוסי אי-התאמה 'חדש' או 'בוטל' לא נמצאו בטבלת הסטטוסים");
 
             var lines = await _context.MeitarMucarim
-                .Where(m => ids.Contains(m.Id))
+                .IgnoreQueryFilters()
+                .Where(m => m.EntityId == entityId && ids.Contains(m.Id))
                 .Select(m => new { m.Id, m.PeriodYear, m.PeriodMonth, m.UnitCount })
                 .ToListAsync(cancellationToken);
             var lineById = lines.ToDictionary(l => l.Id);
 
             var matchRows = await (
-                from match in _context.MeitarMucarimEntitlementMatches
-                join ent in _context.Entitlements on match.EntitlementId equals ent.Id
-                where match.IsActive && ids.Contains(match.MeitarMucarimId)
-                select new { match.MeitarMucarimId, ent.Hours, ent.AssistantTypeId }
+                from match in _context.MeitarMucarimEntitlementMatches.IgnoreQueryFilters()
+                join ent in _context.Entitlements.IgnoreQueryFilters() on match.EntitlementId equals ent.Id
+                where match.EntityId == entityId
+                      && match.IsActive
+                      && ids.Contains(match.MeitarMucarimId)
+                select new { match.MeitarMucarimId, ent.Hours, ent.PositionPercentage, ent.AssistantTypeId }
             ).ToListAsync(cancellationToken);
             var matchesByLine = matchRows
                 .GroupBy(m => m.MeitarMucarimId)
-                .ToDictionary(g => g.Key, g => g.Select(x => (x.Hours, x.AssistantTypeId)).ToList());
+                .ToDictionary(g => g.Key, g => g.Select(x => (x.Hours, x.PositionPercentage, x.AssistantTypeId)).ToList());
 
             var assistantTypes = (await _shared.AssistantTypes.AsNoTracking()
                 .Select(t => new { t.Id, t.Name, t.DisplayName })
@@ -710,7 +719,9 @@ namespace PetelAssistants.Api.Services
                 .ToDictionary(t => t.Id, t => (t.Name, t.DisplayName));
 
             var current = await _context.DataMismatches
-                .Where(m => m.IsCurrent
+                .IgnoreQueryFilters()
+                .Where(m => m.EntityId == entityId
+                            && m.IsCurrent
                             && m.Source == DataMismatchSources.Mucarim
                             && m.CheckCode == DataMismatchCheckCodes.UnitsMismatch
                             && m.MeitarMucarimId != null
@@ -795,7 +806,7 @@ namespace PetelAssistants.Api.Services
 
         private static (decimal? Actual, decimal Expected, string Message)? EvaluateUnitMismatch(
             decimal? unitCount,
-            List<(decimal Hours, int AssistantTypeId)>? matches,
+            List<(decimal Hours, decimal? PositionPercentage, int AssistantTypeId)>? matches,
             Dictionary<int, (string Name, string DisplayName)> assistantTypes)
         {
             if (matches == null || matches.Count == 0)
@@ -814,20 +825,28 @@ namespace PetelAssistants.Api.Services
                     return null;
             }
 
-            var expected = rule == UnitCheckRule.PositionCount
-                ? matches.Count
-                : matches.Sum(m => m.Hours);
+            var expected = rule switch
+            {
+                UnitCheckRule.PositionCount => matches.Count,
+                UnitCheckRule.PositionFte => matches.Sum(m => m.PositionPercentage ?? 0m),
+                _ => matches.Sum(m => m.Hours)
+            };
 
             if (unitCount.HasValue && Math.Abs(unitCount.Value - expected) <= 0.01m)
                 return null;
 
             var actualText = unitCount.HasValue
-                ? unitCount.Value.ToString("0.##", CultureInfo.InvariantCulture)
+                ? unitCount.Value.ToString("0.####", CultureInfo.InvariantCulture)
                 : "חסר";
-            var expectedText = expected.ToString("0.##", CultureInfo.InvariantCulture);
-            var message = rule == UnitCheckRule.PositionCount
-                ? $"מספר יחידות {actualText} אינו תואם למספר הזכאויות {expectedText}"
-                : $"מספר יחידות {actualText} אינו תואם לסכום השעות השבועיות {expectedText}";
+            var expectedText = expected.ToString("0.####", CultureInfo.InvariantCulture);
+            var message = rule switch
+            {
+                UnitCheckRule.PositionCount =>
+                    $"מספר יחידות {actualText} אינו תואם למספר הזכאויות {expectedText}",
+                UnitCheckRule.PositionFte =>
+                    $"מספר יחידות {actualText} אינו תואם למשרות הזכאויות {expectedText}",
+                _ => $"מספר יחידות {actualText} אינו תואם לסכום השעות השבועיות {expectedText}"
+            };
             return (unitCount, expected, message);
         }
 
@@ -835,6 +854,8 @@ namespace PetelAssistants.Api.Services
         {
             if (string.Equals(typeName, "second_help", StringComparison.OrdinalIgnoreCase))
                 return UnitCheckRule.PositionCount;
+            if (string.Equals(typeName, "kindergarden_help", StringComparison.OrdinalIgnoreCase))
+                return UnitCheckRule.PositionFte;
             if (string.Equals(typeName, "class_help", StringComparison.OrdinalIgnoreCase))
                 return UnitCheckRule.WeeklyHours;
             if (string.Equals(displayName?.Trim(), "סייעת רפואית", StringComparison.Ordinal))
@@ -846,7 +867,8 @@ namespace PetelAssistants.Api.Services
         {
             None,
             WeeklyHours,
-            PositionCount
+            PositionCount,
+            PositionFte
         }
 
         private sealed record EntitlementMatchCandidate(

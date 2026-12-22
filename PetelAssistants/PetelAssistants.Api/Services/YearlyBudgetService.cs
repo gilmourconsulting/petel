@@ -223,7 +223,7 @@ namespace PetelAssistants.Api.Services
                 totalAmount += detail.Amount;
             }
 
-            // ── FTE / hours for class_help, medical_help, integration_help ──
+            // ── FTE / hours for class_help, medical_help, integration_help, kindergarden_help ──
             var positionTypeIds = await ApplyPositionBudgetAsync(
                 entityId, userId, budget, calculatedDetails);
             foreach (var typeId in positionTypeIds)
@@ -294,7 +294,7 @@ namespace PetelAssistants.Api.Services
         }
 
         private static readonly string[] PositionBudgetTypeNames =
-            ["class_help", "medical_help", "integration_help"];
+            ["class_help", "medical_help", "integration_help", "kindergarden_help"];
 
         private async Task<HashSet<int>> ApplyPositionBudgetAsync(
             int entityId,
@@ -318,7 +318,10 @@ namespace PetelAssistants.Api.Services
                                 && e.IsValid)
                     .ToListAsync();
 
-                var fte = Round2(entitlements.Sum(e => e.PositionPercentage ?? 0m));
+                var fteSum = entitlements.Sum(e => e.PositionPercentage ?? 0m);
+                var fte = string.Equals(type.Name, "kindergarden_help", StringComparison.OrdinalIgnoreCase)
+                    ? Round4(fteSum)
+                    : Round2(fteSum);
                 var hours = Round2(entitlements.Sum(e => e.Hours));
 
                 if (!calculatedDetails.TryGetValue(type.Id, out var detail))
@@ -428,7 +431,7 @@ namespace PetelAssistants.Api.Services
                     _context.YearlyBudgetDetails.Add(detail);
                 }
 
-                detail.Fte = Round2(fte);
+                detail.Fte = Round4(fte);
                 detail.Hours = Round2(hours);
                 detail.Amount = Round2(amount);
                 detail.Remarks = NormalizeRemarks(remarks);
@@ -999,6 +1002,8 @@ namespace PetelAssistants.Api.Services
         }
 
         private static decimal Round2(decimal value) => Math.Round(value, 2, MidpointRounding.AwayFromZero);
+
+        private static decimal Round4(decimal value) => Math.Round(value, 4, MidpointRounding.AwayFromZero);
 
         private static string? NormalizeRemarks(string? remarks)
         {

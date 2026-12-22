@@ -44,6 +44,7 @@ namespace PetelAssistants.Api.Controllers
                     Name = t.Name,
                     Description = t.Description,
                     PositionType = t.PositionType,
+                    UnitType = t.UnitType,
                     AssistantTypeId = t.AssistantTypeId,
                     MatchByPercent = t.MatchByPercent,
                     IsActive = t.IsActive
@@ -66,6 +67,9 @@ namespace PetelAssistants.Api.Controllers
             if (!PositionTypeHelper.TryNormalize(request.PositionType, out var positionType, out var positionError))
                 return BadRequest(new { success = false, message = positionError });
 
+            if (!MeitarUnitTypeHelper.TryNormalize(request.UnitType, out var unitType, out var unitError))
+                return BadRequest(new { success = false, message = unitError });
+
             if (request.AssistantTypeId.HasValue &&
                 !await _sharedContext.AssistantTypes.AnyAsync(t => t.Id == request.AssistantTypeId.Value))
                 return BadRequest(new { success = false, message = "סוג סייעת לא תקין" });
@@ -80,6 +84,7 @@ namespace PetelAssistants.Api.Controllers
                 Name = request.Name.Trim(),
                 Description = request.Description?.Trim(),
                 PositionType = positionType,
+                UnitType = unitType,
                 AssistantTypeId = request.AssistantTypeId,
                 MatchByPercent = request.MatchByPercent,
                 IsActive = true
@@ -104,6 +109,9 @@ namespace PetelAssistants.Api.Controllers
             if (!PositionTypeHelper.TryNormalize(request.PositionType, out var positionType, out var positionError))
                 return BadRequest(new { success = false, message = positionError });
 
+            if (!MeitarUnitTypeHelper.TryNormalize(request.UnitType, out var unitType, out var unitError))
+                return BadRequest(new { success = false, message = unitError });
+
             if (request.AssistantTypeId.HasValue &&
                 !await _sharedContext.AssistantTypes.AnyAsync(t => t.Id == request.AssistantTypeId.Value))
                 return BadRequest(new { success = false, message = "סוג סייעת לא תקין" });
@@ -120,6 +128,7 @@ namespace PetelAssistants.Api.Controllers
             entity.Name = request.Name.Trim();
             entity.Description = request.Description?.Trim();
             entity.PositionType = positionType;
+            entity.UnitType = unitType;
             entity.AssistantTypeId = request.AssistantTypeId;
             entity.MatchByPercent = request.MatchByPercent;
             entity.IsActive = request.IsActive;

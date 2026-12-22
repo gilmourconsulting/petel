@@ -16,6 +16,12 @@ namespace PetelAssistants.Api.Models
         [Column("hours")]
         public decimal Hours { get; set; }
 
+        [Column("weeks_per_month")]
+        public decimal WeeksPerMonth { get; set; } = 4m;
+
+        [Column("kindergarden_help_six_day_extra_pct")]
+        public decimal KindergardenHelpSixDayExtraPct { get; set; } = 17.85m;
+
         [Column("created_at")]
         public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
 

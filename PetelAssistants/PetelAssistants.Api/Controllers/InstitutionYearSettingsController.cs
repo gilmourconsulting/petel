@@ -4,7 +4,9 @@ using Petel.Core.Controllers;
 using Petel.Core.Session;
 using PetelAssistants.Api.Data;
 using PetelAssistants.Api.DTOs;
+using PetelAssistants.Api.Helpers;
 using PetelAssistants.Api.Models;
+using PetelAssistants.Api.Services;
 
 namespace PetelAssistants.Api.Controllers
 {
@@ -14,16 +16,19 @@ namespace PetelAssistants.Api.Controllers
     {
         private readonly AssistDbContext _context;
         private readonly SharedDbContext _sharedContext;
+        private readonly EntitlementService _entitlementService;
 
         public InstitutionYearSettingsController(
             AssistDbContext context,
             SharedDbContext sharedContext,
+            EntitlementService entitlementService,
             UserSessionService userSessionService,
             ILogger<InstitutionYearSettingsController> logger)
             : base(userSessionService, logger)
         {
             _context = context;
             _sharedContext = sharedContext;
+            _entitlementService = entitlementService;
         }
 
         [HttpGet]
@@ -99,8 +104,38 @@ namespace PetelAssistants.Api.Controllers
                     return BadRequest(new { success = false, message = "שעות שבועיות חייבות להיות אי-שליליות" });
             }
 
+            var kindergardenHelpTypeId = await _sharedContext.AssistantTypes.AsNoTracking()
+                .Where(t => t.Name == "kindergarden_help" && t.IsActive)
+                .Select(t => (int?)t.Id)
+                .FirstOrDefaultAsync();
+
+            HashSet<int> kindergardenHelpInstitutionIds = new();
+            if (kindergardenHelpTypeId.HasValue)
+            {
+                kindergardenHelpInstitutionIds = (await _context.Entitlements.AsNoTracking()
+                    .Where(e => e.HebrewYearId == request.YearId
+                                && e.AssistantTypeId == kindergardenHelpTypeId.Value
+                                && e.IsLastVersion
+                                && !e.IsCancelled
+                                && e.InstitutionId != null)
+                    .Select(e => e.InstitutionId!.Value)
+                    .ToListAsync())
+                    .ToHashSet();
+            }
+
+            foreach (var item in items)
+            {
+                if (!kindergardenHelpInstitutionIds.Contains(item.InstitutionId))
+                    continue;
+
+                var days = Math.Round(item.SchoolDaysPerWeek, 2, MidpointRounding.AwayFromZero);
+                if (!KindergardenHelpFteHelper.TryResolveFte(days, 0m, out _, out var daysError))
+                    return BadRequest(new { success = false, message = daysError });
+            }
+
             var now = DateTime.UtcNow;
             var seen = new HashSet<int>();
+            var changedKindergardenHelpInstitutionIds = new List<int>();
 
             foreach (var item in items)
             {
@@ -110,7 +145,12 @@ namespace PetelAssistants.Api.Controllers
                 if (!existing.TryGetValue(item.InstitutionId, out var row))
                     continue;
 
-                row.SchoolDaysPerWeek = Math.Round(item.SchoolDaysPerWeek, 2, MidpointRounding.AwayFromZero);
+                var days = Math.Round(item.SchoolDaysPerWeek, 2, MidpointRounding.AwayFromZero);
+                if (kindergardenHelpInstitutionIds.Contains(item.InstitutionId)
+                    && row.SchoolDaysPerWeek != days)
+                    changedKindergardenHelpInstitutionIds.Add(item.InstitutionId);
+
+                row.SchoolDaysPerWeek = days;
                 row.WeeklyHours = Math.Round(item.WeeklyHours, 2, MidpointRounding.AwayFromZero);
                 row.HasExtendedSchoolDay = item.HasExtendedSchoolDay;
                 row.UpdatedAt = now;
@@ -118,7 +158,17 @@ namespace PetelAssistants.Api.Controllers
             }
 
             await _context.SaveChangesAsync();
-            return Ok(new { success = true, message = "הגדרות המוסדות נשמרו בהצלחה" });
+
+            var recalcErrors = changedKindergardenHelpInstitutionIds.Count == 0
+                ? new List<string>()
+                : await _entitlementService.RecalculateKindergardenHelpAsync(
+                    request.YearId, userId, changedKindergardenHelpInstitutionIds);
+
+            var message = recalcErrors.Count == 0
+                ? "הגדרות המוסדות נשמרו בהצלחה"
+                : "הגדרות המוסדות נשמרו, אך חלק מזכאויות עזר גן לא עודכנו: " + string.Join("; ", recalcErrors);
+
+            return Ok(new { success = true, message });
         }
     }
 }

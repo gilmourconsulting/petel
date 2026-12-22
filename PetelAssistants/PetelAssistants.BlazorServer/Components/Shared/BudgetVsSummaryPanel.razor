@@ -95,7 +95,6 @@ else
             <div class="trend-seg" role="group" aria-label="השוואה">
                 <button type="button"
                         class="trend-seg-btn @(_pair == PairBudgetIncome ? "active" : null)"
-                        disabled="@FteBlocksMeitar"
                         @onclick="() => SetPair(PairBudgetIncome)">
                     תקציב מול הכנסה
                 </button>
@@ -106,7 +105,6 @@ else
                 </button>
                 <button type="button"
                         class="trend-seg-btn @(_pair == PairIncomeExpense ? "active" : null)"
-                        disabled="@FteBlocksMeitar"
                         @onclick="() => SetPair(PairIncomeExpense)">
                     הכנסה מול הוצאות
                 </button>
@@ -194,9 +192,9 @@ else
                           Comparisons="TypeFilteredComparisons.ToList()"
                           Months="Months"
                           ShowBudget="_showBudget"
-                          Pair="_pair"
-                          Unit="_unit"
-                          SeriesMode="_seriesMode"
+                          Pair="@_pair"
+                          Unit="@_unit"
+                          SeriesMode="@_seriesMode"
                           MonthSelected="OnTrendMonthSelected" />
     }
 
@@ -334,27 +332,21 @@ else
                                 <th>משרות תקציב</th>
                             }
                             <th>משרות שכר</th>
+                            <th>משרות שהתקבלו</th>
+                            <th>הפרש משרות</th>
                             @if (_showBudget)
                             {
-                                <th>הפרש משרות</th>
+                                <th>הפרש שכר</th>
                             }
                         </tr>
                     </thead>
                     <tbody>
-                        @foreach (var entry in TableDisplayRows)
+                        @foreach (var entry in FteTableRows)
                         {
                             var row = entry.Row;
-                            <tr class="@(entry.IsChild ? "budget-vs-child-row" : null)">
+                            <tr class="@RowClass(entry.Level)">
                                 <td class="assistant-type-col">
-                                    @if (!entry.IsChild && row.IsUnmapped)
-                                    {
-                                        <button type="button"
-                                                class="link-button"
-                                                @onclick="ShowUnmappedModalAsync">
-                                            לא ממופה
-                                        </button>
-                                    }
-                                    else if (!entry.IsChild && row.Children.Count > 0)
+                                    @if (entry.Level == "group")
                                     {
                                         <button type="button"
                                                 class="link-button budget-vs-expand"
@@ -363,21 +355,59 @@ else
                                             @row.AssistantTypeName
                                         </button>
                                     }
+                                    else if (row.IsUnmapped && !row.IsTopicLine)
+                                    {
+                                        <button type="button"
+                                                class="link-button"
+                                                @onclick="ShowUnmappedModalAsync">
+                                            לא ממופה
+                                        </button>
+                                    }
+                                    else if (row.TopicLines.Count > 1)
+                                    {
+                                        <button type="button"
+                                                class="link-button budget-vs-expand"
+                                                @onclick="() => ToggleTopics(row)">
+                                            <span>@(IsTopicExpanded(row) ? "▾" : "▸")</span>
+                                            @row.AssistantTypeName
+                                        </button>
+                                    }
                                     else
                                     {
                                         @row.AssistantTypeName
                                     }
                                 </td>
-                                @if (_showBudget)
+                                @if (row.IsTopicLine)
                                 {
-                                    <td class="num-cell"><span class="num-ltr">@FormatAmount(row.BudgetFte)</span></td>
+                                    @if (_showBudget)
+                                    {
+                                        <td class="num-cell">—</td>
+                                    }
+                                    <td class="num-cell">—</td>
+                                    <td class="num-cell"><span class="num-ltr">@FormatAmount(row.MeitarFte, 4)</span></td>
+                                    <td class="num-cell">—</td>
+                                    @if (_showBudget)
+                                    {
+                                        <td class="num-cell">—</td>
+                                    }
                                 }
-                                <td class="num-cell"><span class="num-ltr">@FormatAmount(row.SalaryFte)</span></td>
-                                @if (_showBudget)
+                                else
                                 {
-                                    <td class="num-cell @DiffClass(row.SalaryFteVariance)">
-                                        <span class="num-ltr">@FormatAmount(row.SalaryFteVariance)</span>
+                                    @if (_showBudget)
+                                    {
+                                        <td class="num-cell"><span class="num-ltr">@FormatAmount(row.BudgetFte, 4)</span></td>
+                                    }
+                                    <td class="num-cell"><span class="num-ltr">@FormatAmount(row.SalaryFte, 4)</span></td>
+                                    <td class="num-cell"><span class="num-ltr">@FormatAmount(row.MeitarFte, 4)</span></td>
+                                    <td class="num-cell @DiffClass(row.ReceivedFteVariance)">
+                                        <span class="num-ltr">@FormatAmount(row.ReceivedFteVariance, 4)</span>
                                     </td>
+                                    @if (_showBudget)
+                                    {
+                                        <td class="num-cell @DiffClass(row.SalaryFteVariance)">
+                                            <span class="num-ltr">@FormatAmount(row.SalaryFteVariance, 4)</span>
+                                        </td>
+                                    }
                                 }
                             </tr>
                         }
@@ -387,13 +417,17 @@ else
                             <td class="assistant-type-col">סה״כ</td>
                             @if (_showBudget)
                             {
-                                <td class="num-cell"><span class="num-ltr">@FormatAmount(SelectedBudgetFte)</span></td>
+                                <td class="num-cell"><span class="num-ltr">@FormatAmount(SelectedBudgetFte, 4)</span></td>
                             }
-                            <td class="num-cell"><span class="num-ltr">@FormatAmount(SelectedSalaryFte)</span></td>
+                            <td class="num-cell"><span class="num-ltr">@FormatAmount(SelectedSalaryFte, 4)</span></td>
+                            <td class="num-cell"><span class="num-ltr">@FormatAmount(SelectedMeitarFte, 4)</span></td>
+                            <td class="num-cell @DiffClass(SelectedReceivedFteVariance)">
+                                <span class="num-ltr">@FormatAmount(SelectedReceivedFteVariance, 4)</span>
+                            </td>
                             @if (_showBudget)
                             {
                                 <td class="num-cell @DiffClass(SelectedSalaryFteVariance)">
-                                    <span class="num-ltr">@FormatAmount(SelectedSalaryFteVariance)</span>
+                                    <span class="num-ltr">@FormatAmount(SelectedSalaryFteVariance, 4)</span>
                                 </td>
                             }
                         </tr>
@@ -561,15 +595,15 @@ else
     }
 
     .budget-vs-child-row td.assistant-type-col {
-        padding-inline-start: 28px;
+        padding-inline-start: 28px !important;
     }
 
     .budget-vs-topic-row td.assistant-type-col {
-        padding-inline-start: 48px;
+        padding-inline-start: 48px !important;
     }
 
     .budget-vs-topic-nested td.assistant-type-col {
-        padding-inline-start: 68px;
+        padding-inline-start: 68px !important;
     }
 
     .budget-vs-expand {
@@ -682,10 +716,7 @@ else
     private int? _loadedGregorianYear;
     private string _loadedDateField = "";
 
-    private bool FteBlocksMeitar => _unit == UnitFte;
-
     private void ToggleChart() => _chartOpen = !_chartOpen;
-    private bool PairUsesMeitar => _pair is PairBudgetIncome or PairIncomeExpense;
 
     private IEnumerable<YearlyBudgetComparisonDto> TypeFilteredComparisons
     {
@@ -765,10 +796,10 @@ else
 
     private List<ComparisonRow> ComparisonRows => BuildGroupedRows(TableComparisonSource);
 
-    private IEnumerable<(ComparisonRow Row, bool IsChild)> TableDisplayRows =>
-        EnumerateRows(includeTopics: false).Select(entry => (entry.Row, entry.Level == "type-child"));
-
     private IEnumerable<(ComparisonRow Row, string Level)> MoneyTableRows =>
+        EnumerateRows(includeTopics: true);
+
+    private IEnumerable<(ComparisonRow Row, string Level)> FteTableRows =>
         EnumerateRows(includeTopics: true);
 
     private IEnumerable<(ComparisonRow Row, string Level)> EnumerateRows(bool includeTopics)
@@ -825,7 +856,8 @@ else
                 MeitarAmount = g.Sum(x => x.MeitarAmount),
                 ExpectedIncomeAmount = g.Sum(x => x.ExpectedIncomeAmount),
                 BudgetFte = g.Sum(x => x.BudgetFte),
-                SalaryFte = g.Sum(x => x.SalaryFte)
+                SalaryFte = g.Sum(x => x.SalaryFte),
+                MeitarFte = g.Sum(x => x.MeitarFte)
             })
             .ToList();
     }
@@ -890,6 +922,7 @@ else
                     ExpectedIncomeAmount = children.Sum(child => child.ExpectedIncomeAmount),
                     BudgetFte = children.Sum(child => child.BudgetFte),
                     SalaryFte = children.Sum(child => child.SalaryFte),
+                    MeitarFte = children.Sum(child => child.MeitarFte),
                     Children = children
                 };
                 if (RowHasVisibleValues(summary) || children.Any(child => child.TopicLines.Count > 0))
@@ -950,13 +983,16 @@ else
                 AssistantTypeName = FormatTopicLabel(
                     g.Key,
                     g.Select(x => x.TopicName).FirstOrDefault(n => !string.IsNullOrWhiteSpace(n))),
-                MeitarAmount = g.Sum(x => x.Amount)
+                MeitarAmount = g.Sum(x => x.Amount),
+                MeitarFte = g.Sum(x => x.Fte)
             })
-            .Where(line => line.MeitarAmount != 0m)
+            .Where(line => line.MeitarAmount != 0m || line.MeitarFte != 0m)
             .OrderBy(line => line.AssistantTypeName)
             .ToList();
 
         row.TopicLines = lines.Count > 1 ? lines : new();
+        if (row.TopicLines.Count > 0)
+            row.MeitarFte = row.TopicLines.Sum(topic => topic.MeitarFte);
     }
 
     private IEnumerable<MeitarPeriodTotalDto> PeriodMeitarTotals
@@ -1001,8 +1037,8 @@ else
         if (_tableUnit == UnitFte)
         {
             if (_showBudget)
-                return row.BudgetFte != 0m || row.SalaryFte != 0m;
-            return row.SalaryFte != 0m;
+                return row.BudgetFte != 0m || row.SalaryFte != 0m || row.MeitarFte != 0m;
+            return row.SalaryFte != 0m || row.MeitarFte != 0m;
         }
 
         if (_showBudget)
@@ -1026,6 +1062,8 @@ else
     private decimal SelectedSalaryVariance => ComparisonRows.Sum(r => r.SalaryAmountVariance);
     private decimal SelectedBudgetFte => ComparisonRows.Sum(r => r.BudgetFte);
     private decimal SelectedSalaryFte => ComparisonRows.Sum(r => r.SalaryFte);
+    private decimal SelectedMeitarFte => ComparisonRows.Sum(r => r.MeitarFte);
+    private decimal SelectedReceivedFteVariance => ComparisonRows.Sum(r => r.ReceivedFteVariance);
     private decimal SelectedSalaryFteVariance => ComparisonRows.Sum(r => r.SalaryFteVariance);
 
     protected override async Task OnParametersSetAsync()
@@ -1107,8 +1145,6 @@ else
     {
         if (!_showBudget && pair != PairIncomeExpense)
             return;
-        if (FteBlocksMeitar && pair != PairBudgetExpense)
-            return;
         _pair = pair;
     }
 
@@ -1117,8 +1153,6 @@ else
         if (!_showBudget && unit == UnitFte)
             return;
         _unit = unit;
-        if (unit == UnitFte && PairUsesMeitar)
-            _pair = PairBudgetExpense;
     }
 
     private void SetTableUnit(string unit) => _tableUnit = unit;
@@ -1207,6 +1241,7 @@ else
                         ?? "לא ממופה",
                     Amount = g.Sum(x => x.Amount),
                     Hours = g.Sum(x => x.Hours),
+                    Fte = g.Sum(x => x.Fte),
                     RowCount = g.Sum(x => x.RowCount)
                 });
 
@@ -1242,6 +1277,7 @@ else
                     SalaryRowCount = budgetSalary?.SalaryRowCount ?? 0,
                     MeitarAmount = meitar?.Amount ?? 0,
                     MeitarHours = meitar?.Hours ?? 0,
+                    MeitarFte = meitar?.Fte ?? 0,
                     MeitarRowCount = meitar?.RowCount ?? 0,
                     MinistryParticipationPct = ministryPct,
                     ExpectedIncomeAmount = ResolveExpectedIncome(typeId, salaryAmount)
@@ -1351,11 +1387,13 @@ else
         public decimal ExpectedIncomeAmount { get; set; }
         public decimal BudgetFte { get; set; }
         public decimal SalaryFte { get; set; }
+        public decimal MeitarFte { get; set; }
         public bool IsTopicLine { get; set; }
         public List<ComparisonRow> Children { get; set; } = new();
         public List<ComparisonRow> TopicLines { get; set; } = new();
         public decimal IncomeVariance => MeitarAmount - ExpectedIncomeAmount;
         public decimal SalaryAmountVariance => SalaryAmount - BudgetAmount;
+        public decimal ReceivedFteVariance => MeitarFte - SalaryFte;
         public decimal SalaryFteVariance => SalaryFte - BudgetFte;
     }
 }

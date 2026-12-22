@@ -102,6 +102,7 @@ namespace PetelAssistants.Api.DTOs
         public string Name { get; set; } = string.Empty;
         public string? Description { get; set; }
         public string? PositionType { get; set; }
+        public string? UnitType { get; set; }
         public int? AssistantTypeId { get; set; }
         public bool MatchByPercent { get; set; }
         public bool IsActive { get; set; }
@@ -113,6 +114,7 @@ namespace PetelAssistants.Api.DTOs
         public string Name { get; set; } = string.Empty;
         public string? Description { get; set; }
         public string? PositionType { get; set; }
+        public string? UnitType { get; set; }
         public int? AssistantTypeId { get; set; }
         public bool MatchByPercent { get; set; }
     }
@@ -123,6 +125,7 @@ namespace PetelAssistants.Api.DTOs
         public string Name { get; set; } = string.Empty;
         public string? Description { get; set; }
         public string? PositionType { get; set; }
+        public string? UnitType { get; set; }
         public int? AssistantTypeId { get; set; }
         public bool MatchByPercent { get; set; }
         public bool IsActive { get; set; } = true;

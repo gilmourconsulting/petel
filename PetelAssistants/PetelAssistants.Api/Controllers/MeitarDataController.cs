@@ -6,6 +6,7 @@ using Petel.Core.Controllers;
 using Petel.Core.Session;
 using PetelAssistants.Api.Data;
 using PetelAssistants.Api.DTOs.Meitar;
+using PetelAssistants.Api.Helpers;
 using PetelAssistants.Api.Models;
 using PetelAssistants.Api.Services;
 
@@ -122,9 +123,12 @@ namespace PetelAssistants.Api.Controllers
             var mucarimRows = await _context.MeitarMucarim.AsNoTracking()
                 .Select(m => new
                 {
+                    m.EntityId,
                     m.CalcDate,
                     m.EffectiveDate,
                     m.TopicCode,
+                    m.UnitCount,
+                    m.InstitutionCode,
                     Amount = m.CalculatedDifference ?? 0m
                 })
                 .ToListAsync();
@@ -144,27 +148,8 @@ namespace PetelAssistants.Api.Controllers
                     ? allowedMonths.Contains((periodYear, periodMonth))
                     : periodYear == year!.Value;
 
-            var bucketed = new List<(int PeriodYear, int PeriodMonth, string? TopicCode, decimal Hours, decimal Amount)>();
-            void AddBucket(DateOnly? date, string? topicCode, decimal hours, decimal amount)
-            {
-                if (date is null)
-                    return;
-                var periodYear = date.Value.Year;
-                var periodMonth = date.Value.Month;
-                if (!InScope(periodYear, periodMonth))
-                    return;
-                bucketed.Add((periodYear, periodMonth, topicCode, hours, amount));
-            }
-
-            foreach (var r in mutavimRows)
-                AddBucket(byEffective ? r.EffectiveDate : r.CalcDate, r.TopicCode, r.UnitCount ?? 0m, r.Amount);
-            foreach (var r in mucarimRows)
-                AddBucket(byEffective ? r.EffectiveDate : r.CalcDate, r.TopicCode, 0m, r.Amount);
-            foreach (var r in cheshbonitRows)
-                AddBucket(byEffective ? r.EffectiveDate : r.CalcDate, r.TopicCode, 0m, r.PaidAmount ?? 0m);
-
             var topics = await _sharedContext.MeitarTopics.AsNoTracking()
-                .Select(t => new { t.Code, t.Name, t.AssistantTypeId, t.IsActive })
+                .Select(t => new { t.Code, t.Name, t.AssistantTypeId, t.UnitType, t.IsActive })
                 .ToListAsync();
             var typeByTopic = topics
                 .Where(t => t.IsActive && t.AssistantTypeId != null)
@@ -173,6 +158,132 @@ namespace PetelAssistants.Api.Controllers
             var nameByTopic = topics
                 .GroupBy(t => t.Code, StringComparer.Ordinal)
                 .ToDictionary(g => g.Key, g => g.First().Name, StringComparer.Ordinal);
+            var unitTypeByTopic = topics
+                .GroupBy(t => t.Code, StringComparer.Ordinal)
+                .ToDictionary(g => g.Key, g => g.First().UnitType, StringComparer.Ordinal);
+
+            var hebrewYears = await _sharedContext.HebrewYears.AsNoTracking()
+                .Select(y => new { y.Id, y.StartDate, y.EndDate })
+                .ToListAsync();
+            var yearParams = await _sharedContext.FullPositionHours.AsNoTracking()
+                .ToDictionaryAsync(
+                    r => r.HebrewYearId,
+                    r => (r.Hours, r.WeeksPerMonth, r.KindergardenHelpSixDayExtraPct));
+
+            var kindergardenHelpTypeId = await _sharedContext.AssistantTypes.AsNoTracking()
+                .Where(t => t.Name == "kindergarden_help")
+                .Select(t => (int?)t.Id)
+                .FirstOrDefaultAsync();
+            var kindergardenHelpTopicCodes = kindergardenHelpTypeId == null
+                ? new HashSet<string>(StringComparer.Ordinal)
+                : topics
+                    .Where(t => t.AssistantTypeId == kindergardenHelpTypeId)
+                    .Select(t => t.Code)
+                    .ToHashSet(StringComparer.Ordinal);
+
+            var kindergartenDays = (await _context.InstitutionYearSettings.AsNoTracking()
+                .Where(s => s.InstitutionType == InstitutionTypes.Kindergarten && s.Symbol != null)
+                .Select(s => new { s.EntityId, s.HebrewYearId, s.Symbol, s.SchoolDaysPerWeek })
+                .ToListAsync())
+                .GroupBy(s => (s.EntityId, s.HebrewYearId, Symbol: KindergardenHelpFteHelper.NormalizeSymbol(s.Symbol!)))
+                .ToDictionary(g => g.Key, g => g.First().SchoolDaysPerWeek);
+
+            int? HebrewYearIdForMonth(int periodYear, int periodMonth)
+            {
+                var monthStart = new DateOnly(periodYear, periodMonth, 1);
+                var monthEnd = monthStart.AddMonths(1).AddDays(-1);
+                return hebrewYears.FirstOrDefault(y =>
+                    y.StartDate.HasValue && y.EndDate.HasValue
+                    && y.StartDate.Value <= monthEnd
+                    && y.EndDate.Value >= monthStart)?.Id;
+            }
+
+            (decimal Hours, decimal Weeks, decimal ExtraPct) ParamsForMonth(int periodYear, int periodMonth)
+            {
+                var coveringId = HebrewYearIdForMonth(periodYear, periodMonth);
+                if (coveringId != null && yearParams.TryGetValue(coveringId.Value, out var stored))
+                {
+                    var hours = stored.Hours > 0 ? stored.Hours : 42.5m;
+                    var weeks = stored.WeeksPerMonth > 0 ? stored.WeeksPerMonth : 4m;
+                    var extraPct = stored.KindergardenHelpSixDayExtraPct >= 0
+                        ? stored.KindergardenHelpSixDayExtraPct
+                        : KindergardenHelpFteHelper.DefaultSixDayExtraPct;
+                    return (hours, weeks, extraPct);
+                }
+
+                return (42.5m, 4m, KindergardenHelpFteHelper.DefaultSixDayExtraPct);
+            }
+
+            decimal FteForPaidUnits(
+                int periodYear,
+                int periodMonth,
+                string? topicCode,
+                decimal unitCount,
+                decimal amount,
+                int? entityId,
+                string? institutionCode)
+            {
+                if (amount == 0m || unitCount == 0m)
+                    return 0m;
+                var code = string.IsNullOrWhiteSpace(topicCode) ? null : topicCode.Trim();
+                if (code == null || !unitTypeByTopic.TryGetValue(code, out var unitType))
+                    return 0m;
+                var (fullHours, weeks, extraPct) = ParamsForMonth(periodYear, periodMonth);
+                var fte = MeitarUnitTypeHelper.ToFte(unitCount, unitType, fullHours, weeks);
+                if (!kindergardenHelpTopicCodes.Contains(code))
+                    return fte;
+
+                var yearId = HebrewYearIdForMonth(periodYear, periodMonth);
+                if (yearId == null
+                    || entityId == null
+                    || string.IsNullOrWhiteSpace(institutionCode))
+                    return fte;
+
+                var key = (entityId.Value, yearId.Value, KindergardenHelpFteHelper.NormalizeSymbol(institutionCode));
+                if (!kindergartenDays.TryGetValue(key, out var days)
+                    || !KindergardenHelpFteHelper.TryResolveFte(days, extraPct, out var factor, out _))
+                    return fte;
+
+                return unitCount * factor;
+            }
+
+            var bucketed = new List<(int PeriodYear, int PeriodMonth, string? TopicCode, decimal Hours, decimal Amount, decimal Fte)>();
+            void AddBucket(
+                DateOnly? date,
+                string? topicCode,
+                decimal hours,
+                decimal amount,
+                decimal unitCount,
+                bool convertFte,
+                int? entityId = null,
+                string? institutionCode = null)
+            {
+                if (date is null)
+                    return;
+                var periodYear = date.Value.Year;
+                var periodMonth = date.Value.Month;
+                if (!InScope(periodYear, periodMonth))
+                    return;
+                var fte = convertFte
+                    ? FteForPaidUnits(periodYear, periodMonth, topicCode, unitCount, amount, entityId, institutionCode)
+                    : 0m;
+                bucketed.Add((periodYear, periodMonth, topicCode, hours, amount, fte));
+            }
+
+            foreach (var r in mutavimRows)
+                AddBucket(byEffective ? r.EffectiveDate : r.CalcDate, r.TopicCode, r.UnitCount ?? 0m, r.Amount, r.UnitCount ?? 0m, true);
+            foreach (var r in mucarimRows)
+                AddBucket(
+                    byEffective ? r.EffectiveDate : r.CalcDate,
+                    r.TopicCode,
+                    0m,
+                    r.Amount,
+                    r.UnitCount ?? 0m,
+                    true,
+                    r.EntityId,
+                    r.InstitutionCode);
+            foreach (var r in cheshbonitRows)
+                AddBucket(byEffective ? r.EffectiveDate : r.CalcDate, r.TopicCode, 0m, r.PaidAmount ?? 0m, 0m, false);
 
             var typeNames = await _sharedContext.AssistantTypes.AsNoTracking()
                 .ToDictionaryAsync(t => t.Id, t => t.DisplayName);
@@ -201,8 +312,16 @@ namespace PetelAssistants.Api.Controllers
                         : g.Key.TopicCode,
                     RowCount = g.Count(),
                     Amount = Math.Round(g.Sum(x => x.Amount), 2, MidpointRounding.AwayFromZero),
-                    Hours = Math.Round(g.Sum(x => x.Hours), 4, MidpointRounding.AwayFromZero)
+                    Hours = Math.Round(g.Sum(x => x.Hours), 4, MidpointRounding.AwayFromZero),
+                    Fte = Math.Round(g.Sum(x => x.Fte), 2, MidpointRounding.AwayFromZero)
                 })
+                .ToList();
+
+            await ApplyKindergardenHelpTopic019FteAsync(
+                items, allowedMonths, year, kindergardenHelpTypeId, typeByTopic, typeNames, nameByTopic,
+                HebrewYearIdForMonth);
+
+            items = items
                 .OrderBy(x => x.PeriodYear)
                 .ThenBy(x => x.PeriodMonth)
                 .ThenBy(x => x.AssistantTypeId == null)
@@ -1657,6 +1776,107 @@ namespace PetelAssistants.Api.Controllers
             decimal? DebtBalance,
             decimal? MonthlyExecutionBalance,
             string? Notes);
+
+        private static bool IsTopic019(string? topicCode) =>
+            !string.IsNullOrWhiteSpace(topicCode)
+            && int.TryParse(topicCode.Trim(), out var number)
+            && number == 19;
+
+        private async Task ApplyKindergardenHelpTopic019FteAsync(
+            List<MeitarPeriodTotalDto> items,
+            HashSet<(int Year, int Month)>? allowedMonths,
+            int? year,
+            int? kindergardenHelpTypeId,
+            Dictionary<string, int?> typeByTopic,
+            Dictionary<int, string> typeNames,
+            Dictionary<string, string> nameByTopic,
+            Func<int, int, int?> hebrewYearIdForMonth)
+        {
+            if (kindergardenHelpTypeId is null)
+                return;
+
+            var months = allowedMonths != null
+                ? allowedMonths.ToList()
+                : Enumerable.Range(1, 12).Select(month => (year!.Value, month)).ToList();
+            if (months.Count == 0)
+                return;
+
+            var entitlements = await _context.Entitlements.AsNoTracking()
+                .Where(e => e.AssistantTypeId == kindergardenHelpTypeId.Value
+                    && e.IsLastVersion
+                    && !e.IsCancelled
+                    && e.IsValid)
+                .Select(e => new { e.HebrewYearId, e.StartDate, e.EndDate, e.PositionPercentage })
+                .ToListAsync();
+
+            var topic019Code = nameByTopic.Keys.FirstOrDefault(IsTopic019) ?? "019";
+            int? mappedTypeId = null;
+            foreach (var pair in typeByTopic)
+            {
+                if (IsTopic019(pair.Key))
+                {
+                    mappedTypeId = pair.Value;
+                    break;
+                }
+            }
+
+            var assistantTypeId = mappedTypeId ?? kindergardenHelpTypeId;
+            var assistantTypeName = assistantTypeId.HasValue
+                ? typeNames.GetValueOrDefault(assistantTypeId.Value, assistantTypeId.Value.ToString())
+                : "לא ממופה";
+            var topicName = nameByTopic.TryGetValue(topic019Code, out var storedName)
+                ? storedName
+                : topic019Code;
+
+            foreach (var (periodYear, periodMonth) in months)
+            {
+                var coveringYearId = hebrewYearIdForMonth(periodYear, periodMonth);
+                if (coveringYearId is null)
+                    continue;
+
+                var monthStart = new DateOnly(periodYear, periodMonth, 1);
+                var monthEnd = monthStart.AddMonths(1).AddDays(-1);
+                var overlapping = entitlements
+                    .Where(e => e.HebrewYearId == coveringYearId.Value
+                        && e.StartDate <= monthEnd
+                        && e.EndDate >= monthStart)
+                    .ToList();
+                var fte = Math.Round(
+                    overlapping.Sum(e => e.PositionPercentage ?? 0m),
+                    4,
+                    MidpointRounding.AwayFromZero);
+
+                var existing = items
+                    .Where(item => item.PeriodYear == periodYear
+                        && item.PeriodMonth == periodMonth
+                        && IsTopic019(item.TopicCode))
+                    .ToList();
+                if (existing.Count > 0)
+                {
+                    existing[0].Fte = fte;
+                    for (var i = 1; i < existing.Count; i++)
+                        existing[i].Fte = 0m;
+                    continue;
+                }
+
+                if (overlapping.Count == 0)
+                    continue;
+
+                items.Add(new MeitarPeriodTotalDto
+                {
+                    PeriodYear = periodYear,
+                    PeriodMonth = periodMonth,
+                    AssistantTypeId = assistantTypeId,
+                    AssistantTypeName = assistantTypeName,
+                    TopicCode = topic019Code,
+                    TopicName = topicName,
+                    RowCount = 0,
+                    Amount = 0m,
+                    Hours = 0m,
+                    Fte = fte
+                });
+            }
+        }
 
         private async Task<HashSet<(int Year, int Month)>?> ResolveHebrewYearMonthsAsync(int hebrewYearId)
         {

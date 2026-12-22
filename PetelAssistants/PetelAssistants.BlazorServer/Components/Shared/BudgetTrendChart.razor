@@ -2,11 +2,6 @@
 @implements IAsyncDisposable
 
 <div class="trend-chart">
-    @if (FteBlocksMeitar)
-    {
-        <p class="trend-chart-note">הכנסת מיתר אינה נמדדת במשרות.</p>
-    }
-
     <div class="trend-chart-canvas-wrap">
         <canvas id="@_canvasId"></canvas>
     </div>
@@ -35,12 +30,8 @@
     private readonly string _canvasId = $"budget-trend-{Guid.NewGuid():N}";
     private DotNetObjectReference<BudgetTrendChart>? _dotNetRef;
 
-    private bool FteBlocksMeitar => Unit == UnitFte;
-
     private string EffectivePair =>
-        !ShowBudget ? PairIncomeExpense
-        : (FteBlocksMeitar && Pair is PairBudgetIncome or PairIncomeExpense) ? PairBudgetExpense
-        : Pair;
+        !ShowBudget ? PairIncomeExpense : Pair;
 
     private string EffectiveUnit => !ShowBudget ? UnitMoney : Unit;
 
@@ -94,6 +85,7 @@
                     g.Sum(x => x.SalaryFte),
                     g.Sum(x => x.SalaryRowCount),
                     g.Sum(x => x.MeitarAmount),
+                    g.Sum(x => x.MeitarFte),
                     g.Sum(x => x.MeitarRowCount),
                     g.Sum(x => x.ExpectedIncomeAmount)));
 
@@ -150,7 +142,7 @@
             monthly[i] = def.Source switch
             {
                 SourceKind.Salary => isMoney ? agg.SalaryAmount : agg.SalaryFte,
-                SourceKind.Meitar => agg.MeitarAmount,
+                SourceKind.Meitar => isMoney ? agg.MeitarAmount : agg.MeitarFte,
                 SourceKind.ExpectedIncome => agg.ExpectedIncomeAmount,
                 _ => isMoney ? agg.BudgetAmount : agg.BudgetFte
             };
@@ -246,10 +238,11 @@
         decimal SalaryFte,
         int SalaryRowCount,
         decimal MeitarAmount,
+        decimal MeitarFte,
         int MeitarRowCount,
         decimal ExpectedIncomeAmount)
     {
-        public static MonthAgg Empty { get; } = new(0, 0, 0, 0, 0, 0, 0, 0);
+        public static MonthAgg Empty { get; } = new(0, 0, 0, 0, 0, 0, 0, 0, 0);
     }
 
     private sealed class ChartPayload

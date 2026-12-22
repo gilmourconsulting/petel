@@ -16,6 +16,7 @@ else
                         <th>שם</th>
                         <th>תיאור</th>
                         <th>סוג משרה</th>
+                        <th>סוג יחידה</th>
                         <th>סוג סייעת</th>
                         <th>התאמה לפי אחוז</th>
                         <th>סטטוס</th>
@@ -35,6 +36,7 @@ else
                             <td>@item.Name</td>
                             <td>@(item.Description ?? "—")</td>
                             <td>@FormatPositionType(item.PositionType)</td>
+                            <td>@FormatUnitType(item.UnitType)</td>
                             <td>@AssistantTypeName(item.AssistantTypeId)</td>
                             <td>@(item.MatchByPercent ? "כן" : "לא")</td>
                             <td>@(item.IsActive ? "פעיל" : "לא פעיל")</td>
@@ -74,6 +76,15 @@ else
                         <option value="weekly">שבועי</option>
                         <option value="monthly">חודשי</option>
                         <option value="daily">יומי</option>
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label>סוג יחידה</label>
+                    <select class="form-control" @bind="_formUnitType">
+                        <option value="">—</option>
+                        <option value="position">משרה</option>
+                        <option value="weekly_hours">שעות שבועיות</option>
+                        <option value="hours">שעות</option>
                     </select>
                 </div>
                 <div class="form-group">
@@ -126,6 +137,7 @@ else
     private string _formName = string.Empty;
     private string? _formDescription;
     private string _formPositionType = string.Empty;
+    private string _formUnitType = string.Empty;
     private int _formAssistantTypeId;
     private bool _formMatchByPercent;
     private bool _formIsActive = true;
@@ -141,6 +153,7 @@ else
         _formName = string.Empty;
         _formDescription = null;
         _formPositionType = string.Empty;
+        _formUnitType = string.Empty;
         _formAssistantTypeId = 0;
         _formMatchByPercent = false;
         _formError = string.Empty;
@@ -153,6 +166,14 @@ else
         "weekly" => "שבועי",
         "monthly" => "חודשי",
         "daily" => "יומי",
+        _ => "—"
+    };
+
+    private static string FormatUnitType(string? value) => value switch
+    {
+        "position" => "משרה",
+        "weekly_hours" => "שעות שבועיות",
+        "hours" => "שעות",
         _ => "—"
     };
 
@@ -182,6 +203,7 @@ else
         _formName = item.Name;
         _formDescription = item.Description;
         _formPositionType = item.PositionType ?? string.Empty;
+        _formUnitType = item.UnitType ?? string.Empty;
         _formAssistantTypeId = item.AssistantTypeId ?? 0;
         _formMatchByPercent = item.MatchByPercent;
         _formIsActive = item.IsActive;
@@ -198,6 +220,7 @@ else
         try
         {
             var positionType = string.IsNullOrWhiteSpace(_formPositionType) ? null : _formPositionType;
+            var unitType = string.IsNullOrWhiteSpace(_formUnitType) ? null : _formUnitType;
             int? assistantTypeId = _formAssistantTypeId > 0 ? _formAssistantTypeId : null;
             ApiResponse<object>? response;
 
@@ -211,6 +234,7 @@ else
                         Name = _formName,
                         Description = _formDescription,
                         PositionType = positionType,
+                        UnitType = unitType,
                         AssistantTypeId = assistantTypeId,
                         MatchByPercent = _formMatchByPercent
                     });
@@ -225,6 +249,7 @@ else
                         Name = _formName,
                         Description = _formDescription,
                         PositionType = positionType,
+                        UnitType = unitType,
                         AssistantTypeId = assistantTypeId,
                         MatchByPercent = _formMatchByPercent,
                         IsActive = _formIsActive

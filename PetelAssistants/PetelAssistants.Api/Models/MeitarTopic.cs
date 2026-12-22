@@ -28,6 +28,11 @@ namespace PetelAssistants.Api.Models
         [MaxLength(20)]
         public string? PositionType { get; set; }
 
+        /// <summary>position, weekly_hours, or hours — how מספר יחידות converts to FTE.</summary>
+        [Column("unit_type")]
+        [MaxLength(20)]
+        public string? UnitType { get; set; }
+
         [Column("assistant_type_id")]
         public int? AssistantTypeId { get; set; }
 

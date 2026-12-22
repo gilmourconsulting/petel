@@ -286,7 +286,7 @@ namespace PetelAssistants.Api.Data
                         v => v == null ? null : _encryptionService.EncryptDeterministic(v),
                         v => v == null ? null : _encryptionService.DecryptDeterministic(v));
 
-                entity.Property(e => e.PositionPercentage).HasPrecision(5, 2);
+                entity.Property(e => e.PositionPercentage).HasPrecision(8, 4);
 
                 entity.HasOne(e => e.Institution)
                     .WithMany()
@@ -494,8 +494,8 @@ namespace PetelAssistants.Api.Data
                     .IsUnique()
                     .HasFilter("is_current AND meitar_mucarim_id IS NOT NULL");
 
-                entity.Property(e => e.ActualValue).HasPrecision(14, 2);
-                entity.Property(e => e.ExpectedValue).HasPrecision(14, 2);
+                entity.Property(e => e.ActualValue).HasPrecision(14, 4);
+                entity.Property(e => e.ExpectedValue).HasPrecision(14, 4);
                 entity.Property(e => e.PositionPercentage).HasPrecision(8, 2);
                 entity.Property(e => e.TotalSalary).HasPrecision(14, 2);
                 entity.Property(e => e.NationalId)
@@ -684,6 +684,7 @@ namespace PetelAssistants.Api.Data
                 entity.HasKey(e => e.Id);
                 entity.HasIndex(e => e.YearlyBudgetId);
                 entity.HasIndex(e => new { e.YearlyBudgetId, e.AssistantTypeId }).IsUnique();
+                entity.Property(e => e.Fte).HasPrecision(10, 4);
 
                 entity.HasOne(d => d.YearlyBudget)
                     .WithMany(b => b.Details)
@@ -714,6 +715,7 @@ namespace PetelAssistants.Api.Data
                 entity.HasKey(e => e.Id);
                 entity.HasIndex(e => e.YearlyBudgetId);
                 entity.HasIndex(e => new { e.YearlyBudgetId, e.PeriodYear, e.PeriodMonth });
+                entity.Property(e => e.BudgetFte).HasPrecision(10, 4);
 
                 entity.HasOne(c => c.YearlyBudget)
                     .WithMany(b => b.Comparisons)

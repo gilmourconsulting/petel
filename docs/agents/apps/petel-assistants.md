@@ -305,7 +305,7 @@ Tables: `meitar_retrieve_processes`, `meitar_mutavim`, `meitar_mucarim`, `meitar
 - `entity_types` — authority, etc.
 - `assistant_types` — type codes for educational support staff (`position_type`, `position_hours`)
 - `hebrew_years`, `ministry_participation_options`, `meitar_data_filter_values`
-- `meitar_topics` — Meitar topic lookup + optional `assistant_type_id` for month summary (managed on `/system-data`)
+- `meitar_topics` — Meitar topic lookup + optional `assistant_type_id` for month summary and `unit_type` for received FTE (managed on `/system-data`)
 - `approval_type_wordings` — Ministry approval wording → `assistant_type_id` + required fields + cancellation flag (managed on `/system-data`; SQL `add-approval-type-wordings.sql`)
 - `statuses` — shared status lookup (`object` + `code`; salary anomalies seeded as `new` / `settled` / `note`)
 - `cities` — city/settlement lookup

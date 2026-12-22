@@ -7,6 +7,8 @@ namespace PetelAssistants.Api.DTOs
         public int Id { get; set; }
         public int HebrewYearId { get; set; }
         public decimal Hours { get; set; }
+        public decimal WeeksPerMonth { get; set; }
+        public decimal KindergardenHelpSixDayExtraPct { get; set; }
     }
 
     public class UpsertFullPositionHoursRequest
@@ -17,5 +19,11 @@ namespace PetelAssistants.Api.DTOs
 
         [Range(0.01, double.MaxValue)]
         public decimal Hours { get; set; }
+
+        [Range(0.01, double.MaxValue)]
+        public decimal WeeksPerMonth { get; set; }
+
+        [Range(0, double.MaxValue)]
+        public decimal KindergardenHelpSixDayExtraPct { get; set; }
     }
 }

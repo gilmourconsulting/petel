@@ -268,6 +268,7 @@ namespace PetelAssistants.BlazorServer.DTOs
         public int InstitutionId { get; set; }
         public string InstitutionName { get; set; } = string.Empty;
         public string? Symbol { get; set; }
+        public bool HasEntitlement { get; set; }
         public decimal? PositionPercentage { get; set; }
         public int? EntitlementId { get; set; }
         public bool HasActiveAllocation { get; set; }
@@ -276,8 +277,7 @@ namespace PetelAssistants.BlazorServer.DTOs
     public class ApplyKindergardenHelpEntitlementsRequest
     {
         public int YearId { get; set; }
-        public List<int> Set50InstitutionIds { get; set; } = new();
-        public List<int> Set100InstitutionIds { get; set; } = new();
+        public List<int> AddInstitutionIds { get; set; } = new();
         public List<int> CancelEntitlementIds { get; set; } = new();
     }
 

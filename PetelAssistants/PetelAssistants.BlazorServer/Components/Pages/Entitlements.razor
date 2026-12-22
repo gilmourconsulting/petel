@@ -576,6 +576,13 @@
                                     <span class="entitlement-detail-label">יחידת שעות</span>
                                     <span class="entitlement-detail-value">@GetHoursUnitLabel(_selectedEntitlement.HoursUnit)</span>
                                 </div>
+                                @if (_selectedEntitlement.PositionPercentage.HasValue)
+                                {
+                                    <div class="entitlement-detail">
+                                        <span class="entitlement-detail-label">אחוז משרה</span>
+                                        <span class="entitlement-detail-value">@FormatPositionPercent(_selectedEntitlement.PositionPercentage)</span>
+                                    </div>
+                                }
                             }
                             <div class="entitlement-detail">
                                 <span class="entitlement-detail-label">השתתפות משרד (%)</span>
@@ -611,6 +618,7 @@
                     var isEdit = _editItem != null;
                     var selectedType = _assistantTypes.FirstOrDefault(t => t.Id == _formAssistantTypeId);
                     var isClassHelp = string.Equals(selectedType?.Name, "class_help", StringComparison.OrdinalIgnoreCase);
+                    var isKindergardenHelp = string.Equals(selectedType?.Name, "kindergarden_help", StringComparison.OrdinalIgnoreCase);
                     var isPercentageType = IsPercentagePositionType(selectedType?.PositionType);
                 }
 
@@ -701,7 +709,18 @@
 
                 <!-- Hours / position % (immutable on edit) + ministry % -->
                 <div class="form-row" style="display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 12px;">
-                    @if (isPercentageType)
+                    @if (isKindergardenHelp)
+                    {
+                        <div class="form-group">
+                            <label>אחוז משרה</label>
+                            <input class="form-control" value="@(isEdit ? _formPositionPercentage.ToString("0.##") + "%" : "לפי ימי לימוד בגן")" disabled />
+                        </div>
+                        <div class="form-group">
+                            <label>שעות (נגזר)</label>
+                            <input class="form-control" value="@(isEdit ? $"{_formHours:0.##} שבועי" : "לפי ימי לימוד בגן")" disabled />
+                        </div>
+                    }
+                    else if (isPercentageType)
                     {
                         <div class="form-group">
                             <label>אחוז משרה <span class="required">*</span></label>
@@ -2560,13 +2579,14 @@
             return;
         }
 
+        var isKindergardenHelp = string.Equals(selectedType?.Name, "kindergarden_help", StringComparison.OrdinalIgnoreCase);
         var isPercentageType = IsPercentagePositionType(selectedType?.PositionType);
-        if (_editItem == null && isPercentageType && _formPositionPercentage is not (50 or 100))
+        if (_editItem == null && isPercentageType && !isKindergardenHelp && _formPositionPercentage is not (50 or 100))
         {
             _formError = "יש לבחור אחוז משרה (50% או 100%)";
             return;
         }
-        if (_editItem == null && !isPercentageType && _formHours <= 0)
+        if (_editItem == null && !isPercentageType && !isKindergardenHelp && _formHours <= 0)
         {
             _formError = "מספר שעות חייב להיות גדול מאפס";
             return;
@@ -2622,9 +2642,9 @@
                         AssistantTypeId          = _formAssistantTypeId,
                         StartDate                = startDate,
                         EndDate                  = endDate,
-                        Hours                    = isPercentageType ? 0 : _formHours,
-                        HoursUnit                = isPercentageType ? "weekly" : _formHoursUnit,
-                        PositionPercentage       = isPercentageType ? _formPositionPercentage : null,
+                        Hours                    = isPercentageType || isKindergardenHelp ? 0 : _formHours,
+                        HoursUnit                = isPercentageType || isKindergardenHelp ? "weekly" : _formHoursUnit,
+                        PositionPercentage       = isPercentageType && !isKindergardenHelp ? _formPositionPercentage : null,
                         MinistryParticipationPct = _formMinistryPct,
                         InstitutionId            = _formInstitutionId,
                         ClassName                = _formClassName,

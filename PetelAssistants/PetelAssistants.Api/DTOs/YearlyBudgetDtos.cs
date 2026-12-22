@@ -37,6 +37,7 @@ namespace PetelAssistants.Api.DTOs
         public int SalaryRowCount { get; set; }
         public decimal MeitarAmount { get; set; }
         public decimal MeitarHours { get; set; }
+        public decimal MeitarFte { get; set; }
         public int MeitarRowCount { get; set; }
         public decimal SalaryAmountVariance => SalaryAmount - BudgetAmount;
         public decimal SalaryFteVariance => SalaryFte - BudgetFte;
