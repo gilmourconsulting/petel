@@ -45,8 +45,8 @@
 <EntitlementUploadModal @ref="_entitlementUploadModal" YearId="YearId" YearName="@_yearName" />
 <ClassAssistantEntitlementUploadModal @ref="_classAssistantUploadModal" YearId="YearId" YearName="@_yearName" />
 
-<div class="main-container">
-    <div class="students-content">
+<div class="main-container year-hub-main">
+    <div class="students-content year-hub-page">
         @if (_isLoading)
         {
             <div class="loading-spinner">טוען...</div>
@@ -58,7 +58,8 @@
             </div>
 
             <!-- Summary dashboard — also the navigation to each subject -->
-            <div style="max-width: 1100px; margin: 20px auto 0;">
+            <div class="year-hub-body">
+                <div class="year-hub-fixed">
                 <div class="summary-grid year-hub-grid" style="margin-bottom: 0;">
                     <SecureButton ActionName="yearmanagement_assistants" ScreenName="@PageName" FunctionName="NavigateToAssistants"
                                   OnClick="NavigateToAssistants" CssClass="summary-card summary-card-clickable year-hub-card" HideIfNoAccess="true">
@@ -121,11 +122,12 @@
                         </div>
                     </SecureButton>
                 </div>
+                </div>
 
                 @if (_showVsBudgetPanel)
                 {
-                    <div class="content-card" style="margin-top: 24px;">
-                        <h2 style="font-size: 1.15em; margin-bottom: 12px;">ניתוח נתונים</h2>
+                    <div class="content-card year-hub-analysis">
+                        <h2 class="year-hub-analysis-title">ניתוח נתונים</h2>
                         <BudgetVsSummaryPanel Comparisons="_comparisons"
                                               Months="_comparisonMonths"
                                               HebrewYearId="YearId" />

@@ -745,6 +745,99 @@ button.summary-card {
     min-width: 0;
 }
 
+/* Year hubs: title, cards, and filters stay put; the analysis body scrolls.
+   flex-basis 0 (not auto) so the table region keeps a viewport height when the
+   graph is closed. flex-basis auto grows to the table and then nothing scrolls. */
+.main-content:has(.year-hub-main) {
+    display: flex;
+    flex-direction: column;
+    flex: 1 1 0;
+    align-self: stretch;
+    height: auto;
+    min-height: 0;
+    overflow: hidden;
+    padding-bottom: 36px !important;
+}
+
+.main-content:has(.year-hub-main) > #dynamicContent {
+    flex: 1 1 0;
+    height: 100%;
+    min-height: 0;
+    margin-bottom: 0;
+    align-items: stretch;
+    overflow: hidden;
+}
+
+.main-content .main-container.year-hub-main {
+    flex: 1 1 0;
+    height: 100% !important;
+    max-height: 100%;
+    min-height: 0 !important;
+    align-self: stretch;
+    overflow: hidden;
+}
+
+.year-hub-page {
+    display: flex;
+    flex-direction: column;
+    flex: 1 1 0;
+    align-self: stretch;
+    height: 100%;
+    max-height: 100%;
+    min-height: 0;
+    overflow: hidden;
+}
+
+.year-hub-page .page-title-section {
+    flex-shrink: 0;
+}
+
+.year-hub-body {
+    flex: 1 1 0;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    width: 100%;
+    max-width: 1100px;
+    margin: 12px auto 0;
+}
+
+.year-hub-fixed {
+    flex-shrink: 0;
+}
+
+.year-hub-analysis {
+    flex: 1 1 0;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    margin-top: 16px !important;
+    margin-bottom: 0 !important;
+}
+
+.year-hub-analysis > .analysis-panel {
+    display: flex;
+    flex-direction: column;
+    flex: 1 1 0;
+    min-height: 0;
+    overflow: hidden;
+}
+
+.year-hub-analysis .analysis-panel-scroll {
+    flex: 1 1 0;
+    min-height: 0;
+    overflow-x: hidden;
+    overflow-y: auto;
+}
+
+.year-hub-analysis-title {
+    flex-shrink: 0;
+    font-size: 1.15em;
+    margin: 0 0 12px;
+}
+
 /* ── Page Title ─────────────────────────────────── */
 .page-title-section {
     padding: 4px 0 2px;
