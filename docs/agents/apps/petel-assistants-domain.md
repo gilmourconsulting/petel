@@ -188,7 +188,7 @@ Each local authority owns institution **identity** rows in `assist_schema.instit
 
 Master `institutions` keeps a last-known template of the same fields (synced on create/update). Year-aware APIs (entitlements, uploads, budget calculate, Meitar match) read the **year roster** row. SQL: `add-external-institution-and-source-name.sql`.
 
-**UI:** `/year/{YearId}/org-units` (`api/org-units?yearId=`). Entry from the Year Management hub card **בתי ספר וגנים** (`yearmanagement_org_units`) or main dashboard **בתי ספר וגנים** (`maindashboard_org_units` → `/org-units?fromDashboard=1`). Side-menu `org_units` is inactive. The same screen includes inline calendar fields (see below).
+**UI:** `/year/{YearId}/org-units` (`api/org-units?yearId=`). Entry from the Year Management hub card **בתי ספר וגנים** (`yearmanagement_org_units`) or main dashboard **בתי ספר וגנים** (`maindashboard_org_units` → `/org-units?fromDashboard=1`). Side-menu `org_units` is inactive. The same screen includes inline calendar fields (see below). Summary cards count the current name/symbol search by school level (**סה"כ מוסדות חינוך**, **גן**, **יסודי**, **חטיבה**, **חטיבה עליונה**); kindergartens count as **גן** even when `school_level` is empty. Clicking a level card filters the roster to that level; clicking the active card again, or **סה"כ מוסדות חינוך**, clears the type and level filters. A record-count line shows how many rows match the current filter. Clicking an institute row opens a read-only modal of that institute’s active last-version entitlements for the year.
 
 **Seed an empty year (mutually exclusive with an existing roster):**
 

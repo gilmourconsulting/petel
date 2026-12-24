@@ -75,6 +75,41 @@
             }
             else
             {
+                var levelUnits = SearchMatchedOrgUnits;
+                var filteredUnits = FilteredOrgUnits;
+                <div class="summary-grid" style="margin-bottom: 16px;">
+                    <div class="@CardClass(IsTotalCardActive)" @onclick="ClearLevelFilter" title="הצג את כל המוסדות">
+                        <div class="summary-info">
+                            <div class="summary-value">@levelUnits.Count</div>
+                            <div class="summary-label">סה"כ מוסדות חינוך</div>
+                        </div>
+                    </div>
+                    <div class="@CardClass(IsKindergartenCardActive)" @onclick='() => ApplyLevelFilter("kindergarten")' title="הצג גני ילדים">
+                        <div class="summary-info">
+                            <div class="summary-value">@CountByLevel(levelUnits, kindergarten: true)</div>
+                            <div class="summary-label">גן</div>
+                        </div>
+                    </div>
+                    <div class="@CardClass(IsSchoolLevelCardActive(SchoolLevelLabels.Elementary))" @onclick='() => ApplyLevelFilter(SchoolLevelLabels.Elementary)' title="הצג בתי ספר יסודיים">
+                        <div class="summary-info">
+                            <div class="summary-value">@CountByLevel(levelUnits, SchoolLevelLabels.Elementary)</div>
+                            <div class="summary-label">יסודי</div>
+                        </div>
+                    </div>
+                    <div class="@CardClass(IsSchoolLevelCardActive(SchoolLevelLabels.Middle))" @onclick='() => ApplyLevelFilter(SchoolLevelLabels.Middle)' title="הצג חטיבות">
+                        <div class="summary-info">
+                            <div class="summary-value">@CountByLevel(levelUnits, SchoolLevelLabels.Middle)</div>
+                            <div class="summary-label">חטיבה</div>
+                        </div>
+                    </div>
+                    <div class="@CardClass(IsSchoolLevelCardActive(SchoolLevelLabels.Upper))" @onclick='() => ApplyLevelFilter(SchoolLevelLabels.Upper)' title="הצג חטיבות עליונות">
+                        <div class="summary-info">
+                            <div class="summary-value">@CountByLevel(levelUnits, SchoolLevelLabels.Upper)</div>
+                            <div class="summary-label">חטיבה עליונה</div>
+                        </div>
+                    </div>
+                </div>
+
                 <div class="filter-bar" style="display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 16px; align-items: flex-end;">
                     <div class="form-group" style="margin-bottom: 0; flex: 1; min-width: 220px; max-width: 320px;">
                         <label style="font-size: 0.82em; font-weight: 600;">חיפוש לפי שם או סמל</label>
@@ -103,7 +138,11 @@
                     }
                 </div>
 
-                @if (FilteredOrgUnits.Count == 0)
+                <div style="margin-bottom: 12px; color: var(--text-muted); font-size: 0.9em;">
+                    מציג @filteredUnits.Count מתוך @_orgUnits.Count רשומות
+                </div>
+
+                @if (filteredUnits.Count == 0)
                 {
                     <div class="no-data-message">לא נמצאו מוסדות התואמים לסינון</div>
                 }
@@ -134,10 +173,10 @@
                                     </tr>
                                 </thead>
                                 <tbody>
-                                    @foreach (var unit in FilteredOrgUnits)
+                                    @foreach (var unit in filteredUnits)
                                     {
-                                        <tr>
-                                            <td class="actions-cell">
+                                        <tr style="cursor: pointer;" @onclick="() => OpenEntitlementsModal(unit)">
+                                            <td class="actions-cell" @onclick:stopPropagation="true">
                                                 <SecureButton ActionName="org_units_edit" ScreenName="@PageName" FunctionName="EditOrgUnit"
                                                               OnClick="() => ShowEditDialog(unit)" CssClass="btn-icon" Title="עריכה" HideIfNoAccess="true">
                                                     <img src="/images/edit_icon.png" alt="עריכה" class="action-icon-natural" />
@@ -152,17 +191,17 @@
                                             <td>@GetOrgUnitTypeLabel(unit.OrgUnitType)</td>
                                             <td>@SchoolLevelLabels.GetDisplayName(unit.SchoolLevel, unit.OrgUnitType)</td>
                                             <td>@(unit.IsSpecialEducation ? "כן" : "לא")</td>
-                                            <td>
+                                            <td @onclick:stopPropagation="true">
                                                 <input type="number" class="form-control" style="min-width: 90px; max-width: 120px;"
                                                        step="0.5" min="0" max="7"
                                                        @bind="unit.SchoolDaysPerWeek" @bind:event="onchange" />
                                             </td>
-                                            <td>
+                                            <td @onclick:stopPropagation="true">
                                                 <input type="number" class="form-control" style="min-width: 90px; max-width: 120px;"
                                                        step="0.01" min="0"
                                                        @bind="unit.WeeklyHours" @bind:event="onchange" />
                                             </td>
-                                            <td style="text-align: center;">
+                                            <td style="text-align: center;" @onclick:stopPropagation="true">
                                                 <input type="checkbox" @bind="unit.HasExtendedSchoolDay" />
                                             </td>
                                         </tr>
@@ -233,6 +272,88 @@
     </div>
 }
 
+@if (_showEntitlementsModal && _entitlementsUnit != null)
+{
+    <div class="modal-overlay" @onclick="CloseEntitlementsModal">
+        <div class="modal-content modal-large" @onclick:stopPropagation="true" style="max-height: 90vh; overflow-y: auto;">
+            <div class="modal-header">
+                <h3>זכאויות — @_entitlementsUnit.Name@(!string.IsNullOrWhiteSpace(_entitlementsUnit.Symbol) ? $" ({_entitlementsUnit.Symbol})" : "")</h3>
+                <button class="modal-close" @onclick="CloseEntitlementsModal">✕</button>
+            </div>
+            <div class="modal-body">
+                @if (_isLoadingEntitlements)
+                {
+                    <div class="loading-spinner">טוען זכאויות...</div>
+                }
+                else if (!string.IsNullOrEmpty(_entitlementsError))
+                {
+                    <div class="error-message">@_entitlementsError</div>
+                }
+                else
+                {
+                    <div style="margin-bottom: 12px; color: var(--text-muted); font-size: 0.9em;">
+                        @_instituteEntitlements.Count זכאויות פעילות
+                    </div>
+                    @if (_instituteEntitlements.Count == 0)
+                    {
+                        <div class="no-data-message">אין זכאויות פעילות למוסד זה</div>
+                    }
+                    else
+                    {
+                        <TableExcelExport>
+                            <div class="table-container">
+                                <table class="data-table">
+                                    <thead>
+                                        <tr>
+                                            <th>סוג</th>
+                                            <th>סוג סייעת</th>
+                                            <th>תלמיד</th>
+                                            <th>שעות / משרה</th>
+                                            <th>הקצאה</th>
+                                            <th>תאריכים</th>
+                                            <th>סטטוס</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        @foreach (var item in _instituteEntitlements)
+                                        {
+                                            bool isPersonal = IsPersonalLevel(item.AssistantTypeLevel);
+                                            <tr>
+                                                <td>
+                                                    <span class="status-badge @(isPersonal ? "status-personal" : "status-institutional")">
+                                                        @(isPersonal ? "אישי" : "מוסדי")
+                                                    </span>
+                                                </td>
+                                                <td>@item.AssistantTypeName</td>
+                                                <td>@FormatPupilName(item)</td>
+                                                <td>@FormatHoursOrPosition(item)</td>
+                                                <td>@GetAllocationStatusLabel(item.AllocationStatus)</td>
+                                                <td>@item.StartDate.ToString("dd/MM/yyyy") – @item.EndDate.ToString("dd/MM/yyyy")</td>
+                                                <td>
+                                                    <span class="status-badge @(item.IsActive ? "status-active" : "status-inactive")">
+                                                        @(item.IsActive ? "פעיל" : "לא פעיל")
+                                                    </span>
+                                                    @if (!item.IsValid && !item.IsCancelled)
+                                                    {
+                                                        <span class="status-badge status-invalid" title="@item.InvalidReasonsDisplay">לא תקינה</span>
+                                                    }
+                                                </td>
+                                            </tr>
+                                        }
+                                    </tbody>
+                                </table>
+                            </div>
+                        </TableExcelExport>
+                    }
+                }
+            </div>
+            <div class="modal-footer">
+                <button class="btn btn-secondary" @onclick="CloseEntitlementsModal">סגור</button>
+            </div>
+        </div>
+    </div>
+}
+
 <InstitutionRosterUploadModal @ref="_uploadModal" OnUploadCompleted="OnUploadCompleted" />
 
 @code {
@@ -265,6 +386,12 @@
     private string _formSchoolLevel = "elementary";
     private bool _formIsSpecialEducation;
     private InstitutionRosterUploadModal? _uploadModal;
+    private bool _showEntitlementsModal;
+    private OrgUnitDto? _entitlementsUnit;
+    private List<EntitlementListItemDto>? _yearEntitlements;
+    private List<EntitlementListItemDto> _instituteEntitlements = new();
+    private bool _isLoadingEntitlements;
+    private string? _entitlementsError;
 
     protected override async Task OnPageInitializedAsync()
     {
@@ -346,6 +473,7 @@
 
             _orgUnits = listTask.Result?.Data ?? new();
             _copyStatus = copyTask.Result?.Data;
+            _yearEntitlements = null;
         }
         catch (Exception ex)
         {
@@ -395,18 +523,67 @@
     private void ClearFilters()
     {
         _filterText = "";
+        ClearLevelFilter();
+    }
+
+    private void ClearLevelFilter()
+    {
         _filterType = "";
         _filterSchoolLevel = "";
     }
+
+    private void ApplyLevelFilter(string level)
+    {
+        if (level == SchoolLevelLabels.KindergartenType)
+        {
+            if (IsKindergartenCardActive)
+                ClearLevelFilter();
+            else
+            {
+                _filterType = SchoolLevelLabels.KindergartenType;
+                _filterSchoolLevel = "";
+            }
+            return;
+        }
+
+        if (IsSchoolLevelCardActive(level))
+            ClearLevelFilter();
+        else
+        {
+            _filterType = "";
+            _filterSchoolLevel = level;
+        }
+    }
+
+    private bool IsTotalCardActive =>
+        string.IsNullOrEmpty(_filterType) && string.IsNullOrEmpty(_filterSchoolLevel);
+
+    private bool IsKindergartenCardActive =>
+        string.Equals(_filterType, SchoolLevelLabels.KindergartenType, StringComparison.OrdinalIgnoreCase) &&
+        string.IsNullOrEmpty(_filterSchoolLevel);
+
+    private bool IsSchoolLevelCardActive(string schoolLevel) =>
+        !string.Equals(_filterType, SchoolLevelLabels.KindergartenType, StringComparison.OrdinalIgnoreCase) &&
+        string.Equals(_filterSchoolLevel, schoolLevel, StringComparison.OrdinalIgnoreCase);
+
+    private static string CardClass(bool active) =>
+        active
+            ? "summary-card summary-card-clickable summary-card-active"
+            : "summary-card summary-card-clickable";
+
+    private bool MatchesSearch(OrgUnitDto unit) =>
+        string.IsNullOrWhiteSpace(_filterText) ||
+        unit.Name.Contains(_filterText, StringComparison.OrdinalIgnoreCase) ||
+        (unit.Symbol?.Contains(_filterText, StringComparison.OrdinalIgnoreCase) ?? false);
+
+    private List<OrgUnitDto> SearchMatchedOrgUnits =>
+        _orgUnits.Where(MatchesSearch).ToList();
 
     private List<OrgUnitDto> FilteredOrgUnits
     {
         get
         {
-            IEnumerable<OrgUnitDto> query = _orgUnits.Where(u =>
-                (string.IsNullOrWhiteSpace(_filterText) ||
-                 u.Name.Contains(_filterText, StringComparison.OrdinalIgnoreCase) ||
-                 (u.Symbol?.Contains(_filterText, StringComparison.OrdinalIgnoreCase) ?? false)) &&
+            IEnumerable<OrgUnitDto> query = SearchMatchedOrgUnits.Where(u =>
                 (string.IsNullOrEmpty(_filterType) || u.OrgUnitType == _filterType) &&
                 (string.IsNullOrEmpty(_filterSchoolLevel) ||
                  string.Equals(u.SchoolLevel, _filterSchoolLevel, StringComparison.OrdinalIgnoreCase)));
@@ -430,6 +607,107 @@
             return query.ToList();
         }
     }
+
+    private static bool IsKindergarten(OrgUnitDto unit) =>
+        string.Equals(unit.OrgUnitType, SchoolLevelLabels.KindergartenType, StringComparison.OrdinalIgnoreCase);
+
+    private static int CountByLevel(IEnumerable<OrgUnitDto> units, string? schoolLevel = null, bool kindergarten = false)
+    {
+        if (kindergarten)
+            return units.Count(IsKindergarten);
+
+        return units.Count(u =>
+            !IsKindergarten(u) &&
+            string.Equals(SchoolLevelLabels.Normalize(u.SchoolLevel), schoolLevel, StringComparison.OrdinalIgnoreCase));
+    }
+
+    private async Task OpenEntitlementsModal(OrgUnitDto unit)
+    {
+        _entitlementsUnit = unit;
+        _showEntitlementsModal = true;
+        _entitlementsError = null;
+        _instituteEntitlements = new();
+        await EnsureYearEntitlementsLoadedAsync();
+        if (_yearEntitlements == null)
+            return;
+
+        _instituteEntitlements = _yearEntitlements
+            .Where(e => e.InstitutionId == unit.Id && e.IsActive)
+            .OrderBy(e => e.AssistantTypeName)
+            .ThenBy(e => e.PupilLastName)
+            .ThenBy(e => e.PupilFirstName)
+            .ToList();
+    }
+
+    private async Task EnsureYearEntitlementsLoadedAsync()
+    {
+        if (_yearEntitlements != null)
+            return;
+
+        _isLoadingEntitlements = true;
+        try
+        {
+            var response = await ApiService.GetAsync<ApiResponse<List<EntitlementListItemDto>>>(
+                $"entitlements?yearId={_effectiveYearId}");
+            if (response?.Success == true)
+                _yearEntitlements = response.Data ?? new();
+            else
+                _entitlementsError = response?.Message ?? "שגיאה בטעינת הזכאויות";
+        }
+        catch (Exception ex)
+        {
+            _entitlementsError = $"שגיאה: {ex.Message}";
+        }
+        finally
+        {
+            _isLoadingEntitlements = false;
+        }
+    }
+
+    private void CloseEntitlementsModal()
+    {
+        _showEntitlementsModal = false;
+        _entitlementsUnit = null;
+        _instituteEntitlements = new();
+        _entitlementsError = null;
+    }
+
+    private static bool IsPersonalLevel(string? level) =>
+        string.Equals(level, "personal", StringComparison.OrdinalIgnoreCase);
+
+    private static string FormatPupilName(EntitlementListItemDto item)
+    {
+        if (!IsPersonalLevel(item.AssistantTypeLevel))
+            return "—";
+
+        var name = $"{item.PupilFirstName} {item.PupilLastName}".Trim();
+        return string.IsNullOrWhiteSpace(name) ? "—" : name;
+    }
+
+    private static string FormatHoursOrPosition(EntitlementListItemDto item)
+    {
+        if (item.PositionPercentage.HasValue)
+        {
+            var pct = Math.Round(item.PositionPercentage.Value * 100m, 2, MidpointRounding.AwayFromZero);
+            return $"{pct:0.##}% משרה";
+        }
+
+        return $"{item.Hours} {GetHoursUnitLabel(item.HoursUnit)}";
+    }
+
+    private static string GetHoursUnitLabel(string unit) => unit switch
+    {
+        "monthly" => "חודשי",
+        "daily" => "יומי",
+        _ => "שבועי"
+    };
+
+    private static string GetAllocationStatusLabel(string status) => status switch
+    {
+        "full" => "מלא",
+        "partial" => "חלקי",
+        _ => "ללא"
+    };
 
     private void SortTable(string columnName)
     {
