@@ -47,7 +47,7 @@
     </SecureButton>
     <SecureButton ActionName="entitlements_back" ScreenName="@PageName" FunctionName="NavigateBack"
                   OnClick="NavigateBack" CssClass="context-navigation-btn">
-        חזרה לניהול שנה
+        @(HasMeitarReturn ? "חזרה לנתוני מיתר" : "חזרה לניהול שנה")
     </SecureButton>
 </div>
 
@@ -1402,6 +1402,12 @@
     [SupplyParameterFromQuery(Name = EntityFocus.AllocationQueryParam)]
     public int? AllocationFocusId { get; set; }
 
+    [SupplyParameterFromQuery(Name = "ids")]
+    public string? IdsQuery { get; set; }
+
+    [SupplyParameterFromQuery(Name = "returnTo")]
+    public string? ReturnTo { get; set; }
+
     protected override string PageName => "entitlements";
 
     private string _yearName = "";
@@ -1441,6 +1447,8 @@
     private string _filterActiveOnly = "true";
     private string _filterAllocation = "";
     private string _filterValidity = "";
+    private HashSet<int> _filterIds = new();
+    private string? _appliedIdsQuery;
 
     // Sort state
     private string _sortColumn = "SchoolName";
@@ -1490,7 +1498,10 @@
     private ElementReference _dockHandleRef;
     private int? _appliedFocusId;
     private int? _appliedAllocationFocusId;
+    private bool _pendingFocusScroll;
     private bool _pendingAllocationFocusScroll;
+
+    private bool HasMeitarReturn => IsSafeMeitarReturn(ReturnTo);
 
     private bool _showResolveDialog;
     private bool _isSavingResolve;
@@ -1536,6 +1547,7 @@
 
     protected override async Task OnPageInitializedAsync()
     {
+        ApplyIdsQueryIfChanged();
         await LoadForYearAsync(includeDefaultPerson: true);
     }
 
@@ -1575,11 +1587,20 @@
         }
 
         if (!_isLoading)
+        {
+            ApplyIdsQueryIfChanged();
             await ApplyFocusIfNeededAsync();
+        }
     }
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
+        if (_pendingFocusScroll && FocusId.HasValue)
+        {
+            _pendingFocusScroll = false;
+            await EntityFocus.ScrollToRowAsync(JSRuntime, FocusId.Value);
+        }
+
         if (!_pendingAllocationFocusScroll || !AllocationFocusId.HasValue)
             return;
 
@@ -1599,12 +1620,73 @@
         if (item == null)
             return;
 
+        EnsureFocusedRowVisible(item);
         _selectedEntitlement = item;
         _allocations = new();
         _dockTab = AllocationFocusId.HasValue ? "allocations" : "details";
         await LoadAllocationsAsync(item.Id);
+        _pendingFocusScroll = true;
         if (AllocationFocusId.HasValue)
             _pendingAllocationFocusScroll = true;
+    }
+
+    private void ApplyIdsQueryIfChanged()
+    {
+        if (IdsQuery == _appliedIdsQuery)
+            return;
+
+        _appliedIdsQuery = IdsQuery;
+        _filterIds = ParseIdsQuery(IdsQuery);
+    }
+
+    private static HashSet<int> ParseIdsQuery(string? idsQuery)
+    {
+        var ids = new HashSet<int>();
+        if (string.IsNullOrWhiteSpace(idsQuery))
+            return ids;
+
+        foreach (var part in idsQuery.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            if (int.TryParse(part, out var id) && id > 0)
+                ids.Add(id);
+        }
+
+        return ids;
+    }
+
+    private void EnsureFocusedRowVisible(EntitlementListItemDto item)
+    {
+        if (FilteredItems.Any(i => i.Id == item.Id))
+            return;
+
+        if (_filterIds.Count > 0 && !_filterIds.Contains(item.Id))
+            _filterIds.Clear();
+
+        if (!item.IsActive)
+            _filterActiveOnly = "false";
+
+        if (FilteredItems.Any(i => i.Id == item.Id))
+            return;
+
+        _filterText = "";
+        _filterKind = "";
+        _filterAssistantTypeId = 0;
+        _filterAllocation = "";
+        _filterValidity = "";
+        ClearInstitutionFilter();
+    }
+
+    private static bool IsSafeMeitarReturn(string? returnTo)
+    {
+        if (string.IsNullOrWhiteSpace(returnTo))
+            return false;
+
+        var value = returnTo.Trim();
+        if (value.Contains("://", StringComparison.Ordinal) || value.StartsWith("//", StringComparison.Ordinal))
+            return false;
+
+        return value.Equals("/meitar-data", StringComparison.OrdinalIgnoreCase)
+            || value.StartsWith("/meitar-data?", StringComparison.OrdinalIgnoreCase);
     }
 
     private async Task LoadForYearAsync(bool includeDefaultPerson)
@@ -1614,6 +1696,7 @@
         try
         {
             _isLoading = true;
+            ApplyIdsQueryIfChanged();
             await Task.WhenAll(
                 LoadLookupsAsync(),
                 LoadEntitlementsAsync(),
@@ -2236,6 +2319,7 @@
                 if (!string.IsNullOrEmpty(_filterAllocation) && item.AllocationStatus != _filterAllocation) return false;
                 if (_filterValidity == "valid" && !item.IsValid) return false;
                 if (_filterValidity == "invalid" && item.IsValid) return false;
+                if (_filterIds.Count > 0 && !_filterIds.Contains(item.Id)) return false;
 
                 if (!string.IsNullOrWhiteSpace(_filterText) && !MatchesTextFilter(item, _filterText))
                     return false;
@@ -2286,7 +2370,8 @@
         _filterAssistantTypeId > 0 ||
         _filterActiveOnly == "false" ||
         !string.IsNullOrEmpty(_filterAllocation) ||
-        !string.IsNullOrEmpty(_filterValidity);
+        !string.IsNullOrEmpty(_filterValidity) ||
+        _filterIds.Count > 0;
 
     private void ClearFilters()
     {
@@ -2296,6 +2381,7 @@
         _filterActiveOnly = "true";
         _filterAllocation = "";
         _filterValidity = "";
+        _filterIds.Clear();
         ClearInstitutionFilter();
     }
 
@@ -2955,5 +3041,11 @@
         }
     }
 
-    private void NavigateBack() => Navigation.NavigateTo($"/year/{YearId}");
+    private void NavigateBack()
+    {
+        if (HasMeitarReturn)
+            Navigation.NavigateTo(ReturnTo!);
+        else
+            Navigation.NavigateTo($"/year/{YearId}");
+    }
 }

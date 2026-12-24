@@ -587,6 +587,7 @@ namespace PetelAssistants.Api.Services
                     Id = r.match.Id,
                     MeitarMucarimId = r.mucarim.Id,
                     EntitlementId = r.ent.Id,
+                    HebrewYearId = r.ent.HebrewYearId,
                     PeriodYear = r.mucarim.PeriodYear,
                     PeriodMonth = r.mucarim.PeriodMonth,
                     EffectiveDate = r.mucarim.EffectiveDate,

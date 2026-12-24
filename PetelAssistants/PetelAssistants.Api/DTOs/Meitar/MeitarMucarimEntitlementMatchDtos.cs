@@ -29,6 +29,7 @@ namespace PetelAssistants.Api.DTOs.Meitar
         public int Id { get; set; }
         public int MeitarMucarimId { get; set; }
         public int EntitlementId { get; set; }
+        public int HebrewYearId { get; set; }
         public int PeriodYear { get; set; }
         public int PeriodMonth { get; set; }
         public DateOnly? EffectiveDate { get; set; }

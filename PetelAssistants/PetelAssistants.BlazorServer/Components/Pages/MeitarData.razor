@@ -133,7 +133,7 @@
                                 <tbody>
                                     @foreach (var row in _mucarimMatchRows)
                                     {
-                                        <tr>
+                                        <tr style="cursor: pointer;" title="עבור לזכאות" @onclick="() => OpenMatchedEntitlement(row)">
                                             <td>@(row.AssistantTypeName ?? "—")</td>
                                             <td>@(row.EntitlementInstitutionName ?? "—")</td>
                                             <td>@(row.ClassName ?? "—")</td>
@@ -148,6 +148,10 @@
                 }
             </div>
             <div class="modal-footer">
+                @if (_mucarimMatchRows.Count > 0)
+                {
+                    <button type="button" class="btn btn-primary" @onclick="OpenMatchedEntitlementsFiltered">הצג במסך הזכאויות</button>
+                }
                 <button class="btn btn-secondary" @onclick="CloseMucarimMatchesModal">סגור</button>
             </div>
         </div>
@@ -255,7 +259,7 @@
                         <div class="summary-grid" style="margin-bottom: 16px;">
                             <div class="summary-card">
                                 <div class="summary-info">
-                                    <div class="summary-value">@_items.Count</div>
+                                    <div class="summary-value">@mutavimRows.Count</div>
                                     <div class="summary-label">סה"כ רשומות</div>
                                 </div>
                             </div>
@@ -267,7 +271,7 @@
                             </div>
                             <div class="summary-card">
                                 <div class="summary-info">
-                                    <div class="summary-value">@_items.Select(i => i.TopicCode).Distinct().Count()</div>
+                                    <div class="summary-value">@mutavimRows.Select(i => i.TopicCode).Distinct().Count()</div>
                                     <div class="summary-label">נושאים ייחודיים</div>
                                 </div>
                             </div>
@@ -369,7 +373,7 @@
                         <div class="summary-grid" style="margin-bottom: 16px;">
                             <div class="summary-card">
                                 <div class="summary-info">
-                                    <div class="summary-value">@_mucarimItems.Count</div>
+                                    <div class="summary-value">@mucarimRows.Count</div>
                                     <div class="summary-label">סה"כ רשומות</div>
                                 </div>
                             </div>
@@ -387,19 +391,19 @@
                             </div>
                             <div class="summary-card">
                                 <div class="summary-info">
-                                    <div class="summary-value">@_mucarimItems.Select(i => i.InstitutionCode).Distinct().Count()</div>
+                                    <div class="summary-value">@mucarimRows.Select(i => i.InstitutionCode).Distinct().Count()</div>
                                     <div class="summary-label">מוסדות ייחודיים</div>
                                 </div>
                             </div>
                             <div class="summary-card">
                                 <div class="summary-info">
-                                    <div class="summary-value">@_mucarimItems.Count(i => i.ActiveMatchCount > 0)</div>
+                                    <div class="summary-value">@mucarimRows.Count(i => i.ActiveMatchCount > 0)</div>
                                     <div class="summary-label">שורות עם התאמת זכאות</div>
                                 </div>
                             </div>
                             <div class="summary-card">
                                 <div class="summary-info">
-                                    <div class="summary-value">@_mucarimItems.Count(i => i.MismatchStatusCode == "new")</div>
+                                    <div class="summary-value">@mucarimRows.Count(i => i.MismatchStatusCode == "new")</div>
                                     <div class="summary-label">אי-התאמות יחידות</div>
                                 </div>
                             </div>
@@ -542,13 +546,13 @@
                         <div class="summary-grid" style="margin-bottom: 16px;">
                             <div class="summary-card">
                                 <div class="summary-info">
-                                    <div class="summary-value">@_sharatimItems.Count</div>
+                                    <div class="summary-value">@sharatimRows.Count</div>
                                     <div class="summary-label">סה"כ רשומות</div>
                                 </div>
                             </div>
                             <div class="summary-card">
                                 <div class="summary-info">
-                                    <div class="summary-value">@_sharatimItems.Select(i => i.InstitutionCode).Distinct().Count()</div>
+                                    <div class="summary-value">@sharatimRows.Select(i => i.InstitutionCode).Distinct().Count()</div>
                                     <div class="summary-label">מוסדות ייחודיים</div>
                                 </div>
                             </div>
@@ -636,7 +640,7 @@
                         <div class="summary-grid" style="margin-bottom: 16px;">
                             <div class="summary-card">
                                 <div class="summary-info">
-                                    <div class="summary-value">@_cheshbonitItems.Count</div>
+                                    <div class="summary-value">@cheshbonitRows.Count</div>
                                     <div class="summary-label">סה"כ רשומות</div>
                                 </div>
                             </div>
@@ -654,7 +658,7 @@
                             </div>
                             <div class="summary-card">
                                 <div class="summary-info">
-                                    <div class="summary-value">@_cheshbonitItems.Select(i => i.TopicCode).Where(c => !string.IsNullOrEmpty(c)).Distinct().Count()</div>
+                                    <div class="summary-value">@cheshbonitRows.Select(i => i.TopicCode).Where(c => !string.IsNullOrEmpty(c)).Distinct().Count()</div>
                                     <div class="summary-label">נושאים ייחודיים</div>
                                 </div>
                             </div>
@@ -785,6 +789,27 @@
 
     [SupplyParameterFromQuery(Name = "fromGregorianYear")]
     public int? FromGregorianYear { get; set; }
+
+    [SupplyParameterFromQuery(Name = "tab")]
+    public string? TabQuery { get; set; }
+
+    [SupplyParameterFromQuery(Name = "periodYear")]
+    public int? PeriodYearQuery { get; set; }
+
+    [SupplyParameterFromQuery(Name = "periodMonth")]
+    public int? PeriodMonthQuery { get; set; }
+
+    [SupplyParameterFromQuery(Name = "dateField")]
+    public string? DateFieldQuery { get; set; }
+
+    [SupplyParameterFromQuery(Name = "filterTopic")]
+    public string? FilterTopicQuery { get; set; }
+
+    [SupplyParameterFromQuery(Name = "nonZero")]
+    public bool? NonZeroQuery { get; set; }
+
+    [SupplyParameterFromQuery(Name = "openMucarimId")]
+    public int? OpenMucarimIdQuery { get; set; }
 
     private enum DataTab
     {
@@ -1066,12 +1091,59 @@
     {
         _returnYearId = FromYear;
         _returnGregorianYear = FromGregorianYear;
+        ApplyReturnQueryState();
         await LoadSchoolYearAsync();
         RebuildMonths();
-        PickDefaultMonth();
+        if (!TryApplyPeriodQuery())
+            PickDefaultMonth();
         if (_returnYearId.HasValue || _returnGregorianYear.HasValue)
             _dateField = "calc";
         await LoadDataAsync();
+        await OpenMucarimModalFromQueryAsync();
+    }
+
+    private void ApplyReturnQueryState()
+    {
+        if (!string.IsNullOrWhiteSpace(TabQuery) &&
+            Enum.TryParse<DataTab>(TabQuery, ignoreCase: true, out var tab))
+            _activeTab = tab;
+
+        if (!string.IsNullOrWhiteSpace(FilterTopicQuery))
+            _filterTopic = FilterTopicQuery;
+
+        if (NonZeroQuery.HasValue)
+            _filterNonZeroDifference = NonZeroQuery.Value;
+
+        if (!string.IsNullOrWhiteSpace(DateFieldQuery) &&
+            (DateFieldQuery == "calc" || DateFieldQuery == "effective") &&
+            !_returnYearId.HasValue &&
+            !_returnGregorianYear.HasValue)
+            _dateField = DateFieldQuery;
+    }
+
+    private bool TryApplyPeriodQuery()
+    {
+        if (!PeriodYearQuery.HasValue || !PeriodMonthQuery.HasValue)
+            return false;
+
+        if (_schoolMonths.Any(m => m.Year == PeriodYearQuery.Value && m.Month == PeriodMonthQuery.Value))
+        {
+            _filterYear = PeriodYearQuery.Value;
+            _filterMonth = PeriodMonthQuery.Value;
+            return true;
+        }
+
+        return false;
+    }
+
+    private async Task OpenMucarimModalFromQueryAsync()
+    {
+        if (!OpenMucarimIdQuery.HasValue)
+            return;
+
+        var item = _mucarimItems.FirstOrDefault(i => i.Id == OpenMucarimIdQuery.Value);
+        if (item != null)
+            await ShowMucarimMatches(item);
     }
 
     private async Task LoadSchoolYearAsync()
@@ -1377,6 +1449,46 @@
         _showMucarimMatchesModal = false;
         _selectedMucarimForMatches = null;
         _mucarimMatchRows = new();
+    }
+
+    private void OpenMatchedEntitlement(MeitarMucarimEntitlementMatchListItemDto row)
+    {
+        if (row.HebrewYearId <= 0 || row.EntitlementId <= 0)
+            return;
+
+        var returnTo = Uri.EscapeDataString(BuildMeitarReturnUrl());
+        Navigation.NavigateTo(
+            $"/year/{row.HebrewYearId}/entitlements?{EntityFocus.QueryParam}={row.EntitlementId}&returnTo={returnTo}");
+    }
+
+    private void OpenMatchedEntitlementsFiltered()
+    {
+        var yearId = _mucarimMatchRows.Select(r => r.HebrewYearId).FirstOrDefault(id => id > 0);
+        var ids = string.Join(",", _mucarimMatchRows.Select(r => r.EntitlementId).Where(id => id > 0).Distinct());
+        if (yearId <= 0 || string.IsNullOrEmpty(ids))
+            return;
+
+        var returnTo = Uri.EscapeDataString(BuildMeitarReturnUrl());
+        Navigation.NavigateTo($"/year/{yearId}/entitlements?ids={ids}&returnTo={returnTo}");
+    }
+
+    private string BuildMeitarReturnUrl()
+    {
+        var parts = new List<string>();
+        if (_returnYearId.HasValue)
+            parts.Add($"fromYear={_returnYearId.Value}");
+        if (_returnGregorianYear.HasValue)
+            parts.Add($"fromGregorianYear={_returnGregorianYear.Value}");
+        parts.Add("tab=mucarim");
+        parts.Add($"periodYear={_filterYear}");
+        parts.Add($"periodMonth={_filterMonth}");
+        parts.Add($"dateField={Uri.EscapeDataString(_dateField)}");
+        if (!string.IsNullOrWhiteSpace(_filterTopic))
+            parts.Add($"filterTopic={Uri.EscapeDataString(_filterTopic.Trim())}");
+        parts.Add($"nonZero={(_filterNonZeroDifference ? "true" : "false")}");
+        if (_selectedMucarimForMatches != null)
+            parts.Add($"openMucarimId={_selectedMucarimForMatches.Id}");
+        return "/meitar-data?" + string.Join("&", parts);
     }
 
     private void ClearClientFilters()
