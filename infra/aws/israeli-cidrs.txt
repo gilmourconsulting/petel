@@ -45,3 +45,13 @@
 147.236.0.0/16
 # Cisco OpenDNS / Umbrella egress in Tel Aviv (AS16509, CIE-IL). Not an Israeli ISP block.
 151.186.184.0/24
+# Tel Aviv VPN exits (Datacamp/CDN77 and AS35758). Norton VPN Israel uses these hosting blocks.
+169.150.235.0/24
+169.150.227.0/24
+169.150.248.0/24
+149.88.26.0/24
+158.173.76.0/24
+187.15.128.0/24
+185.191.204.0/24
+185.191.205.0/24
+185.191.207.0/24
