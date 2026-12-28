@@ -152,7 +152,15 @@ else
                 <div class="summary-value @DiffClass(SelectedIncomeVariance)">
                     <span class="num-ltr">@FormatAmount(SelectedIncomeVariance, 0)</span>
                 </div>
-                <div class="summary-label">הפרש הכנסה (₪)</div>
+                <div class="summary-label">הפרש מצפי (₪)</div>
+            </div>
+        </div>
+        <div class="summary-card">
+            <div class="summary-info">
+                <div class="summary-value @DiffClass(SelectedLocalityCost)">
+                    <span class="num-ltr">@FormatAmount(SelectedLocalityCost, 0)</span>
+                </div>
+                <div class="summary-label">מימון עירוני (₪)</div>
             </div>
         </div>
         @if (_showBudget)
@@ -201,7 +209,8 @@ else
                             <th>שכר</th>
                             <th>הכנסה צפויה</th>
                             <th>הכנסה</th>
-                            <th>הפרש הכנסה</th>
+                            <th class="budget-vs-diff-col">הפרש מצפי</th>
+                            <th class="budget-vs-diff-col">מימון עירוני</th>
                             @if (_showBudget)
                             {
                                 <th>הפרש שכר</th>
@@ -254,7 +263,8 @@ else
                                     <td class="num-cell">—</td>
                                     <td class="num-cell">—</td>
                                     <td class="num-cell"><span class="num-ltr">@FormatAmount(row.MeitarAmount)</span></td>
-                                    <td class="num-cell">—</td>
+                                    <td class="num-cell budget-vs-diff-col">—</td>
+                                    <td class="num-cell budget-vs-diff-col">—</td>
                                     @if (_showBudget)
                                     {
                                         <td class="num-cell">—</td>
@@ -269,8 +279,11 @@ else
                                     <td class="num-cell"><span class="num-ltr">@FormatAmount(row.SalaryAmount)</span></td>
                                     <td class="num-cell"><span class="num-ltr">@FormatAmount(row.ExpectedIncomeAmount)</span></td>
                                     <td class="num-cell"><span class="num-ltr">@FormatAmount(row.MeitarAmount)</span></td>
-                                    <td class="num-cell @DiffClass(row.IncomeVariance)">
+                                    <td class="num-cell budget-vs-diff-col @DiffClass(row.IncomeVariance)">
                                         <span class="num-ltr">@FormatAmount(row.IncomeVariance)</span>
+                                    </td>
+                                    <td class="num-cell budget-vs-diff-col @DiffClass(row.LocalityCost)">
+                                        <span class="num-ltr">@FormatAmount(row.LocalityCost)</span>
                                     </td>
                                     @if (_showBudget)
                                     {
@@ -292,8 +305,11 @@ else
                             <td class="num-cell"><span class="num-ltr">@FormatAmount(SelectedSalaryAmount)</span></td>
                             <td class="num-cell"><span class="num-ltr">@FormatAmount(SelectedExpectedIncomeAmount)</span></td>
                             <td class="num-cell"><span class="num-ltr">@FormatAmount(SelectedMeitarAmount)</span></td>
-                            <td class="num-cell @DiffClass(SelectedIncomeVariance)">
+                            <td class="num-cell budget-vs-diff-col @DiffClass(SelectedIncomeVariance)">
                                 <span class="num-ltr">@FormatAmount(SelectedIncomeVariance)</span>
+                            </td>
+                            <td class="num-cell budget-vs-diff-col @DiffClass(SelectedLocalityCost)">
+                                <span class="num-ltr">@FormatAmount(SelectedLocalityCost)</span>
                             </td>
                             @if (_showBudget)
                             {
@@ -599,6 +615,22 @@ else
     .budget-vs-table .budget-vs-total-row td {
         font-weight: 700;
         border-top: 2px solid var(--border-color, #dee2e6);
+    }
+
+    .budget-vs-table th.budget-vs-diff-col {
+        background: #4a56c4 !important;
+    }
+
+    .budget-vs-table td.budget-vs-diff-col {
+        background-color: #e4e7ee;
+    }
+
+    .budget-vs-table tbody tr:hover td.budget-vs-diff-col {
+        background-color: #d5d9e4;
+    }
+
+    .budget-vs-table .budget-vs-total-row td.budget-vs-diff-col {
+        background-color: #d5d9e4;
     }
 
     .num-ltr {
@@ -1126,6 +1158,7 @@ else
     private decimal SelectedMeitarAmount => ComparisonRows.Sum(r => r.MeitarAmount);
     private decimal SelectedExpectedIncomeAmount => ComparisonRows.Sum(r => r.ExpectedIncomeAmount);
     private decimal SelectedIncomeVariance => ComparisonRows.Sum(r => r.IncomeVariance);
+    private decimal SelectedLocalityCost => ComparisonRows.Sum(r => r.LocalityCost);
     private decimal SelectedSalaryVariance => ComparisonRows.Sum(r => r.SalaryAmountVariance);
     private decimal SelectedBudgetFte => ComparisonRows.Sum(r => r.BudgetFte);
     private decimal SelectedSalaryFte => ComparisonRows.Sum(r => r.SalaryFte);
@@ -1675,6 +1708,7 @@ else
         public List<ComparisonRow> Children { get; set; } = new();
         public List<ComparisonRow> TopicLines { get; set; } = new();
         public decimal IncomeVariance => MeitarAmount - ExpectedIncomeAmount;
+        public decimal LocalityCost => SalaryAmount - MeitarAmount;
         public decimal SalaryAmountVariance => SalaryAmount - BudgetAmount;
         public decimal ReceivedFteVariance => MeitarFte - SalaryFte;
         public decimal SalaryFteVariance => SalaryFte - BudgetFte;
