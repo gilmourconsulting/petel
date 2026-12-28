@@ -10,6 +10,8 @@ namespace PetelAssistants.Api.DTOs
         public int? LastSalaryPeriodYear { get; set; }
         public int? LastSalaryPeriodMonth { get; set; }
         public int MeitarMonthCount { get; set; }
+        public int? LastMeitarPeriodYear { get; set; }
+        public int? LastMeitarPeriodMonth { get; set; }
     }
 
     public class YearHubBudgetSummaryDto

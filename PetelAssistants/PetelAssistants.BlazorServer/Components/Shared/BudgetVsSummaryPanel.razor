@@ -63,31 +63,15 @@ else
 
         <div class="trend-seg" role="group" aria-label="סדרה">
             <button type="button"
-                    class="trend-seg-btn @(_seriesMode == ModeCumulative ? "active" : null)"
-                    @onclick="() => SetSeriesMode(ModeCumulative)">
-                מצטבר
-            </button>
-            <button type="button"
                     class="trend-seg-btn @(_seriesMode == ModeMonthly ? "active" : null)"
                     @onclick="() => SetSeriesMode(ModeMonthly)">
                 חודשי
             </button>
-        </div>
-
-        <div class="trend-seg" role="group" aria-label="יחידה">
             <button type="button"
-                    class="trend-seg-btn @(_unit == UnitMoney ? "active" : null)"
-                    @onclick="() => SetUnit(UnitMoney)">
-                כסף
+                    class="trend-seg-btn @(_seriesMode == ModeCumulative ? "active" : null)"
+                    @onclick="() => SetSeriesMode(ModeCumulative)">
+                מצטבר
             </button>
-            @if (_showBudget)
-            {
-                <button type="button"
-                        class="trend-seg-btn @(_unit == UnitFte ? "active" : null)"
-                        @onclick="() => SetUnit(UnitFte)">
-                    משרות
-                </button>
-            }
         </div>
 
         @if (_showBudget)
@@ -188,12 +172,12 @@ else
     <div class="analysis-panel-scroll">
     @if (_chartOpen)
     {
-        <BudgetTrendChart @key="@($"trend-{_seriesMode}-{_unit}-{_pair}-{_typeFilter}-{_showBudget}")"
+        <BudgetTrendChart @key="@($"trend-{_seriesMode}-{_tableUnit}-{_pair}-{_typeFilter}-{_showBudget}")"
                           Comparisons="TypeFilteredComparisons.ToList()"
                           Months="Months"
                           ShowBudget="_showBudget"
                           Pair="@_pair"
-                          Unit="@_unit"
+                          Unit="@_tableUnit"
                           SeriesMode="@_seriesMode"
                           MonthSelected="OnTrendMonthSelected" />
     }
@@ -689,6 +673,10 @@ else
     [Parameter] public List<(int PeriodYear, int PeriodMonth)> Months { get; set; } = new();
     [Parameter] public int? HebrewYearId { get; set; }
     [Parameter] public int? GregorianYear { get; set; }
+    [Parameter] public int? LastMeitarPeriodYear { get; set; }
+    [Parameter] public int? LastMeitarPeriodMonth { get; set; }
+    [Parameter] public int? LastSalaryPeriodYear { get; set; }
+    [Parameter] public int? LastSalaryPeriodMonth { get; set; }
 
     private int _compareMonthYear;
     private int _compareMonth;
@@ -697,9 +685,10 @@ else
     private string _dateField = DateFieldCalc;
     private string _typeFilter = TypeAll;
     private string _pair = PairIncomeExpense;
-    private string _unit = UnitMoney;
     private string _tableUnit = UnitMoney;
-    private string _seriesMode = ModeCumulative;
+    private string _seriesMode = ModeMonthly;
+    private bool _defaultsApplied;
+    private string _appliedPrefsKey = "";
     private bool _showUnmappedModal;
     private bool _unmappedLoading;
     private List<UnmappedSalaryDepartmentDto> _unmappedDepartments = new();
@@ -1071,6 +1060,14 @@ else
         await EnsureAssistantTypesAsync();
         await EnsureMeitarTotalsAsync();
         RebuildDisplayComparisons();
+
+        if (Months.Count > 0 && !_defaultsApplied)
+        {
+            _seriesMode = ModeMonthly;
+            ApplyFallbackMonth();
+        }
+
+        await ApplyDefaultsAsync();
     }
 
     private async Task EnsureAssistantTypesAsync()
@@ -1125,7 +1122,6 @@ else
         if (!_showBudget)
         {
             _pair = PairIncomeExpense;
-            _unit = UnitMoney;
         }
     }
 
@@ -1134,11 +1130,12 @@ else
         _typeFilter = e.Value?.ToString() ?? TypeAll;
     }
 
-    private void SetSeriesMode(string mode)
+    private async Task SetSeriesMode(string mode)
     {
         if (_seriesMode == mode)
             return;
         _seriesMode = mode;
+        await SavePrefsAsync();
     }
 
     private void SetPair(string pair)
@@ -1146,13 +1143,6 @@ else
         if (!_showBudget && pair != PairIncomeExpense)
             return;
         _pair = pair;
-    }
-
-    private void SetUnit(string unit)
-    {
-        if (!_showBudget && unit == UnitFte)
-            return;
-        _unit = unit;
     }
 
     private void SetTableUnit(string unit) => _tableUnit = unit;
@@ -1286,16 +1276,121 @@ else
             .ToList();
     }
 
-    private void SelectCompareMonth(int year, int month)
+    private async Task SelectCompareMonth(int year, int month)
     {
         _compareMonthYear = year;
         _compareMonth = month;
+        await SavePrefsAsync();
     }
 
     private async Task OnTrendMonthSelected((int PeriodYear, int PeriodMonth) period)
     {
-        SelectCompareMonth(period.PeriodYear, period.PeriodMonth);
+        await SelectCompareMonth(period.PeriodYear, period.PeriodMonth);
         await InvokeAsync(StateHasChanged);
+    }
+
+    private string PrefsKey()
+    {
+        if (HebrewYearId.HasValue)
+            return $"hebrew:{HebrewYearId.Value}";
+        if (GregorianYear.HasValue)
+            return $"gregorian:{GregorianYear.Value}";
+        return "";
+    }
+
+    private string PrefsQuery()
+    {
+        if (HebrewYearId.HasValue)
+            return $"?hebrewYearId={HebrewYearId.Value}";
+        if (GregorianYear.HasValue)
+            return $"?gregorianYear={GregorianYear.Value}";
+        return "";
+    }
+
+    private bool IsSelectableMonth(int year, int month) =>
+        (year == 0 && month == 0) || Months.Any(m => m.PeriodYear == year && m.PeriodMonth == month);
+
+    private bool TrySelectPeriod(int? year, int? month)
+    {
+        if (year is not int periodYear || month is not int periodMonth)
+            return false;
+        if (!Months.Any(m => m.PeriodYear == periodYear && m.PeriodMonth == periodMonth))
+            return false;
+
+        _compareMonthYear = periodYear;
+        _compareMonth = periodMonth;
+        return true;
+    }
+
+    private void ApplyFallbackMonth()
+    {
+        if (TrySelectPeriod(LastMeitarPeriodYear, LastMeitarPeriodMonth) ||
+            TrySelectPeriod(LastSalaryPeriodYear, LastSalaryPeriodMonth))
+            return;
+
+        if (Months.Count > 0)
+        {
+            var first = Months[0];
+            _compareMonthYear = first.PeriodYear;
+            _compareMonth = first.PeriodMonth;
+        }
+    }
+
+    private async Task ApplyDefaultsAsync()
+    {
+        var key = PrefsKey();
+        if (Months.Count == 0 || string.IsNullOrEmpty(key))
+            return;
+        if (_defaultsApplied && _appliedPrefsKey == key)
+            return;
+
+        _seriesMode = ModeMonthly;
+        ApplyFallbackMonth();
+
+        try
+        {
+            var prefs = (await ApiService.GetAsync<ApiResponse<YearHubPrefDto>>($"year-hub-prefs{PrefsQuery()}"))?.Data;
+            if (prefs != null)
+            {
+                if (IsSelectableMonth(prefs.MonthYear, prefs.Month))
+                {
+                    _compareMonthYear = prefs.MonthYear;
+                    _compareMonth = prefs.Month;
+                }
+
+                if (prefs.SeriesMode == ModeMonthly || prefs.SeriesMode == ModeCumulative)
+                    _seriesMode = prefs.SeriesMode;
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error loading year hub prefs: {ex.Message}");
+        }
+
+        _defaultsApplied = true;
+        _appliedPrefsKey = key;
+    }
+
+    private async Task SavePrefsAsync()
+    {
+        if (string.IsNullOrEmpty(PrefsQuery()))
+            return;
+
+        try
+        {
+            await ApiService.PutAsync<SaveYearHubPrefRequest, ApiResponse<object>>("year-hub-prefs", new SaveYearHubPrefRequest
+            {
+                HebrewYearId = HebrewYearId,
+                GregorianYear = GregorianYear,
+                MonthYear = _compareMonthYear,
+                Month = _compareMonth,
+                SeriesMode = _seriesMode
+            });
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error saving year hub prefs: {ex.Message}");
+        }
     }
 
     private async Task ShowUnmappedModalAsync()
@@ -1374,6 +1469,22 @@ else
         12 => "דצמ׳",
         _ => month.ToString()
     };
+
+    private sealed class YearHubPrefDto
+    {
+        public int MonthYear { get; set; }
+        public int Month { get; set; }
+        public string? SeriesMode { get; set; }
+    }
+
+    private sealed class SaveYearHubPrefRequest
+    {
+        public int? HebrewYearId { get; set; }
+        public int? GregorianYear { get; set; }
+        public int MonthYear { get; set; }
+        public int Month { get; set; }
+        public string? SeriesMode { get; set; }
+    }
 
     private sealed class ComparisonRow
     {

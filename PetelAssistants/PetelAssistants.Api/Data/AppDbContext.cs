@@ -57,6 +57,7 @@ namespace PetelAssistants.Api.Data
         public DbSet<YearlyBudgetDetail>       YearlyBudgetDetails      { get; set; }
         public DbSet<YearlyBudgetMonthDetail>  YearlyBudgetMonthDetails { get; set; }
         public DbSet<YearlyBudgetComparison>   YearlyBudgetComparisons  { get; set; }
+        public DbSet<UserScreenPref>           UserScreenPrefs          { get; set; }
 
         public AssistDbContext(
             DbContextOptions<AssistDbContext> options,
@@ -731,6 +732,20 @@ namespace PetelAssistants.Api.Data
                     .WithMany(p => p.BudgetComparisons)
                     .HasForeignKey(c => c.MeitarProcessId)
                     .OnDelete(DeleteBehavior.SetNull);
+
+                entity.HasQueryFilter(e => _tenantContext.EntityId != 0 && e.EntityId == _tenantContext.EntityId);
+            });
+
+            modelBuilder.Entity<UserScreenPref>(entity =>
+            {
+                entity.ToTable("user_screen_prefs");
+                entity.HasKey(e => e.Id);
+                entity.HasIndex(e => new { e.EntityId, e.UserId, e.ScreenKey }).IsUnique();
+
+                entity.HasOne(p => p.User)
+                    .WithMany()
+                    .HasForeignKey(p => p.UserId)
+                    .OnDelete(DeleteBehavior.Cascade);
 
                 entity.HasQueryFilter(e => _tenantContext.EntityId != 0 && e.EntityId == _tenantContext.EntityId);
             });

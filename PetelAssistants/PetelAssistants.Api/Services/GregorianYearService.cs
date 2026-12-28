@@ -103,12 +103,25 @@ namespace PetelAssistants.Api.Services
                 summary.LastSalaryPeriodMonth = lastSalary.PeriodMonth;
             }
 
-            summary.MeitarMonthCount = await _assistContext.MeitarRetrieveProcesses.AsNoTracking()
+            var meitarPeriods = _assistContext.MeitarRetrieveProcesses.AsNoTracking()
                 .Where(p => (p.PeriodYear > from.Year || (p.PeriodYear == from.Year && p.PeriodMonth >= from.Month))
-                         && (p.PeriodYear < to.Year || (p.PeriodYear == to.Year && p.PeriodMonth <= to.Month)))
+                         && (p.PeriodYear < to.Year || (p.PeriodYear == to.Year && p.PeriodMonth <= to.Month)));
+
+            summary.MeitarMonthCount = await meitarPeriods
                 .Select(p => new { p.PeriodYear, p.PeriodMonth })
                 .Distinct()
                 .CountAsync();
+
+            var lastMeitar = await meitarPeriods
+                .OrderByDescending(p => p.PeriodYear)
+                .ThenByDescending(p => p.PeriodMonth)
+                .Select(p => new { p.PeriodYear, p.PeriodMonth })
+                .FirstOrDefaultAsync();
+            if (lastMeitar != null)
+            {
+                summary.LastMeitarPeriodYear = lastMeitar.PeriodYear;
+                summary.LastMeitarPeriodMonth = lastMeitar.PeriodMonth;
+            }
 
             var yearStart = YearlyBudgetService.CalendarYearStart(calendarYear);
             var yearEnd = YearlyBudgetService.CalendarYearEnd(calendarYear);
