@@ -368,7 +368,7 @@ else
                                         <td class="num-cell">—</td>
                                     }
                                     <td class="num-cell">—</td>
-                                    <td class="num-cell"><span class="num-ltr">@FormatAmount(row.MeitarFte, 4)</span></td>
+                                    <td class="num-cell"><span class="num-ltr">@FormatAmount(row.MeitarFte)</span></td>
                                     <td class="num-cell">—</td>
                                     @if (_showBudget)
                                     {
@@ -379,17 +379,17 @@ else
                                 {
                                     @if (_showBudget)
                                     {
-                                        <td class="num-cell"><span class="num-ltr">@FormatAmount(row.BudgetFte, 4)</span></td>
+                                        <td class="num-cell"><span class="num-ltr">@FormatAmount(row.BudgetFte)</span></td>
                                     }
-                                    <td class="num-cell"><span class="num-ltr">@FormatAmount(row.SalaryFte, 4)</span></td>
-                                    <td class="num-cell"><span class="num-ltr">@FormatAmount(row.MeitarFte, 4)</span></td>
+                                    <td class="num-cell"><span class="num-ltr">@FormatAmount(row.SalaryFte)</span></td>
+                                    <td class="num-cell"><span class="num-ltr">@FormatAmount(row.MeitarFte)</span></td>
                                     <td class="num-cell @DiffClass(row.ReceivedFteVariance)">
-                                        <span class="num-ltr">@FormatAmount(row.ReceivedFteVariance, 4)</span>
+                                        <span class="num-ltr">@FormatAmount(row.ReceivedFteVariance)</span>
                                     </td>
                                     @if (_showBudget)
                                     {
                                         <td class="num-cell @DiffClass(row.SalaryFteVariance)">
-                                            <span class="num-ltr">@FormatAmount(row.SalaryFteVariance, 4)</span>
+                                            <span class="num-ltr">@FormatAmount(row.SalaryFteVariance)</span>
                                         </td>
                                     }
                                 }
@@ -401,17 +401,17 @@ else
                             <td class="assistant-type-col">סה״כ</td>
                             @if (_showBudget)
                             {
-                                <td class="num-cell"><span class="num-ltr">@FormatAmount(SelectedBudgetFte, 4)</span></td>
+                                <td class="num-cell"><span class="num-ltr">@FormatAmount(SelectedBudgetFte)</span></td>
                             }
-                            <td class="num-cell"><span class="num-ltr">@FormatAmount(SelectedSalaryFte, 4)</span></td>
-                            <td class="num-cell"><span class="num-ltr">@FormatAmount(SelectedMeitarFte, 4)</span></td>
+                            <td class="num-cell"><span class="num-ltr">@FormatAmount(SelectedSalaryFte)</span></td>
+                            <td class="num-cell"><span class="num-ltr">@FormatAmount(SelectedMeitarFte)</span></td>
                             <td class="num-cell @DiffClass(SelectedReceivedFteVariance)">
-                                <span class="num-ltr">@FormatAmount(SelectedReceivedFteVariance, 4)</span>
+                                <span class="num-ltr">@FormatAmount(SelectedReceivedFteVariance)</span>
                             </td>
                             @if (_showBudget)
                             {
                                 <td class="num-cell @DiffClass(SelectedSalaryFteVariance)">
-                                    <span class="num-ltr">@FormatAmount(SelectedSalaryFteVariance, 4)</span>
+                                    <span class="num-ltr">@FormatAmount(SelectedSalaryFteVariance)</span>
                                 </td>
                             }
                         </tr>

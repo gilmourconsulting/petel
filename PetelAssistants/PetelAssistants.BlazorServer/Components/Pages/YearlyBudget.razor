@@ -1,6 +1,7 @@
 @page "/year/{YearId:int}/yearly-budget"
 @layout MainLayout
 @inherits SecurePageBase
+@using System.Globalization
 @using PetelAssistants.BlazorServer.Models
 @using PetelAssistants.BlazorServer.DTOs
 @inject ApiService ApiService
@@ -138,7 +139,8 @@
                                                     {
                                                         <td>
                                                             <input type="number" class="form-control" step="0.01" min="0"
-                                                                   @bind="detail.Fte" @bind:event="onchange" />
+                                                                   value="@FormatFteInput(detail.Fte)"
+                                                                   @onchange="e => SetDetailFte(detail, e)" />
                                                         </td>
                                                         <td>
                                                             <input type="number" class="form-control" step="0.01" min="0"
@@ -608,6 +610,15 @@
             Amount = d.Amount,
             Remarks = d.Remarks
         }).ToList();
+    }
+
+    private static string FormatFteInput(decimal value) =>
+        value.ToString("0.00", CultureInfo.InvariantCulture);
+
+    private static void SetDetailFte(YearlyBudgetDetailDto detail, ChangeEventArgs e)
+    {
+        if (decimal.TryParse(e.Value?.ToString(), NumberStyles.Number, CultureInfo.InvariantCulture, out var fte) && fte >= 0)
+            detail.Fte = fte;
     }
 
     private async Task OnVersionChanged(ChangeEventArgs e)
