@@ -81,7 +81,12 @@ namespace PetelAssistants.Api.Controllers
                 .AsNoTracking()
                 .Select(m => m.DepartmentId)
                 .ToListAsync();
-            var mappedSet = mappedIds.ToHashSet(StringComparer.Ordinal);
+            var splitIds = await _context.LocalityComparisonSplits
+                .AsNoTracking()
+                .Where(s => s.IsActive)
+                .Select(s => s.DepartmentId)
+                .ToListAsync();
+            var mappedSet = mappedIds.Concat(splitIds).ToHashSet(StringComparer.Ordinal);
 
             HashSet<(int Year, int Month)>? hebrewMonths = null;
             if (hebrewYearId.HasValue && !year.HasValue && !month.HasValue)

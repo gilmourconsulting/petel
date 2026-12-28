@@ -13,15 +13,18 @@ namespace PetelAssistants.Api.Services
     {
         private readonly AssistDbContext _context;
         private readonly SharedDbContext _shared;
+        private readonly LocalityComparisonSplitService _splitService;
         private readonly ILogger<MonthlyImportComparisonService> _logger;
 
         public MonthlyImportComparisonService(
             AssistDbContext context,
             SharedDbContext shared,
+            LocalityComparisonSplitService splitService,
             ILogger<MonthlyImportComparisonService> logger)
         {
             _context = context;
             _shared = shared;
+            _splitService = splitService;
             _logger = logger;
         }
 
@@ -428,6 +431,7 @@ namespace PetelAssistants.Api.Services
                 .ToDictionary(g => g.Key, g => g.First().AssistantTypeId, StringComparer.Ordinal);
 
             var allocationTypeById = new Dictionary<int, int>();
+            var allocationInstitutionById = new Dictionary<int, int?>();
             var allocationIds = salaries
                 .Where(s => s.MatchedAllocationId.HasValue)
                 .Select(s => s.MatchedAllocationId!.Value)
@@ -435,13 +439,17 @@ namespace PetelAssistants.Api.Services
                 .ToList();
             if (allocationIds.Count > 0)
             {
-                allocationTypeById = await (
+                var allocationRows = await (
                     from a in _context.EntitlementAllocations.AsNoTracking()
                     join e in _context.Entitlements.AsNoTracking() on a.EntitlementId equals e.Id
                     where allocationIds.Contains(a.Id)
-                    select new { a.Id, e.AssistantTypeId }
-                ).ToDictionaryAsync(x => x.Id, x => x.AssistantTypeId);
+                    select new { a.Id, e.AssistantTypeId, e.InstitutionId }
+                ).ToListAsync();
+                allocationTypeById = allocationRows.ToDictionary(x => x.Id, x => x.AssistantTypeId);
+                allocationInstitutionById = allocationRows.ToDictionary(x => x.Id, x => x.InstitutionId);
             }
+
+            var splitContext = await _splitService.LoadMatchContextAsync();
 
             var typeNames = await _shared.AssistantTypes.AsNoTracking()
                 .ToDictionaryAsync(t => t.Id, t => t.DisplayName);
@@ -471,14 +479,20 @@ namespace PetelAssistants.Api.Services
                 var mappedTypeId = mapByDept.TryGetValue(salary.DepartmentId, out var typeId)
                     ? typeId
                     : (int?)null;
+                var isMapped = mappedTypeId != null || splitContext.IsSplitDepartment(salary.DepartmentId);
                 int? allocationTypeId = null;
+                int? allocationInstitutionId = null;
                 if (salary.MatchedAllocationId.HasValue &&
                     allocationTypeById.TryGetValue(salary.MatchedAllocationId.Value, out var allocType))
                 {
                     allocationTypeId = allocType;
+                    allocationInstitutionById.TryGetValue(salary.MatchedAllocationId.Value, out allocationInstitutionId);
                 }
 
-                var reason = ResolvePrimaryReason(salary, mappedTypeId, allocationTypeId);
+                var skipTypeMismatch = splitContext.IsSplitDepartment(salary.DepartmentId)
+                    && allocationInstitutionId.HasValue
+                    && splitContext.AllowsInstitution(salary.DepartmentId, allocationInstitutionId);
+                var reason = ResolvePrimaryReason(salary, isMapped, mappedTypeId, allocationTypeId, skipTypeMismatch);
                 existingBySalaryId.TryGetValue(salary.Id, out var openRows);
                 openRows ??= new List<DataMismatch>();
 
@@ -546,15 +560,20 @@ namespace PetelAssistants.Api.Services
             await _context.SaveChangesAsync();
         }
 
-        private static string? ResolvePrimaryReason(Salary salary, int? mappedTypeId, int? allocationTypeId)
+        private static string? ResolvePrimaryReason(
+            Salary salary,
+            bool isMapped,
+            int? mappedTypeId,
+            int? allocationTypeId,
+            bool skipTypeMismatch = false)
         {
-            if (mappedTypeId == null)
+            if (!isMapped)
                 return SalaryAnomalyReasons.UnmappedDepartment;
             if (salary.MatchedPersonId == null)
                 return SalaryAnomalyReasons.UnmatchedPerson;
             if (salary.MatchedAllocationId == null)
                 return SalaryAnomalyReasons.NoAllocationForPeriod;
-            if (allocationTypeId.HasValue && allocationTypeId.Value != mappedTypeId.Value)
+            if (!skipTypeMismatch && allocationTypeId.HasValue && mappedTypeId.HasValue && allocationTypeId.Value != mappedTypeId.Value)
                 return SalaryAnomalyReasons.TypeMismatch;
             if (salary.HasIdWarning)
                 return SalaryAnomalyReasons.InvalidIdChecksum;

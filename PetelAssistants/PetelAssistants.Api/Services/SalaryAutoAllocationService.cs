@@ -24,17 +24,20 @@ namespace PetelAssistants.Api.Services
         private readonly AssistDbContext _context;
         private readonly SharedDbContext _sharedContext;
         private readonly SalaryFileProcessor _salaryFileProcessor;
+        private readonly LocalityComparisonSplitService _splitService;
         private readonly ILogger<SalaryAutoAllocationService> _logger;
 
         public SalaryAutoAllocationService(
             AssistDbContext context,
             SharedDbContext sharedContext,
             SalaryFileProcessor salaryFileProcessor,
+            LocalityComparisonSplitService splitService,
             ILogger<SalaryAutoAllocationService> logger)
         {
             _context = context;
             _sharedContext = sharedContext;
             _salaryFileProcessor = salaryFileProcessor;
+            _splitService = splitService;
             _logger = logger;
         }
 
@@ -293,6 +296,7 @@ namespace PetelAssistants.Api.Services
 
             var plannedMatches = new List<DevAutoAllocateMatchItemDto>();
             var unmatchedCount = 0;
+            var splitContext = await _splitService.LoadMatchContextAsync();
 
             foreach (var typeId in activeTypeIds.OrderBy(id => id))
             {
@@ -300,10 +304,36 @@ namespace PetelAssistants.Api.Services
                 var payments = paymentsByType[typeId];
                 var entitlements = candidateEntitlementsByType.GetValueOrDefault(typeId) ?? new List<EntitlementCandidate>();
 
-                var (matches, unmatched) = MatchTypeGroup(assistantType, payments, entitlements);
-                plannedMatches.AddRange(matches);
-                unmatchedCount += unmatched.Count;
-                skipped.AddRange(unmatched);
+                foreach (var split in splitContext.Splits)
+                {
+                    var splitPayments = payments
+                        .Where(p => string.Equals(p.DepartmentId, split.DepartmentId, StringComparison.Ordinal))
+                        .ToList();
+                    if (splitPayments.Count == 0)
+                        continue;
+
+                    var splitEntitlements = entitlements
+                        .Where(e => e.InstitutionId.HasValue && split.InstitutionIds.Contains(e.InstitutionId.Value))
+                        .ToList();
+                    var (splitMatches, splitUnmatched) = MatchTypeGroup(assistantType, splitPayments, splitEntitlements);
+                    plannedMatches.AddRange(splitMatches);
+                    unmatchedCount += splitUnmatched.Count;
+                    skipped.AddRange(splitUnmatched);
+                }
+
+                var otherPayments = payments
+                    .Where(p => !splitContext.IsSplitDepartment(p.DepartmentId))
+                    .ToList();
+                var otherEntitlements = entitlements
+                    .Where(e => !e.InstitutionId.HasValue || !splitContext.SplitInstitutionIds.Contains(e.InstitutionId.Value))
+                    .ToList();
+                if (otherPayments.Count > 0)
+                {
+                    var (matches, unmatched) = MatchTypeGroup(assistantType, otherPayments, otherEntitlements);
+                    plannedMatches.AddRange(matches);
+                    unmatchedCount += unmatched.Count;
+                    skipped.AddRange(unmatched);
+                }
             }
 
             preview.PlannedMatches = plannedMatches
@@ -441,6 +471,7 @@ namespace PetelAssistants.Api.Services
                 list.Add(new EntitlementCandidate
                 {
                     EntitlementId = ent.Id,
+                    InstitutionId = ent.InstitutionId,
                     InstitutionName = institutionName,
                     ClassName = ent.ClassName,
                     PupilName = pupilName,
@@ -708,6 +739,7 @@ namespace PetelAssistants.Api.Services
         private sealed class EntitlementCandidate
         {
             public int EntitlementId { get; init; }
+            public int? InstitutionId { get; init; }
             public string? InstitutionName { get; init; }
             public string? ClassName { get; init; }
             public string? PupilName { get; init; }

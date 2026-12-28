@@ -694,6 +694,7 @@ else
     private List<UnmappedSalaryDepartmentDto> _unmappedDepartments = new();
     private List<UnmappedMeitarTopicDto> _unmappedMeitarTopics = new();
     private List<MeitarPeriodTotalDto> _meitarTotals = new();
+    private List<LocalitySplitHubTotalDto> _splitTotals = new();
     private List<YearlyBudgetComparisonDto> _displayComparisons = new();
     private Dictionary<int, decimal> _ministryPctByTypeId = new();
     private List<SalaryDepartmentMappingDto> _departmentMappings = new();
@@ -715,15 +716,15 @@ else
             if (_typeFilter == TypeAll)
                 filtered = _displayComparisons;
             else if (_typeFilter == TypeUnmapped)
-                filtered = _displayComparisons.Where(c => c.AssistantTypeId is null);
+                filtered = _displayComparisons.Where(c => c.AssistantTypeId is null && c.SplitId is null);
             else if (int.TryParse(_typeFilter, out var typeId))
-                filtered = _displayComparisons.Where(c => c.AssistantTypeId == typeId);
+                filtered = _displayComparisons.Where(c => c.AssistantTypeId == typeId && c.SplitId is null);
             else
                 filtered = _displayComparisons;
 
             // Hide types that are all-zero for the current period / unit / budget toggle
             var visibleTypeIds = VisiblePeriodTypeIds;
-            return filtered.Where(c => visibleTypeIds.Contains(c.AssistantTypeId));
+            return filtered.Where(c => c.SplitId is not null || visibleTypeIds.Contains(c.AssistantTypeId));
         }
     }
 
@@ -754,13 +755,13 @@ else
         ApplyPeriodFilter(_displayComparisons);
 
     private HashSet<int?> VisiblePeriodTypeIds =>
-        BuildTypeRows(PeriodComparisons)
+        BuildTypeRows(PeriodComparisons.Where(c => c.SplitId is null))
             .Where(RowHasVisibleValues)
             .Select(r => r.AssistantTypeId)
             .ToHashSet();
 
     private List<(string Key, string Name)> TypeOptions =>
-        BuildTypeRows(PeriodComparisons)
+        BuildTypeRows(PeriodComparisons.Where(c => c.SplitId is null))
             .Where(RowHasVisibleValues)
             .OrderBy(r => r.IsUnmapped)
             .ThenBy(r => r.AssistantTypeName)
@@ -775,9 +776,9 @@ else
         {
             IEnumerable<YearlyBudgetComparisonDto> filtered = _displayComparisons;
             if (_typeFilter == TypeUnmapped)
-                filtered = filtered.Where(c => c.AssistantTypeId is null);
+                filtered = filtered.Where(c => c.AssistantTypeId is null && c.SplitId is null);
             else if (int.TryParse(_typeFilter, out var typeId))
-                filtered = filtered.Where(c => c.AssistantTypeId == typeId);
+                filtered = filtered.Where(c => c.AssistantTypeId == typeId && c.SplitId is null);
 
             return ApplyPeriodFilter(filtered);
         }
@@ -831,13 +832,16 @@ else
     {
         const int unmappedKey = -1;
         return source
-            .GroupBy(l => l.AssistantTypeId ?? unmappedKey)
-            .OrderBy(g => g.Key == unmappedKey)
-            .ThenBy(g => g.Key)
+            .GroupBy(l => (SplitId: l.SplitId ?? 0, TypeId: l.SplitId is null ? (l.AssistantTypeId ?? unmappedKey) : 0))
+            .OrderBy(g => g.Key.SplitId != 0)
+            .ThenBy(g => g.Key.TypeId == unmappedKey)
+            .ThenBy(g => g.Key.TypeId)
+            .ThenBy(g => g.Key.SplitId)
             .Select(g => new ComparisonRow
             {
-                AssistantTypeId = g.Key == unmappedKey ? null : g.Key,
-                IsUnmapped = g.Key == unmappedKey,
+                SplitId = g.Key.SplitId == 0 ? null : g.Key.SplitId,
+                AssistantTypeId = g.Key.SplitId != 0 || g.Key.TypeId == unmappedKey ? null : g.Key.TypeId,
+                IsUnmapped = g.Key.SplitId == 0 && g.Key.TypeId == unmappedKey,
                 AssistantTypeName = g.Select(x => x.AssistantTypeName).FirstOrDefault(n => !string.IsNullOrEmpty(n))
                     ?? "לא ממופה",
                 BudgetAmount = g.Sum(x => x.BudgetAmount),
@@ -952,28 +956,68 @@ else
         row.TopicLines.Count > 1 && _expandedTopicKeys.Contains(TopicKey(row));
 
     private static int TopicKey(ComparisonRow row) =>
-        row.IsUnmapped || row.AssistantTypeId is null ? -1 : row.AssistantTypeId.Value;
+        row.SplitId is int splitId
+            ? 1_000_000 + splitId
+            : row.IsUnmapped || row.AssistantTypeId is null ? -1 : row.AssistantTypeId.Value;
 
     private void AttachTopicLines(ComparisonRow row)
     {
-        if (row.IsUnmapped || row.AssistantTypeId is null)
+        if (row.SplitId is null && (row.IsUnmapped || row.AssistantTypeId is null))
         {
             row.TopicLines = new();
             return;
         }
 
-        var lines = PeriodMeitarTotals
-            .Where(t => row.IsUnmapped ? t.AssistantTypeId is null : t.AssistantTypeId == row.AssistantTypeId)
+        var peeledTopics = PeriodSplitTotals
+            .SelectMany(s => s.MeitarTopics)
+            .Where(t => row.AssistantTypeId is int typeId && t.AssistantTypeId == typeId)
+            .ToList();
+
+        IEnumerable<MeitarPeriodTotalDto> topicSource;
+        if (row.SplitId is int currentSplitId)
+        {
+            topicSource = PeriodSplitTotals
+                .Where(s => s.SplitId == currentSplitId)
+                .SelectMany(s => s.MeitarTopics)
+                .Select(t => new MeitarPeriodTotalDto
+                {
+                    PeriodYear = t.PeriodYear,
+                    PeriodMonth = t.PeriodMonth,
+                    AssistantTypeId = t.AssistantTypeId,
+                    TopicCode = t.TopicCode,
+                    TopicName = TopicNameFor(t.TopicCode),
+                    Amount = t.Amount,
+                    Fte = t.Fte
+                });
+        }
+        else
+        {
+            topicSource = PeriodMeitarTotals
+                .Where(t => t.AssistantTypeId == row.AssistantTypeId);
+        }
+
+        var lines = topicSource
             .GroupBy(t => t.TopicCode ?? "")
-            .Select(g => new ComparisonRow
+            .Select(g =>
             {
-                IsTopicLine = true,
-                AssistantTypeId = row.AssistantTypeId,
-                AssistantTypeName = FormatTopicLabel(
-                    g.Key,
-                    g.Select(x => x.TopicName).FirstOrDefault(n => !string.IsNullOrWhiteSpace(n))),
-                MeitarAmount = g.Sum(x => x.Amount),
-                MeitarFte = g.Sum(x => x.Fte)
+                var amount = g.Sum(x => x.Amount);
+                var fte = g.Sum(x => x.Fte);
+                if (row.SplitId is null)
+                {
+                    amount -= peeledTopics.Where(t => (t.TopicCode ?? "") == g.Key).Sum(t => t.Amount);
+                    fte -= peeledTopics.Where(t => (t.TopicCode ?? "") == g.Key).Sum(t => t.Fte);
+                }
+                return new ComparisonRow
+                {
+                    IsTopicLine = true,
+                    AssistantTypeId = row.AssistantTypeId,
+                    SplitId = row.SplitId,
+                    AssistantTypeName = FormatTopicLabel(
+                        g.Key,
+                        g.Select(x => x.TopicName).FirstOrDefault(n => !string.IsNullOrWhiteSpace(n))),
+                    MeitarAmount = amount,
+                    MeitarFte = fte
+                };
             })
             .Where(line => line.MeitarAmount != 0m || line.MeitarFte != 0m)
             .OrderBy(line => line.AssistantTypeName)
@@ -982,6 +1026,40 @@ else
         row.TopicLines = lines.Count > 1 ? lines : new();
         if (row.TopicLines.Count > 0)
             row.MeitarFte = row.TopicLines.Sum(topic => topic.MeitarFte);
+    }
+
+    private string? TopicNameFor(string? topicCode)
+    {
+        if (string.IsNullOrWhiteSpace(topicCode))
+            return null;
+        return _meitarTotals
+            .Where(t => string.Equals(t.TopicCode, topicCode, StringComparison.Ordinal))
+            .Select(t => t.TopicName)
+            .FirstOrDefault(n => !string.IsNullOrWhiteSpace(n));
+    }
+
+    private IEnumerable<LocalitySplitHubTotalDto> PeriodSplitTotals
+    {
+        get
+        {
+            var months = Months.ToHashSet();
+            IEnumerable<LocalitySplitHubTotalDto> source = _splitTotals
+                .Where(t => months.Count == 0 || months.Contains((t.PeriodYear, t.PeriodMonth)));
+
+            if (_compareMonthYear == 0 && _compareMonth == 0)
+                return source;
+
+            if (_seriesMode == ModeMonthly)
+                return source.Where(t => t.PeriodYear == _compareMonthYear && t.PeriodMonth == _compareMonth);
+
+            var selectedIndex = Months.FindIndex(m =>
+                m.PeriodYear == _compareMonthYear && m.PeriodMonth == _compareMonth);
+            if (selectedIndex < 0)
+                return source.Where(t => t.PeriodYear == _compareMonthYear && t.PeriodMonth == _compareMonth);
+
+            var throughMonths = Months.Take(selectedIndex + 1).ToHashSet();
+            return source.Where(t => throughMonths.Contains((t.PeriodYear, t.PeriodMonth)));
+        }
     }
 
     private IEnumerable<MeitarPeriodTotalDto> PeriodMeitarTotals
@@ -1165,20 +1243,26 @@ else
             return;
 
         _meitarTotals = new();
+        _splitTotals = new();
         try
         {
             var query = BuildMeitarTotalsQuery();
             if (string.IsNullOrEmpty(query))
                 return;
 
-            var response = await ApiService.GetAsync<ApiResponse<List<MeitarPeriodTotalDto>>>(
+            var meitarTask = ApiService.GetAsync<ApiResponse<List<MeitarPeriodTotalDto>>>(
                 $"MeitarData/comparison-totals{query}");
-            _meitarTotals = response?.Data ?? new();
+            var splitTask = ApiService.GetAsync<ApiResponse<List<LocalitySplitHubTotalDto>>>(
+                $"locality-comparison-splits/hub-totals{query}");
+            await Task.WhenAll(meitarTask, splitTask);
+            _meitarTotals = meitarTask.Result?.Data ?? new();
+            _splitTotals = splitTask.Result?.Data ?? new();
         }
         catch (Exception ex)
         {
             Console.WriteLine($"Error loading Meitar period totals: {ex.Message}");
             _meitarTotals = new();
+            _splitTotals = new();
         }
         finally
         {
@@ -1274,6 +1358,93 @@ else
                 };
             })
             .ToList();
+
+        ApplyLocalitySplits(monthSet);
+    }
+
+    private void ApplyLocalitySplits(HashSet<(int PeriodYear, int PeriodMonth)> monthSet)
+    {
+        const int unmappedKey = -1;
+        foreach (var splitMonth in _splitTotals.Where(s => monthSet.Contains((s.PeriodYear, s.PeriodMonth))))
+        {
+            foreach (var salary in splitMonth.SalaryByType)
+                SubtractSplitAmount(splitMonth.PeriodYear, splitMonth.PeriodMonth, salary.AssistantTypeId ?? unmappedKey,
+                    salaryAmount: salary.Amount, salaryFte: salary.Fte, salaryHours: salary.Hours, salaryRows: salary.RowCount);
+            foreach (var meitar in splitMonth.MeitarByType)
+                SubtractSplitAmount(splitMonth.PeriodYear, splitMonth.PeriodMonth, meitar.AssistantTypeId ?? unmappedKey,
+                    meitarAmount: meitar.Amount, meitarFte: meitar.Fte, meitarRows: meitar.RowCount);
+            foreach (var budget in splitMonth.BudgetByType)
+                SubtractSplitAmount(splitMonth.PeriodYear, splitMonth.PeriodMonth, budget.AssistantTypeId ?? unmappedKey,
+                    budgetAmount: budget.Amount, budgetFte: budget.Fte, budgetHours: budget.Hours);
+
+            _displayComparisons.Add(new YearlyBudgetComparisonDto
+            {
+                PeriodYear = splitMonth.PeriodYear,
+                PeriodMonth = splitMonth.PeriodMonth,
+                SplitId = splitMonth.SplitId,
+                AssistantTypeName = splitMonth.Name,
+                BudgetAmount = splitMonth.BudgetAmount,
+                BudgetFte = splitMonth.BudgetFte,
+                BudgetHours = splitMonth.BudgetHours,
+                SalaryAmount = splitMonth.SalaryAmount,
+                SalaryFte = splitMonth.SalaryFte,
+                SalaryHours = splitMonth.SalaryHours,
+                SalaryRowCount = splitMonth.SalaryRowCount,
+                MeitarAmount = splitMonth.MeitarAmount,
+                MeitarFte = splitMonth.MeitarFte,
+                MeitarRowCount = splitMonth.MeitarRowCount,
+                ExpectedIncomeAmount = ResolveExpectedIncome(splitMonth.SalaryAssistantTypeId, splitMonth.SalaryAmount)
+            });
+        }
+    }
+
+    private void SubtractSplitAmount(
+        int periodYear,
+        int periodMonth,
+        int typeKey,
+        decimal salaryAmount = 0,
+        decimal salaryFte = 0,
+        decimal salaryHours = 0,
+        int salaryRows = 0,
+        decimal meitarAmount = 0,
+        decimal meitarFte = 0,
+        int meitarRows = 0,
+        decimal budgetAmount = 0,
+        decimal budgetFte = 0,
+        decimal budgetHours = 0)
+    {
+        const int unmappedKey = -1;
+        var typeId = typeKey == unmappedKey ? (int?)null : typeKey;
+        var row = _displayComparisons.FirstOrDefault(c =>
+            c.SplitId is null
+            && c.PeriodYear == periodYear
+            && c.PeriodMonth == periodMonth
+            && c.AssistantTypeId == typeId);
+        if (row == null)
+        {
+            row = new YearlyBudgetComparisonDto
+            {
+                PeriodYear = periodYear,
+                PeriodMonth = periodMonth,
+                AssistantTypeId = typeId,
+                AssistantTypeName = typeId is int id
+                    ? _typeNameById.GetValueOrDefault(id, id.ToString())
+                    : "לא ממופה"
+            };
+            _displayComparisons.Add(row);
+        }
+
+        row.SalaryAmount -= salaryAmount;
+        row.SalaryFte -= salaryFte;
+        row.SalaryHours -= salaryHours;
+        row.SalaryRowCount -= salaryRows;
+        row.MeitarAmount -= meitarAmount;
+        row.MeitarFte -= meitarFte;
+        row.MeitarRowCount -= meitarRows;
+        row.BudgetAmount -= Math.Min(budgetAmount, Math.Max(row.BudgetAmount, 0m));
+        row.BudgetFte -= Math.Min(budgetFte, Math.Max(row.BudgetFte, 0m));
+        row.BudgetHours -= Math.Min(budgetHours, Math.Max(row.BudgetHours, 0m));
+        row.ExpectedIncomeAmount = ResolveExpectedIncome(typeId, row.SalaryAmount);
     }
 
     private async Task SelectCompareMonth(int year, int month)
@@ -1489,6 +1660,7 @@ else
     private sealed class ComparisonRow
     {
         public int? AssistantTypeId { get; set; }
+        public int? SplitId { get; set; }
         public int? GroupId { get; set; }
         public bool IsUnmapped { get; set; }
         public string AssistantTypeName { get; set; } = string.Empty;

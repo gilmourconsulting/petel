@@ -168,14 +168,16 @@ Manual upload from Main Dashboard / Year Management (`SalaryUploadModal` → `Sa
 | `POST api/salaries/dev-auto-allocate/preview?year=&month=` | Dev-only (`Show debug button`) dry-run plan pairing unallocated paid rows to unallocated entitlements |
 | `POST api/salaries/dev-auto-allocate/apply?year=&month=` | Dev-only (`Show debug button`) create planned allocations and run period recheck |
 | `GET/POST/PUT api/salary-department-mappings` | Tenant payroll department → assistant type |
-| `GET api/salary-department-mappings/unmapped` | Distinct file departments not in the map |
+| `GET api/salary-department-mappings/unmapped` | Distinct file departments not in the map and not an active comparison split |
+| `GET/POST/PUT api/locality-comparison-splits` | Tenant comparison split: name, salary department, institute symbol |
+| `GET api/locality-comparison-splits/hub-totals` | Per-split month totals for the year hub (`dateField`, `hebrewYearId` or `year`) |
 | `GET api/salary-month-summaries?year=&month=` | Latest process summary vs locked budget (all payments) |
 | `GET api/salary-month-summaries/for-year?yearId=` | Latest-process summary lines for every month in a Hebrew year |
 | `GET api/salary-anomalies?year=&month=` | Anomaly details for latest process |
 | `PUT api/salary-anomalies/{id}/status` | Update anomaly status + notes |
 | `GET api/statuses?object=` | Shared statuses lookup |
 
-Tables: `salaries`, `salary_upload_processes`, `salary_upload_warnings`, `salary_field_mappings`, `salary_department_mappings`, `salary_month_summaries`, `salary_anomalies`. View UI: `/salaries`, `/salaries/month-summary`, `/salaries/anomalies`, `/salary-department-mappings`. SQL: `add-salary-upload.sql`, `add-monthly-ops.sql`. Domain rules: [petel-assistants-domain.md](petel-assistants-domain.md) § Salary file upload.
+Tables: `salaries`, `salary_upload_processes`, `salary_upload_warnings`, `salary_field_mappings`, `salary_department_mappings`, `locality_comparison_splits`, `salary_month_summaries`, `salary_anomalies`. View UI: `/salaries`, `/salaries/month-summary`, `/salaries/anomalies`, `/salary-department-mappings` (department map plus locality comparison splits). SQL: `add-salary-upload.sql`, `add-monthly-ops.sql`, `add-locality-comparison-splits.sql`. Domain rules: [petel-assistants-domain.md](petel-assistants-domain.md) § Salary file upload and § Locality comparison splits.
 
 ### AI chat (שאלות AI)
 

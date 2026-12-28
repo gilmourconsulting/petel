@@ -14,6 +14,10 @@
                   OnClick="ShowCreateDialog" CssClass="context-btn" HideIfNoAccess="true">
         הוספת מיפוי
     </SecureButton>
+    <SecureButton ActionName="salary_dept_map_save" ScreenName="@PageName" FunctionName="ShowCreateSplitDialog"
+                  OnClick="ShowCreateSplitDialog" CssClass="context-btn" HideIfNoAccess="true">
+        הוספת פיצול
+    </SecureButton>
     <SecureButton ActionName="salary_dept_map_back" ScreenName="@PageName" FunctionName="NavigateBack"
                   OnClick="NavigateBack" CssClass="context-navigation-btn">
         @(_returnYearId.HasValue ? "חזרה לניהול שנה" : "חזרה לדף הבית")
@@ -103,6 +107,49 @@
                         </table>
                     </div></TableExcelExport>
 
+                <p style="margin: 24px 0 12px; font-weight: 600;">פיצולי השוואה לרשות</p>
+                <TableExcelExport>
+                    <div class="table-container">
+                        <table class="data-table">
+                            <thead>
+                                <tr>
+                                    <th>פעולות</th>
+                                    <th>שם</th>
+                                    <th>מזהה מחלקה</th>
+                                    <th>סמל מוסד</th>
+                                    <th>סטטוס</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @if (_splits.Count == 0)
+                                {
+                                    <tr>
+                                        <td colspan="5">אין פיצולים מוגדרים</td>
+                                    </tr>
+                                }
+                                else
+                                {
+                                    @foreach (var split in _splits)
+                                    {
+                                        <tr class="@(split.IsActive ? "" : "row-inactive")">
+                                            <td>
+                                                <SecureButton ActionName="salary_dept_map_save" ScreenName="@PageName" FunctionName="EditSplit"
+                                                              OnClick="() => ShowEditSplitDialog(split)" CssClass="btn-icon" Title="ערוך" HideIfNoAccess="true">
+                                                    <img src="/images/edit_icon.png" alt="ערוך" class="action-icon-natural">
+                                                </SecureButton>
+                                            </td>
+                                            <td>@split.Name</td>
+                                            <td>@split.DepartmentId</td>
+                                            <td>@split.InstitutionSymbol</td>
+                                            <td>@(split.IsActive ? "פעיל" : "לא פעיל")</td>
+                                        </tr>
+                                    }
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                </TableExcelExport>
+
             }
         </div>
     </div>
@@ -168,6 +215,48 @@
     </div>
 }
 
+@if (_showSplitDialog)
+{
+    <div class="modal-overlay" @onclick="CloseSplitDialog">
+        <div class="modal-content" @onclick:stopPropagation="true">
+            <div class="modal-header">
+                <h3>@(_editSplit == null ? "הוספת פיצול השוואה" : "עריכת פיצול השוואה")</h3>
+                <button class="modal-close" @onclick="CloseSplitDialog">✕</button>
+            </div>
+            <div class="modal-body">
+                <div class="form-group">
+                    <label>שם <span class="required">*</span></label>
+                    <input class="form-control" @bind="_splitName" />
+                </div>
+                <div class="form-group">
+                    <label>מזהה מחלקה <span class="required">*</span></label>
+                    <input class="form-control" @bind="_splitDepartmentId" />
+                </div>
+                <div class="form-group">
+                    <label>סמל מוסד <span class="required">*</span></label>
+                    <input class="form-control" @bind="_splitSymbol" />
+                </div>
+                @if (_editSplit != null)
+                {
+                    <div class="form-group">
+                        <label>
+                            <input type="checkbox" @bind="_splitIsActive" /> פעיל
+                        </label>
+                    </div>
+                }
+                @if (!string.IsNullOrEmpty(_splitFormError))
+                {
+                    <div class="error-message">@_splitFormError</div>
+                }
+            </div>
+            <div class="modal-footer">
+                <button class="btn btn-secondary" @onclick="CloseSplitDialog">ביטול</button>
+                <button class="btn btn-primary" @onclick="SaveSplit" disabled="@_isSavingSplit">@(_isSavingSplit ? "שומר..." : "שמור")</button>
+            </div>
+        </div>
+    </div>
+}
+
 @code {
     protected override string PageName => "salary_dept_map";
 
@@ -179,6 +268,7 @@
     private List<SalaryDepartmentMappingDto> _items = new();
     private List<UnmappedSalaryDepartmentDto> _unmapped = new();
     private List<AssistantTypeDto> _assistantTypes = new();
+    private List<LocalityComparisonSplitDto> _splits = new();
 
     private bool _showFormDialog;
     private bool _isSaving;
@@ -189,6 +279,15 @@
     private int _formAssistantTypeId;
     private HashSet<int> _formExtraTypeIds = new();
     private bool _formIsActive = true;
+
+    private bool _showSplitDialog;
+    private bool _isSavingSplit;
+    private string _splitFormError = string.Empty;
+    private LocalityComparisonSplitDto? _editSplit;
+    private string _splitName = string.Empty;
+    private string _splitDepartmentId = string.Empty;
+    private string _splitSymbol = string.Empty;
+    private bool _splitIsActive = true;
 
     private IEnumerable<AssistantTypeDto> ExtraTypeOptions =>
         _assistantTypes.Where(t => t.IsActive && t.Id != _formAssistantTypeId);
@@ -207,16 +306,19 @@
             var mappingsTask = ApiService.GetAsync<ApiResponse<List<SalaryDepartmentMappingDto>>>("salary-department-mappings");
             var unmappedTask = ApiService.GetAsync<ApiResponse<List<UnmappedSalaryDepartmentDto>>>("salary-department-mappings/unmapped");
             var typesTask = ApiService.GetAsync<ApiResponse<List<AssistantTypeDto>>>("assistant-types");
-            await Task.WhenAll(mappingsTask, unmappedTask, typesTask);
+            var splitsTask = ApiService.GetAsync<ApiResponse<List<LocalityComparisonSplitDto>>>("locality-comparison-splits");
+            await Task.WhenAll(mappingsTask, unmappedTask, typesTask, splitsTask);
             _items = mappingsTask.Result?.Data ?? new();
             _unmapped = unmappedTask.Result?.Data ?? new();
             _assistantTypes = typesTask.Result?.Data ?? new();
+            _splits = splitsTask.Result?.Data ?? new();
         }
         catch (Exception ex)
         {
             Console.WriteLine($"Error loading department mappings: {ex.Message}");
             _items = new();
             _unmapped = new();
+            _splits = new();
         }
         finally
         {
@@ -302,6 +404,74 @@
         finally
         {
             _isSaving = false;
+        }
+    }
+
+    private void ShowCreateSplitDialog()
+    {
+        _editSplit = null;
+        _splitName = string.Empty;
+        _splitDepartmentId = string.Empty;
+        _splitSymbol = string.Empty;
+        _splitIsActive = true;
+        _splitFormError = string.Empty;
+        _showSplitDialog = true;
+    }
+
+    private void ShowEditSplitDialog(LocalityComparisonSplitDto item)
+    {
+        _editSplit = item;
+        _splitName = item.Name;
+        _splitDepartmentId = item.DepartmentId;
+        _splitSymbol = item.InstitutionSymbol;
+        _splitIsActive = item.IsActive;
+        _splitFormError = string.Empty;
+        _showSplitDialog = true;
+    }
+
+    private void CloseSplitDialog() => _showSplitDialog = false;
+
+    private async Task SaveSplit()
+    {
+        _isSavingSplit = true;
+        _splitFormError = string.Empty;
+        try
+        {
+            if (string.IsNullOrWhiteSpace(_splitName) ||
+                string.IsNullOrWhiteSpace(_splitDepartmentId) ||
+                string.IsNullOrWhiteSpace(_splitSymbol))
+            {
+                _splitFormError = "שם, מזהה מחלקה וסמל מוסד הם שדות חובה";
+                return;
+            }
+
+            var body = new SaveLocalityComparisonSplitRequest
+            {
+                Name = _splitName,
+                DepartmentId = _splitDepartmentId,
+                InstitutionSymbol = _splitSymbol,
+                IsActive = _splitIsActive
+            };
+
+            ApiResponse<object>? response;
+            if (_editSplit == null)
+                response = await ApiService.PostAsync<SaveLocalityComparisonSplitRequest, ApiResponse<object>>("locality-comparison-splits", body);
+            else
+                response = await ApiService.PutAsync<SaveLocalityComparisonSplitRequest, ApiResponse<object>>($"locality-comparison-splits/{_editSplit.Id}", body);
+
+            if (response?.Success == true)
+            {
+                CloseSplitDialog();
+                await LoadDataAsync();
+            }
+            else
+            {
+                _splitFormError = response?.Message ?? "שגיאה בשמירה";
+            }
+        }
+        finally
+        {
+            _isSavingSplit = false;
         }
     }
 

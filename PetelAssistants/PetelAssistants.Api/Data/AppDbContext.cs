@@ -39,6 +39,7 @@ namespace PetelAssistants.Api.Data
         public DbSet<SalaryFieldMapping>     SalaryFieldMappings    { get; set; }
         public DbSet<SalaryDepartmentMapping> SalaryDepartmentMappings { get; set; }
         public DbSet<SalaryDepartmentMappingType> SalaryDepartmentMappingTypes { get; set; }
+        public DbSet<LocalityComparisonSplit> LocalityComparisonSplits { get; set; }
         public DbSet<SalaryMonthSummary>     SalaryMonthSummaries   { get; set; }
         public DbSet<SalaryAnomaly>          SalaryAnomalies        { get; set; }
         public DbSet<DataMismatch>           DataMismatches         { get; set; }
@@ -420,6 +421,15 @@ namespace PetelAssistants.Api.Data
                     .WithMany()
                     .HasForeignKey(e => e.SalaryDepartmentMappingId)
                     .OnDelete(DeleteBehavior.Cascade);
+
+                entity.HasQueryFilter(e => _tenantContext.EntityId != 0 && e.EntityId == _tenantContext.EntityId);
+            });
+
+            modelBuilder.Entity<LocalityComparisonSplit>(entity =>
+            {
+                entity.ToTable("locality_comparison_splits");
+                entity.HasKey(e => e.Id);
+                entity.HasIndex(e => e.EntityId);
 
                 entity.HasQueryFilter(e => _tenantContext.EntityId != 0 && e.EntityId == _tenantContext.EntityId);
             });

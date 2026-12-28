@@ -25,6 +25,7 @@ namespace PetelAssistants.BlazorServer.DTOs
         public int PeriodYear { get; set; }
         public int PeriodMonth { get; set; }
         public int? AssistantTypeId { get; set; }
+        public int? SplitId { get; set; }
         public string AssistantTypeName { get; set; } = string.Empty;
         public decimal BudgetAmount { get; set; }
         public decimal BudgetFte { get; set; }

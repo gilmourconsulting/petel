@@ -105,6 +105,7 @@ builder.Services.AddScoped<EntitlementService>();
 builder.Services.AddScoped<YearlyBudgetService>();
 builder.Services.AddScoped<GregorianYearService>();
 builder.Services.AddScoped<MonthlyImportComparisonService>();
+builder.Services.AddScoped<LocalityComparisonSplitService>();
 
 // ── AI chat (provider-agnostic) ────────────────────────────────────────────
 builder.Services.AddSingleton<AiChatClientFactory>();

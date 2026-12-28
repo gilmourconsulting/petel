@@ -17,17 +17,20 @@ namespace PetelAssistants.Api.Services
         private readonly AssistDbContext _context;
         private readonly SharedDbContext _shared;
         private readonly MonthlyImportComparisonService _comparisonService;
+        private readonly LocalityComparisonSplitService _splitService;
         private readonly ILogger<SalaryFileProcessor> _logger;
 
         public SalaryFileProcessor(
             AssistDbContext context,
             SharedDbContext shared,
             MonthlyImportComparisonService comparisonService,
+            LocalityComparisonSplitService splitService,
             ILogger<SalaryFileProcessor> logger)
         {
             _context = context;
             _shared = shared;
             _comparisonService = comparisonService;
+            _splitService = splitService;
             _logger = logger;
         }
 
@@ -504,7 +507,7 @@ namespace PetelAssistants.Api.Services
                 from a in _context.EntitlementAllocations.AsNoTracking()
                 join e in _context.Entitlements.AsNoTracking() on a.EntitlementId equals e.Id
                 where a.IsActive && e.IsValid && personIds.Contains(a.PersonId)
-                select new { a.Id, a.PersonId, a.StartDate, a.EndDate }
+                select new { a.Id, a.PersonId, a.StartDate, a.EndDate, e.InstitutionId }
             ).ToListAsync();
 
             var allocationsByPerson = allocations
@@ -512,6 +515,8 @@ namespace PetelAssistants.Api.Services
                 .ToDictionary(
                     g => g.Key,
                     g => g.OrderBy(a => a.StartDate).ThenBy(a => a.Id).ToList());
+
+            var splitContext = await _splitService.LoadMatchContextAsync();
 
             var now = DateTime.UtcNow;
             var added = 0;
@@ -524,7 +529,9 @@ namespace PetelAssistants.Api.Services
                 var monthEnd = monthStart.AddMonths(1).AddDays(-1);
 
                 var candidates = allocationsByPerson.TryGetValue(salary.MatchedPersonId!.Value, out var list)
-                    ? list.Where(a => a.StartDate <= monthEnd && a.EndDate >= monthStart).ToList()
+                    ? list.Where(a => a.StartDate <= monthEnd && a.EndDate >= monthStart)
+                        .Where(a => splitContext.AllowsInstitution(salary.DepartmentId, a.InstitutionId))
+                        .ToList()
                     : [];
 
                 // Keep the stored allocation if it is still valid; otherwise take the first
