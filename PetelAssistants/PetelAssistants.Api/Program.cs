@@ -104,6 +104,7 @@ builder.Services.AddScoped<InstitutionRosterFileProcessor>();
 builder.Services.AddScoped<EntitlementService>();
 builder.Services.AddScoped<YearlyBudgetService>();
 builder.Services.AddScoped<GregorianYearService>();
+builder.Services.AddScoped<FullPositionHoursResolver>();
 builder.Services.AddScoped<MonthlyImportComparisonService>();
 builder.Services.AddScoped<LocalityComparisonSplitService>();
 

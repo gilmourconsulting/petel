@@ -43,11 +43,16 @@ namespace PetelAssistants.Api.Services
     {
         private readonly AssistDbContext _context;
         private readonly SharedDbContext _shared;
+        private readonly FullPositionHoursResolver _hoursResolver;
 
-        public LocalityComparisonSplitService(AssistDbContext context, SharedDbContext shared)
+        public LocalityComparisonSplitService(
+            AssistDbContext context,
+            SharedDbContext shared,
+            FullPositionHoursResolver hoursResolver)
         {
             _context = context;
             _shared = shared;
+            _hoursResolver = hoursResolver;
         }
 
         public async Task<LocalitySplitMatchContext> LoadMatchContextAsync()
@@ -140,8 +145,6 @@ namespace PetelAssistants.Api.Services
                 .GroupBy(m => m.DepartmentId, StringComparer.Ordinal)
                 .ToDictionary(g => g.Key, g => g.First().AssistantTypeId, StringComparer.Ordinal);
 
-            var typeHours = await _shared.AssistantTypes.AsNoTracking()
-                .ToDictionaryAsync(t => t.Id, t => t.PositionHours);
             var typeLevels = await _shared.AssistantTypes.AsNoTracking()
                 .ToDictionaryAsync(t => t.Id, t => t.Level);
             var typeNames = await _shared.AssistantTypes.AsNoTracking()
@@ -184,8 +187,7 @@ namespace PetelAssistants.Api.Services
             var hebrewYears = await _shared.HebrewYears.AsNoTracking()
                 .Select(y => new HebrewYearMonth(y.Id, y.StartDate, y.EndDate))
                 .ToListAsync();
-            var yearParams = await _shared.FullPositionHours.AsNoTracking()
-                .ToDictionaryAsync(r => r.HebrewYearId, r => (r.Hours, r.WeeksPerMonth, r.KindergardenHelpSixDayExtraPct));
+            var yearParams = await _hoursResolver.LoadEffectiveParamsAsync();
             var hourValues = await _shared.BudgetHourValues.AsNoTracking()
                 .ToDictionaryAsync(v => v.HebrewYearId, v => v.HourValue);
             var classRates = await _shared.ClassAssistantBudgetHours.AsNoTracking().ToListAsync();
@@ -256,13 +258,15 @@ namespace PetelAssistants.Api.Services
                     int? salaryTypeId = mapByDept.TryGetValue(split.DepartmentId, out var mappedType)
                         ? mappedType
                         : null;
-                    decimal salaryHours = 0;
-                    if (salaryTypeId.HasValue &&
-                        typeHours.TryGetValue(salaryTypeId.Value, out var positionHours) &&
-                        positionHours.HasValue)
+                    var coveringYearIdForHours = HebrewYearIdForMonth(periodYear, periodMonth);
+                    decimal fullHoursForSalary = 42.5m;
+                    if (coveringYearIdForHours != null
+                        && yearParams.TryGetValue(coveringYearIdForHours.Value, out var salaryYearParams)
+                        && salaryYearParams.Hours > 0)
                     {
-                        salaryHours = Round2(salaryFte * positionHours.Value);
+                        fullHoursForSalary = salaryYearParams.Hours;
                     }
+                    var salaryHours = Round2(salaryFte * fullHoursForSalary);
 
                     var monthMucarim = mucarim.Where(m =>
                     {
@@ -292,6 +296,10 @@ namespace PetelAssistants.Api.Services
                             periodYear, periodMonth, topicCode, row.UnitCount ?? 0m, row.Amount,
                             row.InstitutionCode, unitTypeByTopic, yearParams, hebrewYears,
                             kindergartenHelpTopics, roster);
+                        var hours = HoursForPaidUnits(
+                            periodYear, periodMonth, topicCode, row.UnitCount ?? 0m, row.Amount,
+                            row.InstitutionCode, unitTypeByTopic, yearParams, hebrewYears,
+                            kindergartenHelpTopics, roster);
 
                         topicLines.Add(new LocalitySplitTopicAmountDto
                         {
@@ -301,6 +309,7 @@ namespace PetelAssistants.Api.Services
                             TopicCode = topicCode,
                             Amount = row.Amount,
                             Fte = fte,
+                            Hours = hours,
                             RowCount = 1
                         });
                     }
@@ -312,6 +321,7 @@ namespace PetelAssistants.Api.Services
                             AssistantTypeId = g.Key,
                             Amount = Round2(g.Sum(x => x.Amount)),
                             Fte = Round2(g.Sum(x => x.Fte)),
+                            Hours = Round2(g.Sum(x => x.Hours)),
                             RowCount = g.Sum(x => x.RowCount)
                         })
                         .ToList();
@@ -391,6 +401,7 @@ namespace PetelAssistants.Api.Services
                                 },
                         MeitarAmount = Round2(topicLines.Sum(t => t.Amount)),
                         MeitarFte = Round2(topicLines.Sum(t => t.Fte)),
+                        MeitarHours = Round2(topicLines.Sum(t => t.Hours)),
                         MeitarRowCount = topicLines.Count,
                         MeitarByType = meitarByType,
                         MeitarTopics = topicLines
@@ -403,6 +414,7 @@ namespace PetelAssistants.Api.Services
                                 TopicCode = string.IsNullOrEmpty(g.Key.Topic) ? null : g.Key.Topic,
                                 Amount = Round2(g.Sum(x => x.Amount)),
                                 Fte = Round2(g.Sum(x => x.Fte)),
+                                Hours = Round2(g.Sum(x => x.Hours)),
                                 RowCount = g.Sum(x => x.RowCount)
                             })
                             .ToList(),
@@ -498,7 +510,7 @@ namespace PetelAssistants.Api.Services
             decimal amount,
             string? institutionCode,
             Dictionary<string, string?> unitTypeByTopic,
-            Dictionary<int, (decimal Hours, decimal WeeksPerMonth, decimal KindergardenHelpSixDayExtraPct)> yearParams,
+            Dictionary<int, YearHoursParams> yearParams,
             List<HebrewYearMonth> hebrewYears,
             HashSet<string> kindergartenHelpTopics,
             List<SplitRosterRow> roster)
@@ -537,6 +549,47 @@ namespace PetelAssistants.Api.Services
                 return fte;
 
             return unitCount * factor;
+        }
+
+        private static decimal HoursForPaidUnits(
+            int periodYear,
+            int periodMonth,
+            string? topicCode,
+            decimal unitCount,
+            decimal amount,
+            string? institutionCode,
+            Dictionary<string, string?> unitTypeByTopic,
+            Dictionary<int, YearHoursParams> yearParams,
+            List<HebrewYearMonth> hebrewYears,
+            HashSet<string> kindergartenHelpTopics,
+            List<SplitRosterRow> roster)
+        {
+            if (amount == 0m || unitCount == 0m)
+                return 0m;
+            var code = string.IsNullOrWhiteSpace(topicCode) ? null : topicCode.Trim();
+            if (code == null)
+                return 0m;
+
+            var covering = HebrewYearIdForMonth(hebrewYears, periodYear, periodMonth);
+            decimal fullHours = 42.5m;
+            decimal weeks = 4m;
+            if (covering != null && yearParams.TryGetValue(covering.Value, out var stored))
+            {
+                fullHours = stored.Hours > 0 ? stored.Hours : 42.5m;
+                weeks = stored.WeeksPerMonth > 0 ? stored.WeeksPerMonth : 4m;
+            }
+
+            if (kindergartenHelpTopics.Contains(code))
+            {
+                var fte = FteForPaidUnits(
+                    periodYear, periodMonth, topicCode, unitCount, amount, institutionCode,
+                    unitTypeByTopic, yearParams, hebrewYears, kindergartenHelpTopics, roster);
+                return fte * fullHours;
+            }
+
+            if (!unitTypeByTopic.TryGetValue(code, out var unitType))
+                return 0m;
+            return MeitarUnitTypeHelper.ToWeeklyHours(unitCount, unitType, fullHours, weeks);
         }
 
         private static int? HebrewYearIdForMonth(List<HebrewYearMonth> hebrewYears, int periodYear, int periodMonth)

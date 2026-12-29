@@ -14,17 +14,26 @@ namespace PetelAssistants.Api.Controllers
     public class FullPositionHoursController : BaseController
     {
         private readonly SharedDbContext _sharedContext;
+        private readonly AssistDbContext _context;
         private readonly EntitlementService _entitlementService;
+        private readonly FullPositionHoursResolver _hoursResolver;
+        private readonly MonthlyImportComparisonService _comparisonService;
 
         public FullPositionHoursController(
             SharedDbContext sharedContext,
+            AssistDbContext context,
             EntitlementService entitlementService,
+            FullPositionHoursResolver hoursResolver,
+            MonthlyImportComparisonService comparisonService,
             UserSessionService userSessionService,
             ILogger<FullPositionHoursController> logger)
             : base(userSessionService, logger)
         {
             _sharedContext = sharedContext;
+            _context = context;
             _entitlementService = entitlementService;
+            _hoursResolver = hoursResolver;
+            _comparisonService = comparisonService;
         }
 
         [HttpGet]
@@ -55,6 +64,25 @@ namespace PetelAssistants.Api.Controllers
             };
 
             return Ok(new { success = true, data = dto });
+        }
+
+        [HttpGet("resolved")]
+        public async Task<IActionResult> GetResolved([FromQuery] int yearId)
+        {
+            var session = GetCurrentSession();
+            if (session == null)
+                return Unauthorized(new { success = false, message = "נדרש אימות" });
+
+            if (yearId <= 0)
+                return BadRequest(new { success = false, message = "שנה לא תקינה" });
+
+            var yearExists = await _sharedContext.HebrewYears.AsNoTracking()
+                .AnyAsync(y => y.Id == yearId);
+            if (!yearExists)
+                return BadRequest(new { success = false, message = "שנה לא נמצאה" });
+
+            var resolved = await _hoursResolver.ResolveAsync(yearId);
+            return Ok(new { success = true, data = MapResolved(resolved) });
         }
 
         [HttpPut]
@@ -137,5 +165,113 @@ namespace PetelAssistants.Api.Controllers
 
             return Ok(new { success = true, message, data = dto });
         }
+
+        [HttpPut("override")]
+        public async Task<IActionResult> UpsertOverride(
+            [FromQuery] int yearId,
+            [FromBody] UpsertEntityFullPositionHoursRequest request)
+        {
+            var session = GetCurrentSession();
+            if (session == null)
+                return Unauthorized(new { success = false, message = "נדרש אימות" });
+
+            if (yearId <= 0)
+                return BadRequest(new { success = false, message = "שנה לא תקינה" });
+
+            if (request == null || request.Hours <= 0)
+                return BadRequest(new { success = false, message = "שעות משרה מלאה חייבות להיות גדולות מאפס" });
+
+            if (!int.TryParse(session.EntityId, out int entityId) || entityId <= 0)
+                return Unauthorized(new { success = false, message = "נדרש אימות" });
+
+            var yearExists = await _sharedContext.HebrewYears.AsNoTracking()
+                .AnyAsync(y => y.Id == yearId);
+            if (!yearExists)
+                return BadRequest(new { success = false, message = "שנה לא נמצאה" });
+
+            int? userId = int.TryParse(session.UserId, out int uid) ? uid : null;
+            var hours = Math.Round(request.Hours, 2, MidpointRounding.AwayFromZero);
+            var now = DateTime.UtcNow;
+
+            var existing = await _context.EntityFullPositionHours
+                .FirstOrDefaultAsync(r => r.HebrewYearId == yearId);
+
+            if (existing != null)
+            {
+                existing.Hours = hours;
+                existing.UpdatedAt = now;
+                existing.UpdateUser = userId;
+            }
+            else
+            {
+                _context.EntityFullPositionHours.Add(new EntityFullPositionHours
+                {
+                    EntityId = entityId,
+                    HebrewYearId = yearId,
+                    Hours = hours,
+                    UserId = userId,
+                    CreatedAt = now,
+                    UpdatedAt = now,
+                    UpdateUser = userId
+                });
+            }
+
+            await _context.SaveChangesAsync();
+            await _comparisonService.RebuildSalarySummariesForHebrewYearAsync(yearId, userId);
+
+            var resolved = await _hoursResolver.ResolveAsync(yearId);
+            return Ok(new
+            {
+                success = true,
+                message = "שעות משרה מלאה לרשות נשמרו בהצלחה",
+                data = MapResolved(resolved)
+            });
+        }
+
+        [HttpDelete("override")]
+        public async Task<IActionResult> ClearOverride([FromQuery] int yearId)
+        {
+            var session = GetCurrentSession();
+            if (session == null)
+                return Unauthorized(new { success = false, message = "נדרש אימות" });
+
+            if (yearId <= 0)
+                return BadRequest(new { success = false, message = "שנה לא תקינה" });
+
+            var yearExists = await _sharedContext.HebrewYears.AsNoTracking()
+                .AnyAsync(y => y.Id == yearId);
+            if (!yearExists)
+                return BadRequest(new { success = false, message = "שנה לא נמצאה" });
+
+            int? userId = int.TryParse(session.UserId, out int uid) ? uid : null;
+            var existing = await _context.EntityFullPositionHours
+                .FirstOrDefaultAsync(r => r.HebrewYearId == yearId);
+            if (existing != null)
+            {
+                _context.EntityFullPositionHours.Remove(existing);
+                await _context.SaveChangesAsync();
+            }
+
+            await _comparisonService.RebuildSalarySummariesForHebrewYearAsync(yearId, userId);
+
+            var resolved = await _hoursResolver.ResolveAsync(yearId);
+            return Ok(new
+            {
+                success = true,
+                message = "שעות משרה מלאה חזרו לברירת המחדל של השנה",
+                data = MapResolved(resolved)
+            });
+        }
+
+        private static ResolvedFullPositionHoursDto MapResolved(ResolvedFullPositionHours resolved) =>
+            new()
+            {
+                HebrewYearId = resolved.HebrewYearId,
+                SharedHours = resolved.SharedHours,
+                OverrideHours = resolved.OverrideHours,
+                Hours = resolved.Hours,
+                WeeksPerMonth = resolved.WeeksPerMonth,
+                KindergardenHelpSixDayExtraPct = resolved.KindergardenHelpSixDayExtraPct
+            };
     }
 }
