@@ -16,9 +16,8 @@
     padding: 0;
 }
 
-/* Ensure top-bar and footer stretch full width */
-.top-bar,
-.system-footer {
+/* Ensure top-bar stretches full width */
+.top-bar {
     width: 100%;
     max-width: 100vw;
 }

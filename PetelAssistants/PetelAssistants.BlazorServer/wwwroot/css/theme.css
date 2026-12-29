@@ -93,8 +93,7 @@
 
     /* Minimal top bar height */
     --top-bar-height-minimal: 60px; /* Fixed pixel height instead of vh */
-    --footer-height: 50px; /* Footer height including padding and content */
-    --main-content-height-minimal: calc(100vh - 60px - 50px); /* Remaining height minus top bar and footer */
+    --main-content-height-minimal: calc(100vh - 60px); /* Remaining height minus top bar */
     
     /* Even more reduced spacing */
     --ultra-minimal-padding: 8px;
@@ -181,13 +180,12 @@
     padding-top: var(--ultra-minimal-padding);
     padding-left: var(--minimal-padding);
     padding-right: var(--minimal-padding);
-    /* padding-bottom set in styles.css to account for footer clearance */
     height: 100%;
     overflow-y: auto;
     overflow-x: hidden;
     /* Ensures smooth scrolling behavior when content expands */
     scroll-behavior: smooth;
-    scroll-padding-bottom: 80px;
+    scroll-padding-bottom: 20px;
 }
 
 /* Global minimal card styling */
