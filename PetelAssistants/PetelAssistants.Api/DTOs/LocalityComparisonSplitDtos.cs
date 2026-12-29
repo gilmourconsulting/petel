@@ -34,6 +34,7 @@ namespace PetelAssistants.Api.DTOs
         public string? TopicCode { get; set; }
         public decimal Amount { get; set; }
         public decimal Fte { get; set; }
+        public decimal Hours { get; set; }
         public int RowCount { get; set; }
     }
 
@@ -52,6 +53,7 @@ namespace PetelAssistants.Api.DTOs
         public int SalaryRowCount { get; set; }
         public decimal MeitarAmount { get; set; }
         public decimal MeitarFte { get; set; }
+        public decimal MeitarHours { get; set; }
         public int MeitarRowCount { get; set; }
         public decimal BudgetAmount { get; set; }
         public decimal BudgetFte { get; set; }

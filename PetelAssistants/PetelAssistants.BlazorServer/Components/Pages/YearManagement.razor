@@ -57,6 +57,43 @@
                 <h1 class="page-title">@_yearName</h1>
             </div>
 
+            <div class="year-hub-hours-override" style="display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end; margin: 0 0 12px;">
+                <div style="display: flex; flex-direction: column; gap: 4px;">
+                    <label style="font-size: 0.82em; font-weight: 600;">שעות משרה מלאה</label>
+                    <input type="number" class="form-control" step="0.01" min="0.01" style="width: 120px;"
+                           @bind="_hoursInput" @bind:event="onchange" />
+                </div>
+                <div style="color: var(--text-muted); font-size: 0.85em; padding-bottom: 8px;">
+                    @if (_overrideHours.HasValue)
+                    {
+                        <text>חריגה לרשות · ברירת מחדל לשנה @_sharedHours.ToString("0.##")</text>
+                    }
+                    else
+                    {
+                        <text>ברירת מחדל לשנה</text>
+                    }
+                </div>
+                <SecureButton ActionName="yearmanagement_full_position_hours_save"
+                              ScreenName="@PageName"
+                              FunctionName="SaveFullPositionHoursOverride"
+                              OnClick="SaveFullPositionHoursOverride"
+                              CssClass="btn btn-primary"
+                              HideIfNoAccess="true">
+                    שמור
+                </SecureButton>
+                @if (_overrideHours.HasValue)
+                {
+                    <SecureButton ActionName="yearmanagement_full_position_hours_save"
+                                  ScreenName="@PageName"
+                                  FunctionName="ClearFullPositionHoursOverride"
+                                  OnClick="ClearFullPositionHoursOverride"
+                                  CssClass="btn btn-secondary"
+                                  HideIfNoAccess="true">
+                        חזור לברירת המחדל
+                    </SecureButton>
+                }
+            </div>
+
             <!-- Summary dashboard — also the navigation to each subject -->
             <div class="year-hub-body">
                 <div class="year-hub-fixed">
@@ -131,6 +168,7 @@
                         <BudgetVsSummaryPanel Comparisons="_comparisons"
                                               Months="_comparisonMonths"
                                               HebrewYearId="YearId"
+                                              HoursRevision="_hoursRevision"
                                               LastMeitarPeriodYear="_summary.LastMeitarPeriodYear"
                                               LastMeitarPeriodMonth="_summary.LastMeitarPeriodMonth"
                                               LastSalaryPeriodYear="_summary.LastSalaryPeriodYear"
@@ -157,6 +195,11 @@
     private List<(int PeriodYear, int PeriodMonth)> _comparisonMonths = new();
     private DateOnly? _yearStart;
     private DateOnly? _yearEnd;
+    private decimal _hoursInput = 42.5m;
+    private decimal _sharedHours = 42.5m;
+    private decimal? _overrideHours;
+    private int _hoursRevision;
+    private bool _hoursSaving;
 
     private string LastSalaryMonthLabel =>
         _summary.LastSalaryPeriodYear.HasValue && _summary.LastSalaryPeriodMonth.HasValue
@@ -166,6 +209,7 @@
     protected override async Task OnPageInitializedAsync()
     {
         await LoadYearAsync();
+        await LoadResolvedHoursAsync();
         await LoadSummaryDataAsync();
         await LoadVsBudgetAsync();
         _isLoading = false;
@@ -176,6 +220,7 @@
         if (!_isLoading)
         {
             await LoadYearAsync();
+            await LoadResolvedHoursAsync();
             await LoadSummaryDataAsync();
             await LoadVsBudgetAsync();
         }
@@ -198,10 +243,6 @@
 
     private async Task LoadVsBudgetAsync()
     {
-        _showVsBudgetPanel = false;
-        _comparisons = new();
-        _comparisonMonths = new();
-
         try
         {
             var allowed = await ActionSecurity.VerifyActionAsync(
@@ -211,12 +252,22 @@
                 eventType: "BUTTON_VISIBLE_CHECK",
                 reference: PageName);
             if (!allowed)
+            {
+                _showVsBudgetPanel = false;
+                _comparisons = new();
+                _comparisonMonths = new();
                 return;
+            }
 
             var response = await ApiService.GetAsync<ApiResponse<YearlyBudgetDto>>(
                 $"yearly-budgets?yearId={YearId}");
             if (response?.Success != true || response.Data == null)
+            {
+                _showVsBudgetPanel = false;
+                _comparisons = new();
+                _comparisonMonths = new();
                 return;
+            }
 
             _comparisons = response.Data.Comparisons ?? new();
             _comparisonMonths = BuildComparisonMonths(response.Data);
@@ -270,6 +321,101 @@
         12 => "דצמבר",
         _ => month.ToString()
     };
+
+    private async Task LoadResolvedHoursAsync()
+    {
+        try
+        {
+            var response = await ApiService.GetAsync<ApiResponse<ResolvedFullPositionHoursDto>>(
+                $"full-position-hours/resolved?yearId={YearId}");
+            var dto = response?.Data;
+            _sharedHours = dto?.SharedHours > 0 ? dto.SharedHours : 42.5m;
+            _overrideHours = dto?.OverrideHours;
+            _hoursInput = dto?.Hours > 0 ? dto.Hours : _sharedHours;
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error loading full-position hours: {ex.Message}");
+            _sharedHours = 42.5m;
+            _overrideHours = null;
+            _hoursInput = 42.5m;
+        }
+    }
+
+    private async Task SaveFullPositionHoursOverride()
+    {
+        if (_hoursSaving)
+            return;
+        if (_hoursInput <= 0)
+        {
+            await JSRuntime.InvokeVoidAsync("alert", "שעות משרה מלאה חייבות להיות גדולות מאפס");
+            return;
+        }
+
+        _hoursSaving = true;
+        try
+        {
+            var response = await ApiService.PutAsync<UpsertEntityFullPositionHoursRequest, ApiResponse<ResolvedFullPositionHoursDto>>(
+                $"full-position-hours/override?yearId={YearId}",
+                new UpsertEntityFullPositionHoursRequest { Hours = _hoursInput });
+            if (response?.Success == true)
+            {
+                ApplyResolvedHours(response.Data);
+                _hoursRevision++;
+                await JSRuntime.InvokeVoidAsync("alert", response.Message ?? "שעות משרה מלאה לרשות נשמרו בהצלחה");
+            }
+            else
+            {
+                await JSRuntime.InvokeVoidAsync("alert", response?.Message ?? "שגיאה בשמירה");
+            }
+        }
+        catch (Exception ex)
+        {
+            await JSRuntime.InvokeVoidAsync("alert", $"שגיאה בשמירה: {ex.Message}");
+        }
+        finally
+        {
+            _hoursSaving = false;
+        }
+    }
+
+    private async Task ClearFullPositionHoursOverride()
+    {
+        if (_hoursSaving)
+            return;
+
+        _hoursSaving = true;
+        try
+        {
+            var response = await ApiService.DeleteAsync<ApiResponse<ResolvedFullPositionHoursDto>>(
+                $"full-position-hours/override?yearId={YearId}");
+            if (response?.Success == true)
+            {
+                ApplyResolvedHours(response.Data);
+                _hoursRevision++;
+                await JSRuntime.InvokeVoidAsync("alert", response.Message ?? "שעות משרה מלאה חזרו לברירת המחדל של השנה");
+            }
+            else
+            {
+                await JSRuntime.InvokeVoidAsync("alert", response?.Message ?? "שגיאה בביטול החריגה");
+            }
+        }
+        catch (Exception ex)
+        {
+            await JSRuntime.InvokeVoidAsync("alert", $"שגיאה בביטול החריגה: {ex.Message}");
+        }
+        finally
+        {
+            _hoursSaving = false;
+        }
+    }
+
+    private void ApplyResolvedHours(ResolvedFullPositionHoursDto? dto)
+    {
+        _sharedHours = dto?.SharedHours > 0 ? dto.SharedHours : 42.5m;
+        _overrideHours = dto?.OverrideHours;
+        _hoursInput = dto?.Hours > 0 ? dto.Hours : _sharedHours;
+    }
 
     private async Task LoadYearAsync()
     {

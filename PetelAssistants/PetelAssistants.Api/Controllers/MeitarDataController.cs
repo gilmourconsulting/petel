@@ -21,6 +21,7 @@ namespace PetelAssistants.Api.Controllers
         private readonly IMeitarDataService _meitarDataService;
         private readonly MonthlyImportComparisonService _comparisonService;
         private readonly MeitarMucarimEntitlementMatchService _mucarimMatchService;
+        private readonly FullPositionHoursResolver _hoursResolver;
 
         public MeitarDataController(
             AssistDbContext context,
@@ -28,6 +29,7 @@ namespace PetelAssistants.Api.Controllers
             IMeitarDataService meitarDataService,
             MonthlyImportComparisonService comparisonService,
             MeitarMucarimEntitlementMatchService mucarimMatchService,
+            FullPositionHoursResolver hoursResolver,
             UserSessionService sessionService,
             ILogger<MeitarDataController> logger)
             : base(sessionService, logger)
@@ -37,6 +39,7 @@ namespace PetelAssistants.Api.Controllers
             _meitarDataService = meitarDataService;
             _comparisonService = comparisonService;
             _mucarimMatchService = mucarimMatchService;
+            _hoursResolver = hoursResolver;
         }
 
         [HttpGet]
@@ -165,10 +168,7 @@ namespace PetelAssistants.Api.Controllers
             var hebrewYears = await _sharedContext.HebrewYears.AsNoTracking()
                 .Select(y => new { y.Id, y.StartDate, y.EndDate })
                 .ToListAsync();
-            var yearParams = await _sharedContext.FullPositionHours.AsNoTracking()
-                .ToDictionaryAsync(
-                    r => r.HebrewYearId,
-                    r => (r.Hours, r.WeeksPerMonth, r.KindergardenHelpSixDayExtraPct));
+            var yearParams = await _hoursResolver.LoadEffectiveParamsAsync();
 
             var kindergardenHelpTypeId = await _sharedContext.AssistantTypes.AsNoTracking()
                 .Where(t => t.Name == "kindergarden_help")
@@ -247,6 +247,34 @@ namespace PetelAssistants.Api.Controllers
                 return unitCount * factor;
             }
 
+            decimal HoursForPaidUnits(
+                int periodYear,
+                int periodMonth,
+                string? topicCode,
+                decimal unitCount,
+                decimal amount,
+                int? entityId,
+                string? institutionCode)
+            {
+                if (amount == 0m || unitCount == 0m)
+                    return 0m;
+                var code = string.IsNullOrWhiteSpace(topicCode) ? null : topicCode.Trim();
+                if (code == null)
+                    return 0m;
+
+                var (fullHours, weeks, _) = ParamsForMonth(periodYear, periodMonth);
+                if (kindergardenHelpTopicCodes.Contains(code))
+                {
+                    var fte = FteForPaidUnits(
+                        periodYear, periodMonth, topicCode, unitCount, amount, entityId, institutionCode);
+                    return fte * fullHours;
+                }
+
+                if (!unitTypeByTopic.TryGetValue(code, out var unitType))
+                    return 0m;
+                return MeitarUnitTypeHelper.ToWeeklyHours(unitCount, unitType, fullHours, weeks);
+            }
+
             var bucketed = new List<(int PeriodYear, int PeriodMonth, string? TopicCode, decimal Hours, decimal Amount, decimal Fte)>();
             void AddBucket(
                 DateOnly? date,
@@ -267,7 +295,10 @@ namespace PetelAssistants.Api.Controllers
                 var fte = convertFte
                     ? FteForPaidUnits(periodYear, periodMonth, topicCode, unitCount, amount, entityId, institutionCode)
                     : 0m;
-                bucketed.Add((periodYear, periodMonth, topicCode, hours, amount, fte));
+                var weeklyHours = convertFte
+                    ? HoursForPaidUnits(periodYear, periodMonth, topicCode, unitCount, amount, entityId, institutionCode)
+                    : 0m;
+                bucketed.Add((periodYear, periodMonth, topicCode, weeklyHours, amount, fte));
             }
 
             foreach (var r in mutavimRows)
@@ -312,7 +343,7 @@ namespace PetelAssistants.Api.Controllers
                         : g.Key.TopicCode,
                     RowCount = g.Count(),
                     Amount = Math.Round(g.Sum(x => x.Amount), 2, MidpointRounding.AwayFromZero),
-                    Hours = Math.Round(g.Sum(x => x.Hours), 4, MidpointRounding.AwayFromZero),
+                    Hours = Math.Round(g.Sum(x => x.Hours), 2, MidpointRounding.AwayFromZero),
                     Fte = Math.Round(g.Sum(x => x.Fte), 2, MidpointRounding.AwayFromZero)
                 })
                 .ToList();
@@ -1806,7 +1837,7 @@ namespace PetelAssistants.Api.Controllers
                     && e.IsLastVersion
                     && !e.IsCancelled
                     && e.IsValid)
-                .Select(e => new { e.HebrewYearId, e.StartDate, e.EndDate, e.PositionPercentage })
+                .Select(e => new { e.HebrewYearId, e.StartDate, e.EndDate, e.PositionPercentage, e.Hours })
                 .ToListAsync();
 
             var topic019Code = nameByTopic.Keys.FirstOrDefault(IsTopic019) ?? "019";
@@ -1845,6 +1876,10 @@ namespace PetelAssistants.Api.Controllers
                     overlapping.Sum(e => e.PositionPercentage ?? 0m),
                     4,
                     MidpointRounding.AwayFromZero);
+                var hours = Math.Round(
+                    overlapping.Sum(e => e.Hours),
+                    2,
+                    MidpointRounding.AwayFromZero);
 
                 var existing = items
                     .Where(item => item.PeriodYear == periodYear
@@ -1854,8 +1889,12 @@ namespace PetelAssistants.Api.Controllers
                 if (existing.Count > 0)
                 {
                     existing[0].Fte = fte;
+                    existing[0].Hours = hours;
                     for (var i = 1; i < existing.Count; i++)
+                    {
                         existing[i].Fte = 0m;
+                        existing[i].Hours = 0m;
+                    }
                     continue;
                 }
 
@@ -1872,7 +1911,7 @@ namespace PetelAssistants.Api.Controllers
                     TopicName = topicName,
                     RowCount = 0,
                     Amount = 0m,
-                    Hours = 0m,
+                    Hours = hours,
                     Fte = fte
                 });
             }

@@ -330,12 +330,17 @@ else
                             @if (_showBudget)
                             {
                                 <th>משרות תקציב</th>
+                                <th>שעות תקציב</th>
                             }
                             <th>משרות שכר</th>
+                            <th>שעות שכר</th>
                             <th>משרות שהתקבלו</th>
+                            <th>שעות שהתקבלו</th>
                             <th>הפרש משרות</th>
+                            <th>הפרש שעות</th>
                             @if (_showBudget)
                             {
+                                <th>הפרש שעות תקציב</th>
                                 <th>הפרש שכר</th>
                             }
                         </tr>
@@ -382,12 +387,17 @@ else
                                     @if (_showBudget)
                                     {
                                         <td class="num-cell">—</td>
+                                        <td class="num-cell">—</td>
                                     }
                                     <td class="num-cell">—</td>
+                                    <td class="num-cell">—</td>
                                     <td class="num-cell"><span class="num-ltr">@FormatAmount(row.MeitarFte)</span></td>
+                                    <td class="num-cell"><span class="num-ltr">@FormatAmount(row.MeitarHours)</span></td>
+                                    <td class="num-cell">—</td>
                                     <td class="num-cell">—</td>
                                     @if (_showBudget)
                                     {
+                                        <td class="num-cell">—</td>
                                         <td class="num-cell">—</td>
                                     }
                                 }
@@ -396,14 +406,23 @@ else
                                     @if (_showBudget)
                                     {
                                         <td class="num-cell"><span class="num-ltr">@FormatAmount(row.BudgetFte)</span></td>
+                                        <td class="num-cell"><span class="num-ltr">@FormatAmount(row.BudgetHours)</span></td>
                                     }
                                     <td class="num-cell"><span class="num-ltr">@FormatAmount(row.SalaryFte)</span></td>
+                                    <td class="num-cell"><span class="num-ltr">@FormatAmount(row.SalaryHours)</span></td>
                                     <td class="num-cell"><span class="num-ltr">@FormatAmount(row.MeitarFte)</span></td>
+                                    <td class="num-cell"><span class="num-ltr">@FormatAmount(row.MeitarHours)</span></td>
                                     <td class="num-cell @DiffClass(row.ReceivedFteVariance)">
                                         <span class="num-ltr">@FormatAmount(row.ReceivedFteVariance)</span>
                                     </td>
+                                    <td class="num-cell @DiffClass(row.ReceivedHoursVariance)">
+                                        <span class="num-ltr">@FormatAmount(row.ReceivedHoursVariance)</span>
+                                    </td>
                                     @if (_showBudget)
                                     {
+                                        <td class="num-cell @DiffClass(row.SalaryHoursVariance)">
+                                            <span class="num-ltr">@FormatAmount(row.SalaryHoursVariance)</span>
+                                        </td>
                                         <td class="num-cell @DiffClass(row.SalaryFteVariance)">
                                             <span class="num-ltr">@FormatAmount(row.SalaryFteVariance)</span>
                                         </td>
@@ -418,14 +437,23 @@ else
                             @if (_showBudget)
                             {
                                 <td class="num-cell"><span class="num-ltr">@FormatAmount(SelectedBudgetFte)</span></td>
+                                <td class="num-cell"><span class="num-ltr">@FormatAmount(SelectedBudgetHours)</span></td>
                             }
                             <td class="num-cell"><span class="num-ltr">@FormatAmount(SelectedSalaryFte)</span></td>
+                            <td class="num-cell"><span class="num-ltr">@FormatAmount(SelectedSalaryHours)</span></td>
                             <td class="num-cell"><span class="num-ltr">@FormatAmount(SelectedMeitarFte)</span></td>
+                            <td class="num-cell"><span class="num-ltr">@FormatAmount(SelectedMeitarHours)</span></td>
                             <td class="num-cell @DiffClass(SelectedReceivedFteVariance)">
                                 <span class="num-ltr">@FormatAmount(SelectedReceivedFteVariance)</span>
                             </td>
+                            <td class="num-cell @DiffClass(SelectedReceivedHoursVariance)">
+                                <span class="num-ltr">@FormatAmount(SelectedReceivedHoursVariance)</span>
+                            </td>
                             @if (_showBudget)
                             {
+                                <td class="num-cell @DiffClass(SelectedSalaryHoursVariance)">
+                                    <span class="num-ltr">@FormatAmount(SelectedSalaryHoursVariance)</span>
+                                </td>
                                 <td class="num-cell @DiffClass(SelectedSalaryFteVariance)">
                                     <span class="num-ltr">@FormatAmount(SelectedSalaryFteVariance)</span>
                                 </td>
@@ -709,6 +737,7 @@ else
     [Parameter] public int? LastMeitarPeriodMonth { get; set; }
     [Parameter] public int? LastSalaryPeriodYear { get; set; }
     [Parameter] public int? LastSalaryPeriodMonth { get; set; }
+    [Parameter] public int HoursRevision { get; set; }
 
     private int _compareMonthYear;
     private int _compareMonth;
@@ -727,6 +756,10 @@ else
     private List<UnmappedMeitarTopicDto> _unmappedMeitarTopics = new();
     private List<MeitarPeriodTotalDto> _meitarTotals = new();
     private List<LocalitySplitHubTotalDto> _splitTotals = new();
+    private bool _fullHoursLoaded;
+    private int _loadedHoursRevision = -1;
+    private List<YearDto> _hebrewYears = new();
+    private Dictionary<int, decimal> _fullHoursByYearId = new();
     private List<YearlyBudgetComparisonDto> _displayComparisons = new();
     private Dictionary<int, decimal> _ministryPctByTypeId = new();
     private List<SalaryDepartmentMappingDto> _departmentMappings = new();
@@ -881,8 +914,11 @@ else
                 MeitarAmount = g.Sum(x => x.MeitarAmount),
                 ExpectedIncomeAmount = g.Sum(x => x.ExpectedIncomeAmount),
                 BudgetFte = g.Sum(x => x.BudgetFte),
+                BudgetHours = g.Sum(x => x.BudgetHours),
                 SalaryFte = g.Sum(x => x.SalaryFte),
-                MeitarFte = g.Sum(x => x.MeitarFte)
+                SalaryHours = g.Sum(x => x.SalaryHours),
+                MeitarFte = g.Sum(x => x.MeitarFte),
+                MeitarHours = g.Sum(x => x.MeitarHours)
             })
             .ToList();
     }
@@ -946,8 +982,11 @@ else
                     MeitarAmount = children.Sum(child => child.MeitarAmount),
                     ExpectedIncomeAmount = children.Sum(child => child.ExpectedIncomeAmount),
                     BudgetFte = children.Sum(child => child.BudgetFte),
+                    BudgetHours = children.Sum(child => child.BudgetHours),
                     SalaryFte = children.Sum(child => child.SalaryFte),
+                    SalaryHours = children.Sum(child => child.SalaryHours),
                     MeitarFte = children.Sum(child => child.MeitarFte),
+                    MeitarHours = children.Sum(child => child.MeitarHours),
                     Children = children
                 };
                 if (RowHasVisibleValues(summary) || children.Any(child => child.TopicLines.Count > 0))
@@ -1019,7 +1058,8 @@ else
                     TopicCode = t.TopicCode,
                     TopicName = TopicNameFor(t.TopicCode),
                     Amount = t.Amount,
-                    Fte = t.Fte
+                    Fte = t.Fte,
+                    Hours = t.Hours
                 });
         }
         else
@@ -1034,10 +1074,12 @@ else
             {
                 var amount = g.Sum(x => x.Amount);
                 var fte = g.Sum(x => x.Fte);
+                var hours = g.Sum(x => x.Hours);
                 if (row.SplitId is null)
                 {
                     amount -= peeledTopics.Where(t => (t.TopicCode ?? "") == g.Key).Sum(t => t.Amount);
                     fte -= peeledTopics.Where(t => (t.TopicCode ?? "") == g.Key).Sum(t => t.Fte);
+                    hours -= peeledTopics.Where(t => (t.TopicCode ?? "") == g.Key).Sum(t => t.Hours);
                 }
                 return new ComparisonRow
                 {
@@ -1048,16 +1090,20 @@ else
                         g.Key,
                         g.Select(x => x.TopicName).FirstOrDefault(n => !string.IsNullOrWhiteSpace(n))),
                     MeitarAmount = amount,
-                    MeitarFte = fte
+                    MeitarFte = fte,
+                    MeitarHours = hours
                 };
             })
-            .Where(line => line.MeitarAmount != 0m || line.MeitarFte != 0m)
+            .Where(line => line.MeitarAmount != 0m || line.MeitarFte != 0m || line.MeitarHours != 0m)
             .OrderBy(line => line.AssistantTypeName)
             .ToList();
 
         row.TopicLines = lines.Count > 1 ? lines : new();
         if (row.TopicLines.Count > 0)
+        {
             row.MeitarFte = row.TopicLines.Sum(topic => topic.MeitarFte);
+            row.MeitarHours = row.TopicLines.Sum(topic => topic.MeitarHours);
+        }
     }
 
     private string? TopicNameFor(string? topicCode)
@@ -1136,8 +1182,10 @@ else
         if (_tableUnit == UnitFte)
         {
             if (_showBudget)
-                return row.BudgetFte != 0m || row.SalaryFte != 0m || row.MeitarFte != 0m;
-            return row.SalaryFte != 0m || row.MeitarFte != 0m;
+                return row.BudgetFte != 0m || row.SalaryFte != 0m || row.MeitarFte != 0m
+                    || row.BudgetHours != 0m || row.SalaryHours != 0m || row.MeitarHours != 0m;
+            return row.SalaryFte != 0m || row.MeitarFte != 0m
+                || row.SalaryHours != 0m || row.MeitarHours != 0m;
         }
 
         if (_showBudget)
@@ -1163,13 +1211,20 @@ else
     private decimal SelectedBudgetFte => ComparisonRows.Sum(r => r.BudgetFte);
     private decimal SelectedSalaryFte => ComparisonRows.Sum(r => r.SalaryFte);
     private decimal SelectedMeitarFte => ComparisonRows.Sum(r => r.MeitarFte);
+    private decimal SelectedBudgetHours => ComparisonRows.Sum(r => r.BudgetHours);
+    private decimal SelectedSalaryHours => ComparisonRows.Sum(r => r.SalaryHours);
+    private decimal SelectedMeitarHours => ComparisonRows.Sum(r => r.MeitarHours);
     private decimal SelectedReceivedFteVariance => ComparisonRows.Sum(r => r.ReceivedFteVariance);
     private decimal SelectedSalaryFteVariance => ComparisonRows.Sum(r => r.SalaryFteVariance);
+    private decimal SelectedReceivedHoursVariance => ComparisonRows.Sum(r => r.ReceivedHoursVariance);
+    private decimal SelectedSalaryHoursVariance => ComparisonRows.Sum(r => r.SalaryHoursVariance);
 
     protected override async Task OnParametersSetAsync()
     {
         await EnsureAssistantTypesAsync();
-        await EnsureMeitarTotalsAsync();
+        var hoursChanged = _loadedHoursRevision != HoursRevision;
+        await EnsureFullPositionHoursAsync();
+        await EnsureMeitarTotalsAsync(force: hoursChanged);
         RebuildDisplayComparisons();
 
         if (Months.Count > 0 && !_defaultsApplied)
@@ -1180,6 +1235,54 @@ else
 
         await ApplyDefaultsAsync();
     }
+
+    private async Task EnsureFullPositionHoursAsync()
+    {
+        if (_fullHoursLoaded && _loadedHoursRevision == HoursRevision)
+            return;
+
+        try
+        {
+            var context = await ApiService.GetAsync<YearContextDto>("years/context");
+            _hebrewYears = context?.AllYears ?? new();
+            _fullHoursByYearId = new();
+            foreach (var year in _hebrewYears)
+            {
+                var dto = (await ApiService.GetAsync<ApiResponse<ResolvedFullPositionHoursDto>>(
+                    $"full-position-hours/resolved?yearId={year.Id}"))?.Data;
+                _fullHoursByYearId[year.Id] = dto?.Hours > 0 ? dto.Hours : 42.5m;
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error loading full-position hours: {ex.Message}");
+            _hebrewYears = new();
+            _fullHoursByYearId = new();
+        }
+        finally
+        {
+            _fullHoursLoaded = true;
+            _loadedHoursRevision = HoursRevision;
+        }
+    }
+
+    private decimal FullHoursForMonth(int periodYear, int periodMonth)
+    {
+        var monthStart = new DateOnly(periodYear, periodMonth, 1);
+        var monthEnd = monthStart.AddMonths(1).AddDays(-1);
+        var year = _hebrewYears.FirstOrDefault(y =>
+            y.StartDate.HasValue && y.EndDate.HasValue
+            && y.StartDate.Value <= monthEnd
+            && y.EndDate.Value >= monthStart);
+        if (year != null && _fullHoursByYearId.TryGetValue(year.Id, out var hours) && hours > 0)
+            return hours;
+        if (HebrewYearId is int yearId && _fullHoursByYearId.TryGetValue(yearId, out var hubHours) && hubHours > 0)
+            return hubHours;
+        return 42.5m;
+    }
+
+    private static decimal RoundHours(decimal value) =>
+        Math.Round(value, 2, MidpointRounding.AwayFromZero);
 
     private async Task EnsureAssistantTypesAsync()
     {
@@ -1380,7 +1483,7 @@ else
                     BudgetHours = budgetSalary?.BudgetHours ?? 0,
                     SalaryAmount = salaryAmount,
                     SalaryFte = budgetSalary?.SalaryFte ?? 0,
-                    SalaryHours = budgetSalary?.SalaryHours ?? 0,
+                    SalaryHours = RoundHours((budgetSalary?.SalaryFte ?? 0) * FullHoursForMonth(key.PeriodYear, key.PeriodMonth)),
                     SalaryRowCount = budgetSalary?.SalaryRowCount ?? 0,
                     MeitarAmount = meitar?.Amount ?? 0,
                     MeitarHours = meitar?.Hours ?? 0,
@@ -1393,6 +1496,8 @@ else
             .ToList();
 
         ApplyLocalitySplits(monthSet);
+        foreach (var row in _displayComparisons)
+            row.SalaryHours = RoundHours(row.SalaryFte * FullHoursForMonth(row.PeriodYear, row.PeriodMonth));
     }
 
     private void ApplyLocalitySplits(HashSet<(int PeriodYear, int PeriodMonth)> monthSet)
@@ -1405,7 +1510,7 @@ else
                     salaryAmount: salary.Amount, salaryFte: salary.Fte, salaryHours: salary.Hours, salaryRows: salary.RowCount);
             foreach (var meitar in splitMonth.MeitarByType)
                 SubtractSplitAmount(splitMonth.PeriodYear, splitMonth.PeriodMonth, meitar.AssistantTypeId ?? unmappedKey,
-                    meitarAmount: meitar.Amount, meitarFte: meitar.Fte, meitarRows: meitar.RowCount);
+                    meitarAmount: meitar.Amount, meitarFte: meitar.Fte, meitarHours: meitar.Hours, meitarRows: meitar.RowCount);
             foreach (var budget in splitMonth.BudgetByType)
                 SubtractSplitAmount(splitMonth.PeriodYear, splitMonth.PeriodMonth, budget.AssistantTypeId ?? unmappedKey,
                     budgetAmount: budget.Amount, budgetFte: budget.Fte, budgetHours: budget.Hours);
@@ -1421,10 +1526,11 @@ else
                 BudgetHours = splitMonth.BudgetHours,
                 SalaryAmount = splitMonth.SalaryAmount,
                 SalaryFte = splitMonth.SalaryFte,
-                SalaryHours = splitMonth.SalaryHours,
+                SalaryHours = RoundHours(splitMonth.SalaryFte * FullHoursForMonth(splitMonth.PeriodYear, splitMonth.PeriodMonth)),
                 SalaryRowCount = splitMonth.SalaryRowCount,
                 MeitarAmount = splitMonth.MeitarAmount,
                 MeitarFte = splitMonth.MeitarFte,
+                MeitarHours = splitMonth.MeitarHours,
                 MeitarRowCount = splitMonth.MeitarRowCount,
                 ExpectedIncomeAmount = ResolveExpectedIncome(splitMonth.SalaryAssistantTypeId, splitMonth.SalaryAmount)
             });
@@ -1441,6 +1547,7 @@ else
         int salaryRows = 0,
         decimal meitarAmount = 0,
         decimal meitarFte = 0,
+        decimal meitarHours = 0,
         int meitarRows = 0,
         decimal budgetAmount = 0,
         decimal budgetFte = 0,
@@ -1473,6 +1580,7 @@ else
         row.SalaryRowCount -= salaryRows;
         row.MeitarAmount -= meitarAmount;
         row.MeitarFte -= meitarFte;
+        row.MeitarHours -= meitarHours;
         row.MeitarRowCount -= meitarRows;
         row.BudgetAmount -= Math.Min(budgetAmount, Math.Max(row.BudgetAmount, 0m));
         row.BudgetFte -= Math.Min(budgetFte, Math.Max(row.BudgetFte, 0m));
@@ -1704,6 +1812,9 @@ else
         public decimal BudgetFte { get; set; }
         public decimal SalaryFte { get; set; }
         public decimal MeitarFte { get; set; }
+        public decimal BudgetHours { get; set; }
+        public decimal SalaryHours { get; set; }
+        public decimal MeitarHours { get; set; }
         public bool IsTopicLine { get; set; }
         public List<ComparisonRow> Children { get; set; } = new();
         public List<ComparisonRow> TopicLines { get; set; } = new();
@@ -1712,5 +1823,7 @@ else
         public decimal SalaryAmountVariance => SalaryAmount - BudgetAmount;
         public decimal ReceivedFteVariance => MeitarFte - SalaryFte;
         public decimal SalaryFteVariance => SalaryFte - BudgetFte;
+        public decimal ReceivedHoursVariance => MeitarHours - SalaryHours;
+        public decimal SalaryHoursVariance => SalaryHours - BudgetHours;
     }
 }

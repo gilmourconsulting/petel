@@ -59,6 +59,7 @@ namespace PetelAssistants.Api.Data
         public DbSet<YearlyBudgetMonthDetail>  YearlyBudgetMonthDetails { get; set; }
         public DbSet<YearlyBudgetComparison>   YearlyBudgetComparisons  { get; set; }
         public DbSet<UserScreenPref>           UserScreenPrefs          { get; set; }
+        public DbSet<EntityFullPositionHours>  EntityFullPositionHours  { get; set; }
 
         public AssistDbContext(
             DbContextOptions<AssistDbContext> options,
@@ -756,6 +757,17 @@ namespace PetelAssistants.Api.Data
                     .WithMany()
                     .HasForeignKey(p => p.UserId)
                     .OnDelete(DeleteBehavior.Cascade);
+
+                entity.HasQueryFilter(e => _tenantContext.EntityId != 0 && e.EntityId == _tenantContext.EntityId);
+            });
+
+            modelBuilder.Entity<EntityFullPositionHours>(entity =>
+            {
+                entity.ToTable("entity_full_position_hours");
+                entity.HasKey(e => e.Id);
+                entity.HasIndex(e => e.EntityId);
+                entity.HasIndex(e => new { e.EntityId, e.HebrewYearId }).IsUnique();
+                entity.Property(e => e.Hours).HasPrecision(8, 2);
 
                 entity.HasQueryFilter(e => _tenantContext.EntityId != 0 && e.EntityId == _tenantContext.EntityId);
             });

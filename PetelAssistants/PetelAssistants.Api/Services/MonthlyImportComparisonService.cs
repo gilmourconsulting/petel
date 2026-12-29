@@ -14,17 +14,20 @@ namespace PetelAssistants.Api.Services
         private readonly AssistDbContext _context;
         private readonly SharedDbContext _shared;
         private readonly LocalityComparisonSplitService _splitService;
+        private readonly FullPositionHoursResolver _hoursResolver;
         private readonly ILogger<MonthlyImportComparisonService> _logger;
 
         public MonthlyImportComparisonService(
             AssistDbContext context,
             SharedDbContext shared,
             LocalityComparisonSplitService splitService,
+            FullPositionHoursResolver hoursResolver,
             ILogger<MonthlyImportComparisonService> logger)
         {
             _context = context;
             _shared = shared;
             _splitService = splitService;
+            _hoursResolver = hoursResolver;
             _logger = logger;
         }
 
@@ -76,6 +79,36 @@ namespace PetelAssistants.Api.Services
 
             var budgetIds = await _context.YearlyBudgets
                 .Where(b => b.HebrewYearId == budget.HebrewYearId && b.Status != YearlyBudgetStatuses.Deleted)
+                .Select(b => b.Id)
+                .ToListAsync();
+
+            foreach (var budgetId in budgetIds)
+                await RebuildBudgetComparisonsAsync(budgetId, userId);
+        }
+
+        /// <summary>
+        /// Rebuilds salary month summaries for every month in the Hebrew year, then
+        /// rebuilds yearly budget comparisons when a budget exists.
+        /// </summary>
+        public async Task RebuildSalarySummariesForHebrewYearAsync(int hebrewYearId, int? userId)
+        {
+            var year = await _shared.HebrewYears.AsNoTracking()
+                .FirstOrDefaultAsync(y => y.Id == hebrewYearId)
+                ?? throw new InvalidOperationException("שנה לא נמצאה");
+
+            var months = YearlyBudgetService.GetMonthsInYear(year);
+            foreach (var (periodYear, periodMonth) in months)
+            {
+                var salaryProcess = await _context.SalaryUploadProcesses
+                    .Where(p => p.PeriodYear == periodYear && p.PeriodMonth == periodMonth)
+                    .OrderByDescending(p => p.Id)
+                    .FirstOrDefaultAsync();
+                if (salaryProcess != null)
+                    await RebuildSalarySummariesAsync(salaryProcess, userId);
+            }
+
+            var budgetIds = await _context.YearlyBudgets
+                .Where(b => b.HebrewYearId == hebrewYearId && b.Status != YearlyBudgetStatuses.Deleted)
                 .Select(b => b.Id)
                 .ToListAsync();
 
@@ -277,10 +310,7 @@ namespace PetelAssistants.Api.Services
                 .GroupBy(m => m.DepartmentId, StringComparer.Ordinal)
                 .ToDictionary(g => g.Key, g => g.First().AssistantTypeId, StringComparer.Ordinal);
 
-            var typeHours = await _shared.AssistantTypes.AsNoTracking()
-                .Select(t => new { t.Id, t.PositionHours })
-                .ToDictionaryAsync(t => t.Id, t => t.PositionHours);
-
+            var yearFullHours = await _hoursResolver.ResolveHoursForMonthAsync(process.PeriodYear, process.PeriodMonth);
             var budget = await ResolveLockedBudgetAsync(process.PeriodYear, process.PeriodMonth);
 
             var groups = salaries
@@ -291,13 +321,7 @@ namespace PetelAssistants.Api.Services
             foreach (var group in groups)
             {
                 var fte = Round2(group.Sum(s => s.PositionPercentage) / 100m);
-                decimal hours = 0;
-                if (group.Key.HasValue &&
-                    typeHours.TryGetValue(group.Key.Value, out var positionHours) &&
-                    positionHours.HasValue)
-                {
-                    hours = Round2(fte * positionHours.Value);
-                }
+                var hours = Round2(fte * yearFullHours);
 
                 var (hasBudget, budgetFte, budgetHours, budgetAmount) =
                     SnapshotBudget(budget, group.Key);

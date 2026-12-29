@@ -47,5 +47,32 @@ namespace PetelAssistants.Api.Helpers
                 _ => 0m
             };
         }
+
+        /// <summary>
+        /// Converts Meitar מספר יחידות to weekly hours. Monthly <c>hours</c> units
+        /// are divided by weeks per month; weekly hours are never multiplied up.
+        /// </summary>
+        public static decimal ToWeeklyHours(
+            decimal unitCount,
+            string? unitType,
+            decimal fullPositionHours,
+            decimal weeksPerMonth)
+        {
+            if (unitCount == 0m || string.IsNullOrWhiteSpace(unitType))
+                return 0m;
+
+            if (fullPositionHours <= 0m)
+                fullPositionHours = 42.5m;
+            if (weeksPerMonth <= 0m)
+                weeksPerMonth = 4m;
+
+            return unitType.Trim().ToLowerInvariant() switch
+            {
+                Position => unitCount * fullPositionHours,
+                WeeklyHours => unitCount,
+                Hours => unitCount / weeksPerMonth,
+                _ => 0m
+            };
+        }
     }
 }
