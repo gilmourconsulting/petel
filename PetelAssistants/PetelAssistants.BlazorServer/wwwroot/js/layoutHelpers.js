@@ -142,13 +142,7 @@ window.LayoutHelpers = {
 
         let resizeTimeout;
         const cardHeights = new Map(); // Store heights for each card
-        
-        // Measure actual footer dimensions
-        const footer = document.querySelector('.system-footer');
-        const footerHeight = footer ? footer.offsetHeight : 50;
-        
-        console.log('📐 Footer height:', footerHeight + 'px');
-        
+
         const adjustContentCardHeight = (detailCard, isExpanding) => {
             // Find the parent content-card
             const contentCard = detailCard.closest('.content-card');

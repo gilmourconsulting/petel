@@ -78,16 +78,6 @@
             </div>
         </div>
     </div>
-
-    <!-- System Footer -->
-    <div class="system-footer">
-        <div class="footer-content">
-            <div class="system-logo">
-                <img src="@_systemLogo" alt="לוגו המערכת" />
-            </div>
-            <span id="systemVersion">מערכת פט"ל | גרסה @_systemVersion</span>
-        </div>
-    </div>
 </div>
 
 <!-- Debug Modal -->
@@ -124,7 +114,6 @@
 </div>
 
 @code {
-    private string _systemVersion = "1.0";
     private string _entityName = "";
     private string _entityType = "";
     private string _username = "";
@@ -133,7 +122,6 @@
     private bool _showDebugModal = false;
     private bool _debugDataLoading = false;
     private string _debugData = string.Empty;
-    private string _systemLogo = "/images/petel_logo.png";
     private string _nativLogo = "/images/nativ-logo.png";
 
     private string _topLogo = "/images/petel_logo.png";
@@ -145,7 +133,6 @@
     protected override async Task OnInitializedAsync()
     {
         await LoadHeaderInfo();
-        await LoadSystemVersion();
         await CheckDebugButtonVisibility();
         await LoadSystemLogo();
         await LoadEnvironmentIndicator();
@@ -166,26 +153,6 @@
         catch (Exception ex)
         {
             Console.WriteLine($"Error loading header info: {ex.Message}");
-        }
-    }
-
-    private async Task LoadSystemVersion()
-    {
-        try
-        {
-            var attributes = await ApiService.GetAsync<List<SystemAttributeDto>>("systemattributes");
-            if (attributes != null)
-            {
-                var versionAttr = attributes.FirstOrDefault(a => a.Name == "System Version");
-                if (versionAttr != null)
-                {
-                    _systemVersion = versionAttr.Value ?? "1.0";
-                }
-            }
-        }
-        catch (Exception ex)
-        {
-            Console.WriteLine($"Error loading system version: {ex.Message}");
         }
     }
 

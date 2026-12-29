@@ -149,10 +149,13 @@ html, body {
     background: var(--menu-background);
     box-shadow: var(--box-shadow-light);
     transition: width 0.3s ease;
-    overflow-y: auto;
     overflow-x: hidden;
+    overflow-y: hidden;
     z-index: 100;
     flex-shrink: 0;
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
 }
 
 .side-menu.collapsed {
@@ -165,6 +168,7 @@ html, body {
     display: flex;
     align-items: center;
     justify-content: flex-end;
+    flex-shrink: 0;
 }
 
 .menu-toggle {
@@ -182,7 +186,35 @@ html, body {
 
 .menu-toggle:hover { background: #f0f0f0; }
 
-.menu-items { padding: 8px 0; }
+.menu-items {
+    padding: 8px 0;
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    overflow-x: hidden;
+}
+
+.menu-branding {
+    flex-shrink: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+    padding: 12px 10px 16px;
+    border-top: 1px solid var(--border-color);
+    text-align: center;
+}
+
+.menu-branding-version {
+    font-size: var(--font-size-small);
+    color: var(--text-muted);
+    line-height: 1.35;
+}
+
+.menu-branding img {
+    height: 32px;
+    width: auto;
+}
 
 .loading-menu,
 .error-menu {
@@ -237,7 +269,6 @@ html, body {
     flex: 1;
     background: var(--main-background);
     padding: 20px;
-    padding-bottom: 200px !important;
     overflow-y: auto;
     overflow-x: hidden;
     min-width: 0;
@@ -250,7 +281,6 @@ html, body {
     gap: 20px;
     min-height: 100%;
     align-items: flex-start;
-    margin-bottom: 150px;
 }
 
 /* ── Context Buttons Section ───────────────────────── */
@@ -430,41 +460,6 @@ html, body {
     .dashboard-year-picker {
         grid-template-columns: 1fr;
     }
-}
-
-/* ── System Footer ─────────────────────────────────── */
-.system-footer {
-    position: fixed;
-    bottom: 0;
-    left: 0;
-    right: 0;
-    background: var(--bar-background);
-    color: var(--bar-text-color);
-    padding: 4px 15px;
-    text-align: center;
-    font-size: 14px;
-    border-top: 1px solid rgba(255,255,255,0.2);
-    z-index: 999;
-    flex-shrink: 0;
-}
-
-.footer-content {
-    direction: rtl;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: 10px;
-}
-
-.footer-content .system-logo {
-    display: inline-flex;
-    align-items: center;
-}
-
-.footer-content .system-logo img {
-    height: 32px;
-    width: auto;
-    filter: brightness(0) invert(1);
 }
 
 /* ── Buttons ───────────────────────────────────────── */
