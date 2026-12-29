@@ -574,21 +574,11 @@ else
     .analysis-panel {
         display: flex;
         flex-direction: column;
-        flex: 1 1 0;
-        min-height: 0;
-        overflow: hidden;
-    }
-
-    .analysis-panel > .analysis-month-buttons,
-    .analysis-panel-fixed {
-        flex-shrink: 0;
     }
 
     .analysis-panel-scroll {
-        flex: 1 1 0;
-        min-height: 0;
         overflow-x: hidden;
-        overflow-y: auto;
+        overflow-y: visible;
     }
 
     .analysis-chart-toggle {
