@@ -244,6 +244,8 @@ namespace PetelAssistants.Api.Services
             string? fileName,
             List<PersonalEntitlementFileRow> rows)
         {
+            await using var shareBatch = _entitlementService.BeginShareMatchBatch();
+
             var year = await _sharedContext.HebrewYears.AsNoTracking()
                 .FirstOrDefaultAsync(y => y.Id == yearId)
                 ?? throw new InvalidOperationException("שנה עברית לא נמצאה");
@@ -858,6 +860,8 @@ namespace PetelAssistants.Api.Services
 
         public async Task<int> CancelOrphansAsync(int? userId, int yearId, List<int> entitlementIds)
         {
+            await using var shareBatch = _entitlementService.BeginShareMatchBatch();
+
             if (entitlementIds.Count == 0)
                 return 0;
 

@@ -7,6 +7,13 @@ namespace PetelAssistants.Api.Models
     public static class MeitarEntitlementMatchSources
     {
         public const string Mucarim = "mucarim";
+        public const string Mutavim = "mutavim";
+        public const string Gy003 = "gy003";
+        public const string Gy019 = "gy019";
+        public const string Gy033 = "gy033";
+
+        /// <summary>Sources without an institution code, matched across the whole locality.</summary>
+        public static readonly IReadOnlyList<string> ShareSources = new[] { Mutavim, Gy003, Gy019, Gy033 };
     }
 
     public static class MeitarEntitlementMatchTriggers

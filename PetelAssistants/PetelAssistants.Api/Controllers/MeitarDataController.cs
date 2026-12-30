@@ -21,6 +21,7 @@ namespace PetelAssistants.Api.Controllers
         private readonly IMeitarDataService _meitarDataService;
         private readonly MonthlyImportComparisonService _comparisonService;
         private readonly MeitarMucarimEntitlementMatchService _mucarimMatchService;
+        private readonly MeitarEntitlementShareMatchService _shareMatchService;
         private readonly FullPositionHoursResolver _hoursResolver;
 
         public MeitarDataController(
@@ -29,6 +30,7 @@ namespace PetelAssistants.Api.Controllers
             IMeitarDataService meitarDataService,
             MonthlyImportComparisonService comparisonService,
             MeitarMucarimEntitlementMatchService mucarimMatchService,
+            MeitarEntitlementShareMatchService shareMatchService,
             FullPositionHoursResolver hoursResolver,
             UserSessionService sessionService,
             ILogger<MeitarDataController> logger)
@@ -39,6 +41,7 @@ namespace PetelAssistants.Api.Controllers
             _meitarDataService = meitarDataService;
             _comparisonService = comparisonService;
             _mucarimMatchService = mucarimMatchService;
+            _shareMatchService = shareMatchService;
             _hoursResolver = hoursResolver;
         }
 
@@ -86,6 +89,10 @@ namespace PetelAssistants.Api.Controllers
                     CalculatedDifference = m.CalculatedDifference
                 })
                 .ToListAsync();
+
+            var shareCounts = await _shareMatchService.GetMatchCountsAsync(MeitarEntitlementMatchSources.Mutavim, items.Select(i => i.Id));
+            foreach (var item in items)
+                item.ActiveMatchCount = shareCounts.GetValueOrDefault(item.Id);
 
             return Ok(new { success = true, data = items });
         }
@@ -687,6 +694,10 @@ namespace PetelAssistants.Api.Controllers
                 })
                 .ToListAsync();
 
+            var shareCounts = await _shareMatchService.GetMatchCountsAsync(MeitarEntitlementMatchSources.Gy003, items.Select(i => i.Id));
+            foreach (var item in items)
+                item.ActiveMatchCount = shareCounts.GetValueOrDefault(item.Id);
+
             return Ok(new { success = true, data = items });
         }
 
@@ -739,6 +750,10 @@ namespace PetelAssistants.Api.Controllers
                     CalculatedDifference = m.CalculatedDifference
                 })
                 .ToListAsync();
+
+            var shareCounts = await _shareMatchService.GetMatchCountsAsync(MeitarEntitlementMatchSources.Gy019, items.Select(i => i.Id));
+            foreach (var item in items)
+                item.ActiveMatchCount = shareCounts.GetValueOrDefault(item.Id);
 
             return Ok(new { success = true, data = items });
         }
@@ -800,6 +815,10 @@ namespace PetelAssistants.Api.Controllers
                     CalculatedDifference = m.CalculatedDifference
                 })
                 .ToListAsync();
+
+            var shareCounts = await _shareMatchService.GetMatchCountsAsync(MeitarEntitlementMatchSources.Gy033, items.Select(i => i.Id));
+            foreach (var item in items)
+                item.ActiveMatchCount = shareCounts.GetValueOrDefault(item.Id);
 
             return Ok(new { success = true, data = items });
         }
@@ -1512,6 +1531,32 @@ namespace PetelAssistants.Api.Controllers
                     }
                 }
 
+                var shareMessage = "";
+                foreach (var (source, label, count) in new[]
+                {
+                    (MeitarEntitlementMatchSources.Mutavim, "מוטבים", inserted),
+                    (MeitarEntitlementMatchSources.Gy003, "GY003", gy003.Inserted),
+                    (MeitarEntitlementMatchSources.Gy019, "GY019", gy019.Inserted),
+                    (MeitarEntitlementMatchSources.Gy033, "GY033", gy033.Inserted)
+                })
+                {
+                    if (count <= 0)
+                        continue;
+                    try
+                    {
+                        var shareResult = await _shareMatchService.MatchPeriodAsync(
+                            entityId, source, year, month, userId, MeitarEntitlementMatchTriggers.Retrieve);
+                        shareMessage += $"\nהתאמת זכאויות {label}: {shareResult.MatchedCount} התאמות.";
+                    }
+                    catch (Exception matchEx)
+                    {
+                        shareMessage += $"\nהתאמת זכאויות {label} נכשלה.";
+                        _logger.LogError(matchEx,
+                            "{Source} entitlement matching failed after retrieve for process {ProcessId} (best-effort)",
+                            source, process.Id);
+                    }
+                }
+
                 try
                 {
                     await _comparisonService.RebuildMeitarProcessAsync(process.Id, userId);
@@ -1548,6 +1593,7 @@ namespace PetelAssistants.Api.Controllers
                 message += FormatGyRetrieveMessage("GY003", gy003);
                 message += FormatGyRetrieveMessage("GY019", gy019);
                 message += FormatGyRetrieveMessage("GY033", gy033);
+                message += shareMessage;
 
                 return PeriodRetrieveResult.SuccessResult(
                     process.Id, inserted, skipped, sum,

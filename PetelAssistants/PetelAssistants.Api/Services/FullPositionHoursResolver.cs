@@ -39,9 +39,24 @@ namespace PetelAssistants.Api.Services
 
         public async Task<Dictionary<int, YearHoursParams>> LoadEffectiveParamsAsync()
         {
-            var sharedRows = await _shared.FullPositionHours.AsNoTracking().ToListAsync();
             var overrides = await _context.EntityFullPositionHours.AsNoTracking()
                 .ToDictionaryAsync(r => r.HebrewYearId, r => r.Hours);
+            return await BuildParamsAsync(overrides);
+        }
+
+        /// <summary>Effective params of one explicit entity, for cross-entity recalculation.</summary>
+        public async Task<Dictionary<int, YearHoursParams>> LoadEffectiveParamsForEntityAsync(int entityId)
+        {
+            // Shared year-hours changes recalculate entitlements of every entity from an admin session.
+            var overrides = await _context.EntityFullPositionHours.IgnoreQueryFilters().AsNoTracking()
+                .Where(r => r.EntityId == entityId)
+                .ToDictionaryAsync(r => r.HebrewYearId, r => r.Hours);
+            return await BuildParamsAsync(overrides);
+        }
+
+        private async Task<Dictionary<int, YearHoursParams>> BuildParamsAsync(Dictionary<int, decimal> overrides)
+        {
+            var sharedRows = await _shared.FullPositionHours.AsNoTracking().ToListAsync();
 
             var result = new Dictionary<int, YearHoursParams>();
             foreach (var row in sharedRows)

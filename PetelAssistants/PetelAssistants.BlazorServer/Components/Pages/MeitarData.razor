@@ -35,6 +35,13 @@
             @(_isMatchRechecking && !_mismatchOnlyRecheck ? "בודק..." : "בדיקת התאמות זכאות מחדש")
         </SecureButton>
     }
+    @if (ActiveShareSource != null)
+    {
+        <SecureButton ActionName="meitardata_mucarim_entitlement_recheck" ScreenName="@PageName" FunctionName="RecheckShareMatches"
+                      OnClick="RecheckShareMatches" CssClass="context-btn" Disabled="_isMatchRechecking" HideIfNoAccess="true">
+            @(_isMatchRechecking ? "בודק..." : "בדיקת התאמות זכאות מחדש")
+        </SecureButton>
+    }
     <SecureButton ActionName="meitardata_month_summary" ScreenName="@PageName" FunctionName="NavigateToMonthSummary"
                   OnClick="NavigateToMonthSummary" CssClass="context-btn" HideIfNoAccess="true">
         סיכום מול תקציב
@@ -46,6 +53,7 @@
 </div>
 
 <MeitarRetrieveModal @ref="_meitarRetrieveModal" YearId="_selectedYearId" />
+<MeitarShareMatchesModal @ref="_shareMatchesModal" />
 
 @if (_showMatchRecheckSummary)
 {
@@ -59,6 +67,15 @@
                 @if (!string.IsNullOrEmpty(_matchRecheckError))
                 {
                     <div class="alert alert-danger">@_matchRecheckError</div>
+                }
+                else if (_shareRecheckResult != null)
+                {
+                    <p>הותאמו מחדש שורות @_shareRecheckLabel לתקופה @_filterMonth/@_filterYear.</p>
+                    <ul>
+                        <li>התאמות: @_shareRecheckResult.MatchedCount</li>
+                        <li>התאמות שהוסרו: @_shareRecheckResult.RemovedCount</li>
+                        <li>שורות ללא התאמה: @_shareRecheckResult.UnmatchedLineCount</li>
+                    </ul>
                 }
                 else if (_matchRecheckResult != null)
                 {
@@ -313,6 +330,7 @@
                                             <th></th>
                                             <th></th>
                                             <th></th>
+                                            <th></th>
                                             <th>@mutavimCostTotal.ToString("N2")</th>
                                             <th></th>
                                             <th>@mutavimCalculatedTotal.ToString("N2")</th>
@@ -320,6 +338,7 @@
                                             <th>@mutavimDifferenceTotal.ToString("N2")</th>
                                         </tr>
                                         <tr>
+                                            <th>זכאויות</th>
                                             <th @onclick='() => SortTable("CalcDate")' style="cursor:pointer">
                                                 תאריך חישוב @GetSortArrow("CalcDate", _sortColumn, _sortAscending)
                                             </th>
@@ -354,6 +373,7 @@
                                         @foreach (var item in mutavimRows)
                                         {
                                             <tr>
+                                                <td>@ShareMatchCell("mutavim", item.Id, item.ActiveMatchCount)</td>
                                                 <td>@item.CalcDate.ToString("dd/MM/yyyy")</td>
                                                 <td>@(item.EffectiveDate?.ToString("dd/MM/yyyy") ?? "—")</td>
                                                 <td>@(item.TopicCode ?? "—")</td>
@@ -815,6 +835,7 @@
                                 <table class="data-table">
                                     <thead>
                                         <tr class="column-totals">
+                                            <th></th>
                                             <th></th><th></th><th></th><th></th><th></th><th></th><th></th><th></th>
                                             <th>@gy003ChildrenTotal.ToString("0.##")</th>
                                             <th>@gy003CostTotal.ToString("N2")</th>
@@ -827,6 +848,7 @@
                                             <th>@gy003DifferenceTotal.ToString("N2")</th>
                                         </tr>
                                         <tr>
+                                            <th>זכאויות</th>
                                             <th>סמל מוטב</th>
                                             <th @onclick='() => SortGy003Table("CalcDate")' style="cursor:pointer">חודש חישוב @GetSortArrow("CalcDate", _gy003SortColumn, _gy003SortAscending)</th>
                                             <th>סמל ישוב</th>
@@ -858,6 +880,7 @@
                                         @foreach (var item in gy003Rows)
                                         {
                                             <tr>
+                                                <td>@ShareMatchCell("gy003", item.Id, item.ActiveMatchCount)</td>
                                                 <td>@item.BeneficiaryCode</td>
                                                 <td>@item.CalcDate.ToString("dd/MM/yyyy")</td>
                                                 <td>@(item.SettlementCode ?? "—")</td>
@@ -942,6 +965,7 @@
                                 <table class="data-table">
                                     <thead>
                                         <tr class="column-totals">
+                                            <th></th>
                                             <th></th><th></th><th></th><th></th><th></th><th></th><th></th><th></th>
                                             <th>@gy019DeviationTotal.ToString("0.##")</th>
                                             <th>@gy019MandatoryChildrenTotal.ToString("0.##")</th>
@@ -952,6 +976,7 @@
                                             <th>@gy019DifferenceTotal.ToString("N2")</th>
                                         </tr>
                                         <tr>
+                                            <th>זכאויות</th>
                                             <th>סמל מוטב</th>
                                             <th @onclick='() => SortGy019Table("CalcDate")' style="cursor:pointer">חודש חישוב @GetSortArrow("CalcDate", _gy019SortColumn, _gy019SortAscending)</th>
                                             <th>סמל ישוב</th>
@@ -973,6 +998,7 @@
                                         @foreach (var item in gy019Rows)
                                         {
                                             <tr>
+                                                <td>@ShareMatchCell("gy019", item.Id, item.ActiveMatchCount)</td>
                                                 <td>@item.BeneficiaryCode</td>
                                                 <td>@item.CalcDate.ToString("dd/MM/yyyy")</td>
                                                 <td>@(item.SettlementCode ?? "—")</td>
@@ -1047,6 +1073,7 @@
                                 <table class="data-table">
                                     <thead>
                                         <tr class="column-totals">
+                                            <th></th>
                                             <th></th><th></th><th></th><th></th><th></th><th></th><th></th><th></th>
                                             <th>@gy033ReportedTotal.ToString("0.##")</th>
                                             <th>@gy033TeachersTotal.ToString("0.##")</th>
@@ -1058,6 +1085,7 @@
                                             <th>@gy033DifferenceTotal.ToString("N2")</th>
                                         </tr>
                                         <tr>
+                                            <th>זכאויות</th>
                                             <th>סמל מוטב</th>
                                             <th @onclick='() => SortGy033Table("CalcDate")' style="cursor:pointer">חודש חישוב @GetSortArrow("CalcDate", _gy033SortColumn, _gy033SortAscending)</th>
                                             <th>סמל ישוב</th>
@@ -1087,6 +1115,7 @@
                                         @foreach (var item in gy033Rows)
                                         {
                                             <tr>
+                                                <td>@ShareMatchCell("gy033", item.Id, item.ActiveMatchCount)</td>
                                                 <td>@item.BeneficiaryCode</td>
                                                 <td>@item.CalcDate.ToString("dd/MM/yyyy")</td>
                                                 <td>@(item.SettlementCode ?? "—")</td>
@@ -1819,6 +1848,7 @@
         _mismatchOnlyRecheck = true;
         _matchRecheckError = "";
         _matchRecheckResult = null;
+        _shareRecheckResult = null;
         try
         {
             var response = await ApiService.PostAsync<object, ApiResponse<MeitarMucarimEntitlementMatchResultDto>>(
@@ -1844,6 +1874,7 @@
         _mismatchOnlyRecheck = false;
         _matchRecheckError = "";
         _matchRecheckResult = null;
+        _shareRecheckResult = null;
         try
         {
             var response = await ApiService.PostAsync<object, ApiResponse<MeitarMucarimEntitlementMatchResultDto>>(
@@ -1854,6 +1885,71 @@
         catch (Exception ex)
         {
             Console.WriteLine($"Error rechecking mucarim entitlement matches: {ex.Message}");
+            _matchRecheckError = "שגיאה בבדיקת התאמות הזכאות. נסה שוב.";
+        }
+        finally
+        {
+            _isMatchRechecking = false;
+            _showMatchRecheckSummary = true;
+        }
+    }
+
+    private MeitarShareMatchesModal? _shareMatchesModal;
+    private MeitarShareMatchResultDto? _shareRecheckResult;
+    private string _shareRecheckLabel = "";
+
+    private string? ActiveShareSource => _activeTab switch
+    {
+        DataTab.Mutavim => "mutavim",
+        DataTab.Gy003 => "gy003",
+        DataTab.Gy019 => "gy019",
+        DataTab.Gy033 => "gy033",
+        _ => null
+    };
+
+    private RenderFragment ShareMatchCell(string source, int lineId, int count) => __builder =>
+    {
+        if (count > 0)
+        {
+            <button type="button" class="btn btn-secondary" style="padding: 2px 8px;"
+                    @onclick="() => ShowShareMatches(source, lineId)">
+                @count
+            </button>
+        }
+        else
+        {
+            <span style="color: var(--text-muted);">0</span>
+        }
+    };
+
+    private async Task ShowShareMatches(string source, int lineId)
+    {
+        if (_shareMatchesModal != null)
+            await _shareMatchesModal.ShowAsync(source, lineId, BuildMeitarReturnUrl(source));
+    }
+
+    private async Task RecheckShareMatches()
+    {
+        var source = ActiveShareSource;
+        if (source == null)
+            return;
+
+        _isMatchRechecking = true;
+        _mismatchOnlyRecheck = false;
+        _matchRecheckError = "";
+        _matchRecheckResult = null;
+        _shareRecheckResult = null;
+        _shareRecheckLabel = source == "mutavim" ? "מוטבים" : source.ToUpperInvariant();
+        try
+        {
+            var response = await ApiService.PostAsync<object, ApiResponse<MeitarShareMatchResultDto>>(
+                $"meitar-entitlement-share-matches/recheck?source={source}&year={_filterYear}&month={_filterMonth}", new { });
+            _shareRecheckResult = response?.Data;
+            await LoadDataAsync(showSpinner: false);
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error rechecking {source} entitlement matches: {ex.Message}");
             _matchRecheckError = "שגיאה בבדיקת התאמות הזכאות. נסה שוב.";
         }
         finally
@@ -1960,14 +2056,14 @@
         Navigation.NavigateTo($"/year/{yearId}/entitlements?ids={ids}&returnTo={returnTo}");
     }
 
-    private string BuildMeitarReturnUrl()
+    private string BuildMeitarReturnUrl(string tab = "mucarim")
     {
         var parts = new List<string>();
         if (_returnYearId.HasValue)
             parts.Add($"fromYear={_returnYearId.Value}");
         if (_returnGregorianYear.HasValue)
             parts.Add($"fromGregorianYear={_returnGregorianYear.Value}");
-        parts.Add("tab=mucarim");
+        parts.Add($"tab={tab}");
         parts.Add($"periodYear={_filterYear}");
         parts.Add($"periodMonth={_filterMonth}");
         parts.Add($"dateField={Uri.EscapeDataString(_dateField)}");

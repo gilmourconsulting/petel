@@ -125,6 +125,7 @@ builder.Services.AddHttpClient("MeitarApi", client =>
 });
 builder.Services.AddScoped<IMeitarDataService, MeitarDataService>();
 builder.Services.AddScoped<MeitarMucarimEntitlementMatchService>();
+builder.Services.AddScoped<MeitarEntitlementShareMatchService>();
 
 var app = builder.Build();
 

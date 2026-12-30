@@ -57,6 +57,7 @@ namespace PetelAssistants.Api.Data
         public DbSet<MeitarMonthSummary>     MeitarMonthSummaries   { get; set; }
         public DbSet<MeitarEntitlementMatchProcess> MeitarEntitlementMatchProcesses { get; set; }
         public DbSet<MeitarMucarimEntitlementMatch> MeitarMucarimEntitlementMatches { get; set; }
+        public DbSet<MeitarEntitlementShareMatch> MeitarEntitlementShareMatches { get; set; }
         public DbSet<YearlyBudget>             YearlyBudgets            { get; set; }
         public DbSet<YearlyBudgetDetail>       YearlyBudgetDetails      { get; set; }
         public DbSet<YearlyBudgetMonthDetail>  YearlyBudgetMonthDetails { get; set; }
@@ -721,6 +722,27 @@ namespace PetelAssistants.Api.Data
                     .WithMany(p => p.Matches)
                     .HasForeignKey(m => m.MatchProcessId)
                     .OnDelete(DeleteBehavior.Restrict);
+
+                entity.HasQueryFilter(e => _tenantContext.EntityId != 0 && e.EntityId == _tenantContext.EntityId);
+            });
+
+            modelBuilder.Entity<MeitarEntitlementShareMatch>(entity =>
+            {
+                entity.ToTable("meitar_entitlement_share_matches");
+                entity.HasKey(e => e.Id);
+
+                entity.HasOne(m => m.MeitarMutavim).WithMany()
+                    .HasForeignKey(m => m.MeitarMutavimId).OnDelete(DeleteBehavior.Cascade);
+                entity.HasOne(m => m.MeitarGy003).WithMany()
+                    .HasForeignKey(m => m.MeitarGy003Id).OnDelete(DeleteBehavior.Cascade);
+                entity.HasOne(m => m.MeitarGy019).WithMany()
+                    .HasForeignKey(m => m.MeitarGy019Id).OnDelete(DeleteBehavior.Cascade);
+                entity.HasOne(m => m.MeitarGy033).WithMany()
+                    .HasForeignKey(m => m.MeitarGy033Id).OnDelete(DeleteBehavior.Cascade);
+                entity.HasOne(m => m.Entitlement).WithMany()
+                    .HasForeignKey(m => m.EntitlementId).OnDelete(DeleteBehavior.Cascade);
+                entity.HasOne(m => m.MatchProcess).WithMany()
+                    .HasForeignKey(m => m.MatchProcessId).OnDelete(DeleteBehavior.Restrict);
 
                 entity.HasQueryFilter(e => _tenantContext.EntityId != 0 && e.EntityId == _tenantContext.EntityId);
             });

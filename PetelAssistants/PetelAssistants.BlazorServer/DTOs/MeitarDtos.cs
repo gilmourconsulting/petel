@@ -3,6 +3,7 @@ namespace PetelAssistants.BlazorServer.DTOs
     public class MeitarMutavimListItemDto
     {
         public int Id { get; set; }
+        public int ActiveMatchCount { get; set; }
         public int PeriodYear { get; set; }
         public int PeriodMonth { get; set; }
         public string BeneficiaryCode { get; set; } = string.Empty;
@@ -121,6 +122,7 @@ namespace PetelAssistants.BlazorServer.DTOs
     public class MeitarGy003ListItemDto
     {
         public int Id { get; set; }
+        public int ActiveMatchCount { get; set; }
         public int PeriodYear { get; set; }
         public int PeriodMonth { get; set; }
         public string BeneficiaryCode { get; set; } = string.Empty;
@@ -153,6 +155,7 @@ namespace PetelAssistants.BlazorServer.DTOs
     public class MeitarGy019ListItemDto
     {
         public int Id { get; set; }
+        public int ActiveMatchCount { get; set; }
         public int PeriodYear { get; set; }
         public int PeriodMonth { get; set; }
         public string BeneficiaryCode { get; set; } = string.Empty;
@@ -175,6 +178,7 @@ namespace PetelAssistants.BlazorServer.DTOs
     public class MeitarGy033ListItemDto
     {
         public int Id { get; set; }
+        public int ActiveMatchCount { get; set; }
         public int PeriodYear { get; set; }
         public int PeriodMonth { get; set; }
         public string BeneficiaryCode { get; set; } = string.Empty;
