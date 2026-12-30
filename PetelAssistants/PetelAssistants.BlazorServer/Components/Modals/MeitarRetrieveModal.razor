@@ -64,6 +64,9 @@
                                             <th>מוכרים</th>
                                             <th>שרתים</th>
                                             <th>חשבונית</th>
+                                            <th>GY003</th>
+                                            <th>GY019</th>
+                                            <th>GY033</th>
                                             <th>סטטוס</th>
                                         </tr>
                                     </thead>
@@ -76,6 +79,9 @@
                                                 <td>@(period.Success ? period.MucarimRowCount.ToString() : "—")</td>
                                                 <td>@(period.Success ? period.SharatimRowCount.ToString() : "—")</td>
                                                 <td>@(period.Success ? period.CheshbonitRowCount.ToString() : "—")</td>
+                                                <td>@(period.Success ? period.Gy003RowCount.ToString() : "—")</td>
+                                                <td>@(period.Success ? period.Gy019RowCount.ToString() : "—")</td>
+                                                <td>@(period.Success ? period.Gy033RowCount.ToString() : "—")</td>
                                                 <td>@(period.Skipped ? "דולג" : period.Success ? "הושלם" : "נכשל")</td>
                                             </tr>
                                         }
@@ -412,6 +418,9 @@
         public int MucarimRowCount { get; set; }
         public int SharatimRowCount { get; set; }
         public int CheshbonitRowCount { get; set; }
+        public int Gy003RowCount { get; set; }
+        public int Gy019RowCount { get; set; }
+        public int Gy033RowCount { get; set; }
         public string? Message { get; set; }
     }
 }

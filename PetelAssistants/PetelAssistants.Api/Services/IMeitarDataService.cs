@@ -44,6 +44,24 @@ namespace PetelAssistants.Api.Services
             int periodMonth,
             CancellationToken cancellationToken = default);
 
+        Task<MeitarDataQueryResult> QueryGy003ForSymbolAndPeriodAsync(
+            string symbolCode,
+            int periodYear,
+            int periodMonth,
+            CancellationToken cancellationToken = default);
+
+        Task<MeitarDataQueryResult> QueryGy019ForSymbolAndPeriodAsync(
+            string symbolCode,
+            int periodYear,
+            int periodMonth,
+            CancellationToken cancellationToken = default);
+
+        Task<MeitarDataQueryResult> QueryGy033ForSymbolAndPeriodAsync(
+            string symbolCode,
+            int periodYear,
+            int periodMonth,
+            CancellationToken cancellationToken = default);
+
         Task<IReadOnlyDictionary<string, MeitarDataQueryResult>> QueryAllFileTypesAsync(
             string filterField,
             IReadOnlyList<string> filterValues,

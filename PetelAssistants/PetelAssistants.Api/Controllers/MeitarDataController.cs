@@ -627,6 +627,183 @@ namespace PetelAssistants.Api.Controllers
             return Ok(new { success = true, data = items });
         }
 
+        [HttpGet("gy003")]
+        public async Task<IActionResult> GetAllGy003(
+            [FromQuery] int year,
+            [FromQuery] int month,
+            [FromQuery] string? dateField)
+        {
+            var session = GetCurrentSession();
+            if (session == null)
+                return Unauthorized(new { success = false, message = "נדרש אימות" });
+
+            if (month < 1 || month > 12)
+                return BadRequest(new { success = false, message = "חודש לא תקין" });
+
+            var byEffectiveDate = string.Equals(dateField, "effective", StringComparison.OrdinalIgnoreCase);
+
+            var query = _context.MeitarGy003.AsNoTracking();
+
+            query = byEffectiveDate
+                ? query.Where(m => m.EffectiveDate != null &&
+                                   m.EffectiveDate.Value.Year == year &&
+                                   m.EffectiveDate.Value.Month == month)
+                : query.Where(m => m.CalcDate.Year == year && m.CalcDate.Month == month);
+
+            var items = await query
+                .OrderBy(m => m.SettlementCode)
+                .ThenBy(m => m.TopicCode)
+                .ThenBy(m => m.SubtopicDescription)
+                .Select(m => new MeitarGy003ListItemDto
+                {
+                    Id = m.Id,
+                    PeriodYear = m.PeriodYear,
+                    PeriodMonth = m.PeriodMonth,
+                    BeneficiaryCode = m.BeneficiaryCode,
+                    CalcDate = m.CalcDate,
+                    EffectiveDate = m.EffectiveDate,
+                    SettlementCode = m.SettlementCode,
+                    CalcCode = m.CalcCode,
+                    GrantEligibility = m.GrantEligibility,
+                    TopicCode = m.TopicCode,
+                    SubtopicDescription = m.SubtopicDescription,
+                    ChildrenCount = m.ChildrenCount,
+                    Cost = m.Cost,
+                    Percent = m.Percent,
+                    DiscountPercent = m.DiscountPercent,
+                    ParentParticipation = m.ParentParticipation,
+                    AuthorityParticipation = m.AuthorityParticipation,
+                    TotalPositions = m.TotalPositions,
+                    PositionsPercentOfek = m.PositionsPercentOfek,
+                    PositionsPercentNonOfek = m.PositionsPercentNonOfek,
+                    OfekSeniority = m.OfekSeniority,
+                    NonOfekSeniority = m.NonOfekSeniority,
+                    RecoveryDaysProfile = m.RecoveryDaysProfile,
+                    AgeHours = m.AgeHours,
+                    Rank = m.Rank,
+                    CalculatedAmount = m.CalculatedAmount,
+                    PreviousCalculatedAmount = m.PreviousCalculatedAmount,
+                    CalculatedDifference = m.CalculatedDifference
+                })
+                .ToListAsync();
+
+            return Ok(new { success = true, data = items });
+        }
+
+        [HttpGet("gy019")]
+        public async Task<IActionResult> GetAllGy019(
+            [FromQuery] int year,
+            [FromQuery] int month,
+            [FromQuery] string? dateField)
+        {
+            var session = GetCurrentSession();
+            if (session == null)
+                return Unauthorized(new { success = false, message = "נדרש אימות" });
+
+            if (month < 1 || month > 12)
+                return BadRequest(new { success = false, message = "חודש לא תקין" });
+
+            var byEffectiveDate = string.Equals(dateField, "effective", StringComparison.OrdinalIgnoreCase);
+
+            var query = _context.MeitarGy019.AsNoTracking();
+
+            query = byEffectiveDate
+                ? query.Where(m => m.EffectiveDate != null &&
+                                   m.EffectiveDate.Value.Year == year &&
+                                   m.EffectiveDate.Value.Month == month)
+                : query.Where(m => m.CalcDate.Year == year && m.CalcDate.Month == month);
+
+            var items = await query
+                .OrderBy(m => m.SettlementCode)
+                .ThenBy(m => m.TopicCode)
+                .ThenBy(m => m.SubtopicDescription)
+                .Select(m => new MeitarGy019ListItemDto
+                {
+                    Id = m.Id,
+                    PeriodYear = m.PeriodYear,
+                    PeriodMonth = m.PeriodMonth,
+                    BeneficiaryCode = m.BeneficiaryCode,
+                    CalcDate = m.CalcDate,
+                    EffectiveDate = m.EffectiveDate,
+                    SettlementCode = m.SettlementCode,
+                    CalcCode = m.CalcCode,
+                    GrantEligibility = m.GrantEligibility,
+                    TopicCode = m.TopicCode,
+                    SubtopicDescription = m.SubtopicDescription,
+                    DeviationChildren = m.DeviationChildren,
+                    MandatoryChildrenCount = m.MandatoryChildrenCount,
+                    MandatoryKindergartenPositions = m.MandatoryKindergartenPositions,
+                    Cost = m.Cost,
+                    CalculatedAmount = m.CalculatedAmount,
+                    PreviousCalculatedAmount = m.PreviousCalculatedAmount,
+                    CalculatedDifference = m.CalculatedDifference
+                })
+                .ToListAsync();
+
+            return Ok(new { success = true, data = items });
+        }
+
+        [HttpGet("gy033")]
+        public async Task<IActionResult> GetAllGy033(
+            [FromQuery] int year,
+            [FromQuery] int month,
+            [FromQuery] string? dateField)
+        {
+            var session = GetCurrentSession();
+            if (session == null)
+                return Unauthorized(new { success = false, message = "נדרש אימות" });
+
+            if (month < 1 || month > 12)
+                return BadRequest(new { success = false, message = "חודש לא תקין" });
+
+            var byEffectiveDate = string.Equals(dateField, "effective", StringComparison.OrdinalIgnoreCase);
+
+            var query = _context.MeitarGy033.AsNoTracking();
+
+            query = byEffectiveDate
+                ? query.Where(m => m.EffectiveDate != null &&
+                                   m.EffectiveDate.Value.Year == year &&
+                                   m.EffectiveDate.Value.Month == month)
+                : query.Where(m => m.CalcDate.Year == year && m.CalcDate.Month == month);
+
+            var items = await query
+                .OrderBy(m => m.SettlementCode)
+                .ThenBy(m => m.TopicCode)
+                .ThenBy(m => m.SubtopicDescription)
+                .Select(m => new MeitarGy033ListItemDto
+                {
+                    Id = m.Id,
+                    PeriodYear = m.PeriodYear,
+                    PeriodMonth = m.PeriodMonth,
+                    BeneficiaryCode = m.BeneficiaryCode,
+                    CalcDate = m.CalcDate,
+                    EffectiveDate = m.EffectiveDate,
+                    SettlementCode = m.SettlementCode,
+                    CalcCode = m.CalcCode,
+                    GrantEligibility = m.GrantEligibility,
+                    TopicCode = m.TopicCode,
+                    SubtopicDescription = m.SubtopicDescription,
+                    ReportedPositions = m.ReportedPositions,
+                    KindergartenTeachersCount = m.KindergartenTeachersCount,
+                    TotalPriorityTeachers = m.TotalPriorityTeachers,
+                    Cost = m.Cost,
+                    TotalPositions = m.TotalPositions,
+                    PositionsPercentOfek = m.PositionsPercentOfek,
+                    PositionsPercentNonOfek = m.PositionsPercentNonOfek,
+                    OfekSeniority = m.OfekSeniority,
+                    NonOfekSeniority = m.NonOfekSeniority,
+                    RecoveryDaysProfile = m.RecoveryDaysProfile,
+                    AgeHours = m.AgeHours,
+                    Rank = m.Rank,
+                    CalculatedAmount = m.CalculatedAmount,
+                    PreviousCalculatedAmount = m.PreviousCalculatedAmount,
+                    CalculatedDifference = m.CalculatedDifference
+                })
+                .ToListAsync();
+
+            return Ok(new { success = true, data = items });
+        }
+
         [HttpGet("period-exists")]
         public async Task<IActionResult> PeriodExists([FromQuery] int year, [FromQuery] int month)
         {
@@ -715,6 +892,27 @@ namespace PetelAssistants.Api.Controllers
                     skipped = result.CheshbonitSkipped,
                     totalPaid = result.CheshbonitTotalPaid,
                     error = result.CheshbonitError
+                },
+                gy003 = new
+                {
+                    rowCount = result.Gy003RowCount,
+                    skipped = result.Gy003Skipped,
+                    totalCalculated = result.Gy003TotalCalculated,
+                    error = result.Gy003Error
+                },
+                gy019 = new
+                {
+                    rowCount = result.Gy019RowCount,
+                    skipped = result.Gy019Skipped,
+                    totalCalculated = result.Gy019TotalCalculated,
+                    error = result.Gy019Error
+                },
+                gy033 = new
+                {
+                    rowCount = result.Gy033RowCount,
+                    skipped = result.Gy033Skipped,
+                    totalCalculated = result.Gy033TotalCalculated,
+                    error = result.Gy033Error
                 },
                 message = result.Message
             });
@@ -818,6 +1016,9 @@ namespace PetelAssistants.Api.Controllers
                     mucarimRowCount = result.MucarimRowCount,
                     sharatimRowCount = result.SharatimRowCount,
                     cheshbonitRowCount = result.CheshbonitRowCount,
+                    gy003RowCount = result.Gy003RowCount,
+                    gy019RowCount = result.Gy019RowCount,
+                    gy033RowCount = result.Gy033RowCount,
                     message = result.Message
                 });
             }
@@ -1266,6 +1467,25 @@ namespace PetelAssistants.Api.Controllers
                 process.CheshbonitRowCount = cheshbonitInserted;
                 process.CheshbonitTotalPaidSum = cheshbonitPaidSum;
                 process.CheshbonitError = cheshbonitError;
+
+                var gy003 = await RetrieveGy003Async(
+                    entityId, userId, symbolCode, year, month, replaceExisting && exists, process.Id, now);
+                process.Gy003RowCount = gy003.Inserted;
+                process.Gy003TotalCalculatedSum = gy003.Sum;
+                process.Gy003Error = gy003.Error;
+
+                var gy019 = await RetrieveGy019Async(
+                    entityId, userId, symbolCode, year, month, replaceExisting && exists, process.Id, now);
+                process.Gy019RowCount = gy019.Inserted;
+                process.Gy019TotalCalculatedSum = gy019.Sum;
+                process.Gy019Error = gy019.Error;
+
+                var gy033 = await RetrieveGy033Async(
+                    entityId, userId, symbolCode, year, month, replaceExisting && exists, process.Id, now);
+                process.Gy033RowCount = gy033.Inserted;
+                process.Gy033TotalCalculatedSum = gy033.Sum;
+                process.Gy033Error = gy033.Error;
+
                 process.UpdatedAt = DateTime.UtcNow;
                 process.UpdateUser = userId;
                 await _context.SaveChangesAsync();
@@ -1325,12 +1545,18 @@ namespace PetelAssistants.Api.Controllers
                     : cheshbonitSkipped > 0
                         ? $"\nחשבונית: נשלפו {cheshbonitInserted} שורות ({cheshbonitSkipped} דולגו)."
                         : $"\nחשבונית: נשלפו {cheshbonitInserted} שורות בהצלחה.";
+                message += FormatGyRetrieveMessage("GY003", gy003);
+                message += FormatGyRetrieveMessage("GY019", gy019);
+                message += FormatGyRetrieveMessage("GY033", gy033);
 
                 return PeriodRetrieveResult.SuccessResult(
                     process.Id, inserted, skipped, sum,
                     mucarimInserted, mucarimSkipped, mucarimSum, mucarimError,
                     sharatimInserted, sharatimSkipped, sharatimSum, sharatimError,
                     cheshbonitInserted, cheshbonitSkipped, cheshbonitPaidSum, cheshbonitError,
+                    gy003.Inserted, gy003.Skipped, gy003.Sum, gy003.Error,
+                    gy019.Inserted, gy019.Skipped, gy019.Sum, gy019.Error,
+                    gy033.Inserted, gy033.Skipped, gy033.Sum, gy033.Error,
                     message);
             }
             catch (InvalidOperationException ex)
@@ -1367,6 +1593,18 @@ namespace PetelAssistants.Api.Controllers
             public int CheshbonitSkipped { get; private init; }
             public decimal CheshbonitTotalPaid { get; private init; }
             public string? CheshbonitError { get; private init; }
+            public int Gy003RowCount { get; private init; }
+            public int Gy003Skipped { get; private init; }
+            public decimal Gy003TotalCalculated { get; private init; }
+            public string? Gy003Error { get; private init; }
+            public int Gy019RowCount { get; private init; }
+            public int Gy019Skipped { get; private init; }
+            public decimal Gy019TotalCalculated { get; private init; }
+            public string? Gy019Error { get; private init; }
+            public int Gy033RowCount { get; private init; }
+            public int Gy033Skipped { get; private init; }
+            public decimal Gy033TotalCalculated { get; private init; }
+            public string? Gy033Error { get; private init; }
             public string? ErrorMessage { get; private init; }
             public string Message { get; private init; } = string.Empty;
 
@@ -1388,6 +1626,9 @@ namespace PetelAssistants.Api.Controllers
                 int mucarimRowCount, int mucarimSkipped, decimal mucarimTotalCalculated, string? mucarimError,
                 int sharatimRowCount, int sharatimSkipped, int sharatimTotalClassCount, string? sharatimError,
                 int cheshbonitRowCount, int cheshbonitSkipped, decimal cheshbonitTotalPaid, string? cheshbonitError,
+                int gy003RowCount, int gy003Skipped, decimal gy003TotalCalculated, string? gy003Error,
+                int gy019RowCount, int gy019Skipped, decimal gy019TotalCalculated, string? gy019Error,
+                int gy033RowCount, int gy033Skipped, decimal gy033TotalCalculated, string? gy033Error,
                 string message) => new()
             {
                 Success = true,
@@ -1407,8 +1648,320 @@ namespace PetelAssistants.Api.Controllers
                 CheshbonitSkipped = cheshbonitSkipped,
                 CheshbonitTotalPaid = cheshbonitTotalPaid,
                 CheshbonitError = cheshbonitError,
+                Gy003RowCount = gy003RowCount,
+                Gy003Skipped = gy003Skipped,
+                Gy003TotalCalculated = gy003TotalCalculated,
+                Gy003Error = gy003Error,
+                Gy019RowCount = gy019RowCount,
+                Gy019Skipped = gy019Skipped,
+                Gy019TotalCalculated = gy019TotalCalculated,
+                Gy019Error = gy019Error,
+                Gy033RowCount = gy033RowCount,
+                Gy033Skipped = gy033Skipped,
+                Gy033TotalCalculated = gy033TotalCalculated,
+                Gy033Error = gy033Error,
                 Message = message
             };
+        }
+
+        private sealed record GyRetrieveOutcome(int Inserted, int Skipped, decimal Sum, string? Error);
+
+        private static string FormatGyRetrieveMessage(string fileName, GyRetrieveOutcome outcome) =>
+            outcome.Error != null
+                ? $"\n{fileName}: לא נשלפו — {outcome.Error}"
+                : outcome.Skipped > 0
+                    ? $"\n{fileName}: נשלפו {outcome.Inserted} שורות ({outcome.Skipped} דולגו)."
+                    : $"\n{fileName}: נשלפו {outcome.Inserted} שורות בהצלחה.";
+
+        private async Task<GyRetrieveOutcome> RetrieveGy003Async(
+            int entityId, int? userId, string symbolCode, int year, int month,
+            bool replaceExisting, int processId, DateTime now)
+        {
+            decimal sum = 0;
+            var inserted = 0;
+            var skipped = 0;
+            string? error = null;
+
+            try
+            {
+                if (replaceExisting)
+                {
+                    var oldRows = await _context.MeitarGy003
+                        .Where(m => m.PeriodYear == year && m.PeriodMonth == month)
+                        .ToListAsync();
+                    if (oldRows.Count > 0)
+                    {
+                        _context.MeitarGy003.RemoveRange(oldRows);
+                        await _context.SaveChangesAsync();
+                    }
+                }
+
+                var result = await _meitarDataService.QueryGy003ForSymbolAndPeriodAsync(symbolCode, year, month);
+                _logger.LogInformation(
+                    "GY003 retrieve for process {ProcessId}: Success={Success}, RowCount={RowCount}, Message={Message}",
+                    processId, result.Success, result.RowCount, result.Message);
+
+                if (!result.Success)
+                {
+                    error = result.Message ?? "שליפת נתוני GY003 נכשלה.";
+                }
+                else
+                {
+                    foreach (var row in result.Rows)
+                    {
+                        if (!TryMapGy003Row(row, out var mapped))
+                        {
+                            skipped++;
+                            continue;
+                        }
+
+                        sum += mapped.CalculatedAmount;
+                        _context.MeitarGy003.Add(new MeitarGy003
+                        {
+                            EntityId = entityId,
+                            PeriodYear = year,
+                            PeriodMonth = month,
+                            BeneficiaryCode = mapped.BeneficiaryCode,
+                            CalcDate = mapped.CalcDate,
+                            EffectiveDate = mapped.EffectiveDate,
+                            SettlementCode = mapped.SettlementCode,
+                            CalcCode = mapped.CalcCode,
+                            GrantEligibility = mapped.GrantEligibility,
+                            TopicCode = mapped.TopicCode,
+                            SubtopicDescription = mapped.SubtopicDescription,
+                            ChildrenCount = mapped.ChildrenCount,
+                            Cost = mapped.Cost,
+                            Percent = mapped.Percent,
+                            DiscountPercent = mapped.DiscountPercent,
+                            ParentParticipation = mapped.ParentParticipation,
+                            AuthorityParticipation = mapped.AuthorityParticipation,
+                            TotalPositions = mapped.TotalPositions,
+                            PositionsPercentOfek = mapped.PositionsPercentOfek,
+                            PositionsPercentNonOfek = mapped.PositionsPercentNonOfek,
+                            OfekSeniority = mapped.OfekSeniority,
+                            NonOfekSeniority = mapped.NonOfekSeniority,
+                            RecoveryDaysProfile = mapped.RecoveryDaysProfile,
+                            AgeHours = mapped.AgeHours,
+                            Rank = mapped.Rank,
+                            CalculatedAmount = mapped.CalculatedAmount,
+                            PreviousCalculatedAmount = mapped.PreviousCalculatedAmount,
+                            CalculatedDifference = mapped.CalculatedDifference,
+                            ProcessId = processId,
+                            CreatedAt = now,
+                            UserId = userId,
+                            UpdatedAt = now,
+                            UpdateUser = userId
+                        });
+                        inserted++;
+                    }
+
+                    _logger.LogInformation(
+                        "GY003 retrieve for process {ProcessId}: mapped {Inserted} row(s), skipped {Skipped} row(s) out of {RawCount} returned",
+                        processId, inserted, skipped, result.RowCount);
+                }
+            }
+            catch (InvalidOperationException ex)
+            {
+                error = ex.Message;
+                _logger.LogWarning(ex, "GY003 retrieve skipped (best-effort) for process {ProcessId}", processId);
+            }
+            catch (Exception ex)
+            {
+                error = "שגיאה בשליפת נתוני GY003.";
+                _logger.LogError(ex, "GY003 retrieve failed unexpectedly (best-effort) for process {ProcessId}", processId);
+            }
+
+            return new GyRetrieveOutcome(inserted, skipped, sum, error);
+        }
+
+        private async Task<GyRetrieveOutcome> RetrieveGy019Async(
+            int entityId, int? userId, string symbolCode, int year, int month,
+            bool replaceExisting, int processId, DateTime now)
+        {
+            decimal sum = 0;
+            var inserted = 0;
+            var skipped = 0;
+            string? error = null;
+
+            try
+            {
+                if (replaceExisting)
+                {
+                    var oldRows = await _context.MeitarGy019
+                        .Where(m => m.PeriodYear == year && m.PeriodMonth == month)
+                        .ToListAsync();
+                    if (oldRows.Count > 0)
+                    {
+                        _context.MeitarGy019.RemoveRange(oldRows);
+                        await _context.SaveChangesAsync();
+                    }
+                }
+
+                var result = await _meitarDataService.QueryGy019ForSymbolAndPeriodAsync(symbolCode, year, month);
+                _logger.LogInformation(
+                    "GY019 retrieve for process {ProcessId}: Success={Success}, RowCount={RowCount}, Message={Message}",
+                    processId, result.Success, result.RowCount, result.Message);
+
+                if (!result.Success)
+                {
+                    error = result.Message ?? "שליפת נתוני GY019 נכשלה.";
+                }
+                else
+                {
+                    foreach (var row in result.Rows)
+                    {
+                        if (!TryMapGy019Row(row, out var mapped))
+                        {
+                            skipped++;
+                            continue;
+                        }
+
+                        sum += mapped.CalculatedAmount;
+                        _context.MeitarGy019.Add(new MeitarGy019
+                        {
+                            EntityId = entityId,
+                            PeriodYear = year,
+                            PeriodMonth = month,
+                            BeneficiaryCode = mapped.BeneficiaryCode,
+                            CalcDate = mapped.CalcDate,
+                            EffectiveDate = mapped.EffectiveDate,
+                            SettlementCode = mapped.SettlementCode,
+                            CalcCode = mapped.CalcCode,
+                            GrantEligibility = mapped.GrantEligibility,
+                            TopicCode = mapped.TopicCode,
+                            SubtopicDescription = mapped.SubtopicDescription,
+                            DeviationChildren = mapped.DeviationChildren,
+                            MandatoryChildrenCount = mapped.MandatoryChildrenCount,
+                            MandatoryKindergartenPositions = mapped.MandatoryKindergartenPositions,
+                            Cost = mapped.Cost,
+                            CalculatedAmount = mapped.CalculatedAmount,
+                            PreviousCalculatedAmount = mapped.PreviousCalculatedAmount,
+                            CalculatedDifference = mapped.CalculatedDifference,
+                            ProcessId = processId,
+                            CreatedAt = now,
+                            UserId = userId,
+                            UpdatedAt = now,
+                            UpdateUser = userId
+                        });
+                        inserted++;
+                    }
+
+                    _logger.LogInformation(
+                        "GY019 retrieve for process {ProcessId}: mapped {Inserted} row(s), skipped {Skipped} row(s) out of {RawCount} returned",
+                        processId, inserted, skipped, result.RowCount);
+                }
+            }
+            catch (InvalidOperationException ex)
+            {
+                error = ex.Message;
+                _logger.LogWarning(ex, "GY019 retrieve skipped (best-effort) for process {ProcessId}", processId);
+            }
+            catch (Exception ex)
+            {
+                error = "שגיאה בשליפת נתוני GY019.";
+                _logger.LogError(ex, "GY019 retrieve failed unexpectedly (best-effort) for process {ProcessId}", processId);
+            }
+
+            return new GyRetrieveOutcome(inserted, skipped, sum, error);
+        }
+
+        private async Task<GyRetrieveOutcome> RetrieveGy033Async(
+            int entityId, int? userId, string symbolCode, int year, int month,
+            bool replaceExisting, int processId, DateTime now)
+        {
+            decimal sum = 0;
+            var inserted = 0;
+            var skipped = 0;
+            string? error = null;
+
+            try
+            {
+                if (replaceExisting)
+                {
+                    var oldRows = await _context.MeitarGy033
+                        .Where(m => m.PeriodYear == year && m.PeriodMonth == month)
+                        .ToListAsync();
+                    if (oldRows.Count > 0)
+                    {
+                        _context.MeitarGy033.RemoveRange(oldRows);
+                        await _context.SaveChangesAsync();
+                    }
+                }
+
+                var result = await _meitarDataService.QueryGy033ForSymbolAndPeriodAsync(symbolCode, year, month);
+                _logger.LogInformation(
+                    "GY033 retrieve for process {ProcessId}: Success={Success}, RowCount={RowCount}, Message={Message}",
+                    processId, result.Success, result.RowCount, result.Message);
+
+                if (!result.Success)
+                {
+                    error = result.Message ?? "שליפת נתוני GY033 נכשלה.";
+                }
+                else
+                {
+                    foreach (var row in result.Rows)
+                    {
+                        if (!TryMapGy033Row(row, out var mapped))
+                        {
+                            skipped++;
+                            continue;
+                        }
+
+                        sum += mapped.CalculatedAmount;
+                        _context.MeitarGy033.Add(new MeitarGy033
+                        {
+                            EntityId = entityId,
+                            PeriodYear = year,
+                            PeriodMonth = month,
+                            BeneficiaryCode = mapped.BeneficiaryCode,
+                            CalcDate = mapped.CalcDate,
+                            EffectiveDate = mapped.EffectiveDate,
+                            SettlementCode = mapped.SettlementCode,
+                            CalcCode = mapped.CalcCode,
+                            GrantEligibility = mapped.GrantEligibility,
+                            TopicCode = mapped.TopicCode,
+                            SubtopicDescription = mapped.SubtopicDescription,
+                            ReportedPositions = mapped.ReportedPositions,
+                            KindergartenTeachersCount = mapped.KindergartenTeachersCount,
+                            TotalPriorityTeachers = mapped.TotalPriorityTeachers,
+                            Cost = mapped.Cost,
+                            TotalPositions = mapped.TotalPositions,
+                            PositionsPercentOfek = mapped.PositionsPercentOfek,
+                            PositionsPercentNonOfek = mapped.PositionsPercentNonOfek,
+                            OfekSeniority = mapped.OfekSeniority,
+                            NonOfekSeniority = mapped.NonOfekSeniority,
+                            RecoveryDaysProfile = mapped.RecoveryDaysProfile,
+                            AgeHours = mapped.AgeHours,
+                            Rank = mapped.Rank,
+                            CalculatedAmount = mapped.CalculatedAmount,
+                            PreviousCalculatedAmount = mapped.PreviousCalculatedAmount,
+                            CalculatedDifference = mapped.CalculatedDifference,
+                            ProcessId = processId,
+                            CreatedAt = now,
+                            UserId = userId,
+                            UpdatedAt = now,
+                            UpdateUser = userId
+                        });
+                        inserted++;
+                    }
+
+                    _logger.LogInformation(
+                        "GY033 retrieve for process {ProcessId}: mapped {Inserted} row(s), skipped {Skipped} row(s) out of {RawCount} returned",
+                        processId, inserted, skipped, result.RowCount);
+                }
+            }
+            catch (InvalidOperationException ex)
+            {
+                error = ex.Message;
+                _logger.LogWarning(ex, "GY033 retrieve skipped (best-effort) for process {ProcessId}", processId);
+            }
+            catch (Exception ex)
+            {
+                error = "שגיאה בשליפת נתוני GY033.";
+                _logger.LogError(ex, "GY033 retrieve failed unexpectedly (best-effort) for process {ProcessId}", processId);
+            }
+
+            return new GyRetrieveOutcome(inserted, skipped, sum, error);
         }
 
         private async Task<(bool Exists, int RowCount, decimal TotalCalculated)> GetPeriodStatsAsync(int year, int month)
@@ -1630,6 +2183,172 @@ namespace PetelAssistants.Api.Controllers
             return true;
         }
 
+        private static bool TryMapGySharedPrefix(
+            JsonElement row,
+            out string beneficiary,
+            out DateOnly calcDate,
+            out DateOnly? effectiveDate,
+            out string? settlementCode,
+            out string? calcCode,
+            out string? grantEligibility,
+            out string? topicCode,
+            out string? subtopicDescription,
+            out decimal? cost,
+            out decimal calculatedAmount,
+            out decimal? previousCalculatedAmount,
+            out decimal? calculatedDifference)
+        {
+            beneficiary = string.Empty;
+            calcDate = default;
+            effectiveDate = null;
+            settlementCode = null;
+            calcCode = null;
+            grantEligibility = null;
+            topicCode = null;
+            subtopicDescription = null;
+            cost = null;
+            calculatedAmount = 0;
+            previousCalculatedAmount = null;
+            calculatedDifference = null;
+
+            if (row.ValueKind != JsonValueKind.Object)
+                return false;
+
+            if (!TryGetString(row, "beneficiaryCode", out var beneficiaryValue) &&
+                !TryGetString(row, "BeneficiaryCode", out beneficiaryValue))
+                return false;
+
+            if (!TryGetDateOnly(row, "calcDate", out calcDate) &&
+                !TryGetDateOnly(row, "CalcDate", out calcDate))
+                return false;
+
+            beneficiary = beneficiaryValue!;
+
+            if (TryGetDateOnly(row, "effectiveDate", out var effective) ||
+                TryGetDateOnly(row, "EffectiveDate", out effective))
+                effectiveDate = effective;
+
+            settlementCode = TryGetOptionalString(row, "settlementCode", "SettlementCode");
+            calcCode = TryGetOptionalString(row, "calcCode", "CalcCode");
+            grantEligibility = TryGetOptionalString(row, "grantEligibility", "GrantEligibility");
+            topicCode = TryGetOptionalString(row, "topicCode", "TopicCode");
+            subtopicDescription = TryGetOptionalString(row, "subtopicDescription", "SubtopicDescription");
+            cost = TryGetOptionalDecimal(row, "cost", "Cost");
+
+            if (!TryGetDecimal(row, "calculatedAmount", out calculatedAmount) &&
+                !TryGetDecimal(row, "CalculatedAmount", out calculatedAmount))
+                calculatedAmount = 0;
+
+            previousCalculatedAmount = TryGetOptionalDecimal(row, "previousCalculatedAmount", "PreviousCalculatedAmount");
+            calculatedDifference = TryGetOptionalDecimal(row, "calculatedDifference", "CalculatedDifference");
+            return true;
+        }
+
+        private static bool TryMapGy003Row(JsonElement row, out MappedGy003Row mapped)
+        {
+            mapped = default!;
+            if (!TryMapGySharedPrefix(
+                    row, out var beneficiary, out var calcDate, out var effectiveDate,
+                    out var settlementCode, out var calcCode, out var grantEligibility,
+                    out var topicCode, out var subtopicDescription, out var cost,
+                    out var calculatedAmount, out var previousCalculatedAmount, out var calculatedDifference))
+                return false;
+
+            mapped = new MappedGy003Row(
+                beneficiary,
+                calcDate,
+                effectiveDate,
+                settlementCode,
+                calcCode,
+                grantEligibility,
+                topicCode,
+                subtopicDescription,
+                TryGetOptionalDecimal(row, "childrenCount", "ChildrenCount"),
+                cost,
+                TryGetOptionalDecimal(row, "percent", "Percent"),
+                TryGetOptionalDecimal(row, "discountPercent", "DiscountPercent"),
+                TryGetOptionalDecimal(row, "parentParticipation", "ParentParticipation"),
+                TryGetOptionalDecimal(row, "authorityParticipation", "AuthorityParticipation"),
+                TryGetOptionalDecimal(row, "totalPositions", "TotalPositions"),
+                TryGetOptionalDecimal(row, "positionsPercentOfek", "PositionsPercentOfek"),
+                TryGetOptionalDecimal(row, "positionsPercentNonOfek", "PositionsPercentNonOfek"),
+                TryGetOptionalDecimal(row, "ofekSeniority", "OfekSeniority"),
+                TryGetOptionalDecimal(row, "nonOfekSeniority", "NonOfekSeniority"),
+                TryGetOptionalString(row, "recoveryDaysProfile", "RecoveryDaysProfile"),
+                TryGetOptionalDecimal(row, "ageHours", "AgeHours"),
+                TryGetOptionalString(row, "rank", "Rank"),
+                calculatedAmount,
+                previousCalculatedAmount,
+                calculatedDifference);
+            return true;
+        }
+
+        private static bool TryMapGy019Row(JsonElement row, out MappedGy019Row mapped)
+        {
+            mapped = default!;
+            if (!TryMapGySharedPrefix(
+                    row, out var beneficiary, out var calcDate, out var effectiveDate,
+                    out var settlementCode, out var calcCode, out var grantEligibility,
+                    out var topicCode, out var subtopicDescription, out var cost,
+                    out var calculatedAmount, out var previousCalculatedAmount, out var calculatedDifference))
+                return false;
+
+            mapped = new MappedGy019Row(
+                beneficiary,
+                calcDate,
+                effectiveDate,
+                settlementCode,
+                calcCode,
+                grantEligibility,
+                topicCode,
+                subtopicDescription,
+                TryGetOptionalDecimal(row, "deviationChildren", "DeviationChildren"),
+                TryGetOptionalDecimal(row, "mandatoryChildrenCount", "MandatoryChildrenCount"),
+                TryGetOptionalDecimal(row, "mandatoryKindergartenPositions", "MandatoryKindergartenPositions"),
+                cost,
+                calculatedAmount,
+                previousCalculatedAmount,
+                calculatedDifference);
+            return true;
+        }
+
+        private static bool TryMapGy033Row(JsonElement row, out MappedGy033Row mapped)
+        {
+            mapped = default!;
+            if (!TryMapGySharedPrefix(
+                    row, out var beneficiary, out var calcDate, out var effectiveDate,
+                    out var settlementCode, out var calcCode, out var grantEligibility,
+                    out var topicCode, out var subtopicDescription, out var cost,
+                    out var calculatedAmount, out var previousCalculatedAmount, out var calculatedDifference))
+                return false;
+
+            mapped = new MappedGy033Row(
+                beneficiary,
+                calcDate,
+                effectiveDate,
+                settlementCode,
+                calcCode,
+                grantEligibility,
+                topicCode,
+                subtopicDescription,
+                TryGetOptionalDecimal(row, "reportedPositions", "ReportedPositions"),
+                TryGetOptionalDecimal(row, "kindergartenTeachersCount", "KindergartenTeachersCount"),
+                TryGetOptionalDecimal(row, "totalPriorityTeachers", "TotalPriorityTeachers"),
+                cost,
+                TryGetOptionalDecimal(row, "totalPositions", "TotalPositions"),
+                TryGetOptionalDecimal(row, "positionsPercentOfek", "PositionsPercentOfek"),
+                TryGetOptionalDecimal(row, "positionsPercentNonOfek", "PositionsPercentNonOfek"),
+                TryGetOptionalDecimal(row, "ofekSeniority", "OfekSeniority"),
+                TryGetOptionalDecimal(row, "nonOfekSeniority", "NonOfekSeniority"),
+                TryGetOptionalString(row, "recoveryDaysProfile", "RecoveryDaysProfile"),
+                TryGetOptionalDecimal(row, "ageHours", "AgeHours"),
+                TryGetOptionalString(row, "rank", "Rank"),
+                calculatedAmount,
+                previousCalculatedAmount,
+                calculatedDifference);
+            return true;
+        }
+
         private static string NormalizeSymbol(string symbol)
         {
             var trimmed = symbol.Trim();
@@ -1650,6 +2369,13 @@ namespace PetelAssistants.Api.Controllers
 
             value = prop.ValueKind == JsonValueKind.String ? prop.GetString() : prop.ToString();
             return !string.IsNullOrWhiteSpace(value);
+        }
+
+        private static string? TryGetOptionalString(JsonElement row, string camelName, string pascalName)
+        {
+            if (TryGetString(row, camelName, out var value) || TryGetString(row, pascalName, out value))
+                return value;
+            return null;
         }
 
         private static decimal? TryGetOptionalDecimal(JsonElement row, string camelName, string pascalName)
@@ -1807,6 +2533,75 @@ namespace PetelAssistants.Api.Controllers
             decimal? DebtBalance,
             decimal? MonthlyExecutionBalance,
             string? Notes);
+
+        private sealed record MappedGy003Row(
+            string BeneficiaryCode,
+            DateOnly CalcDate,
+            DateOnly? EffectiveDate,
+            string? SettlementCode,
+            string? CalcCode,
+            string? GrantEligibility,
+            string? TopicCode,
+            string? SubtopicDescription,
+            decimal? ChildrenCount,
+            decimal? Cost,
+            decimal? Percent,
+            decimal? DiscountPercent,
+            decimal? ParentParticipation,
+            decimal? AuthorityParticipation,
+            decimal? TotalPositions,
+            decimal? PositionsPercentOfek,
+            decimal? PositionsPercentNonOfek,
+            decimal? OfekSeniority,
+            decimal? NonOfekSeniority,
+            string? RecoveryDaysProfile,
+            decimal? AgeHours,
+            string? Rank,
+            decimal CalculatedAmount,
+            decimal? PreviousCalculatedAmount,
+            decimal? CalculatedDifference);
+
+        private sealed record MappedGy019Row(
+            string BeneficiaryCode,
+            DateOnly CalcDate,
+            DateOnly? EffectiveDate,
+            string? SettlementCode,
+            string? CalcCode,
+            string? GrantEligibility,
+            string? TopicCode,
+            string? SubtopicDescription,
+            decimal? DeviationChildren,
+            decimal? MandatoryChildrenCount,
+            decimal? MandatoryKindergartenPositions,
+            decimal? Cost,
+            decimal CalculatedAmount,
+            decimal? PreviousCalculatedAmount,
+            decimal? CalculatedDifference);
+
+        private sealed record MappedGy033Row(
+            string BeneficiaryCode,
+            DateOnly CalcDate,
+            DateOnly? EffectiveDate,
+            string? SettlementCode,
+            string? CalcCode,
+            string? GrantEligibility,
+            string? TopicCode,
+            string? SubtopicDescription,
+            decimal? ReportedPositions,
+            decimal? KindergartenTeachersCount,
+            decimal? TotalPriorityTeachers,
+            decimal? Cost,
+            decimal? TotalPositions,
+            decimal? PositionsPercentOfek,
+            decimal? PositionsPercentNonOfek,
+            decimal? OfekSeniority,
+            decimal? NonOfekSeniority,
+            string? RecoveryDaysProfile,
+            decimal? AgeHours,
+            string? Rank,
+            decimal CalculatedAmount,
+            decimal? PreviousCalculatedAmount,
+            decimal? CalculatedDifference);
 
         private static bool IsTopic019(string? topicCode) =>
             !string.IsNullOrWhiteSpace(topicCode)

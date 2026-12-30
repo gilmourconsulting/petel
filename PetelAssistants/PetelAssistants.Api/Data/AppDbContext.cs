@@ -51,6 +51,9 @@ namespace PetelAssistants.Api.Data
         public DbSet<MeitarMucarim>          MeitarMucarim          { get; set; }
         public DbSet<MeitarSharatim>         MeitarSharatim         { get; set; }
         public DbSet<MeitarCheshbonit>       MeitarCheshbonit       { get; set; }
+        public DbSet<MeitarGy003>            MeitarGy003            { get; set; }
+        public DbSet<MeitarGy019>            MeitarGy019            { get; set; }
+        public DbSet<MeitarGy033>            MeitarGy033            { get; set; }
         public DbSet<MeitarMonthSummary>     MeitarMonthSummaries   { get; set; }
         public DbSet<MeitarEntitlementMatchProcess> MeitarEntitlementMatchProcesses { get; set; }
         public DbSet<MeitarMucarimEntitlementMatch> MeitarMucarimEntitlementMatches { get; set; }
@@ -615,6 +618,48 @@ namespace PetelAssistants.Api.Data
 
                 entity.HasOne(m => m.Process)
                     .WithMany(p => p.CheshbonitRows)
+                    .HasForeignKey(m => m.ProcessId)
+                    .OnDelete(DeleteBehavior.Restrict);
+
+                entity.HasQueryFilter(m => _tenantContext.EntityId != 0 && m.EntityId == _tenantContext.EntityId);
+            });
+
+            modelBuilder.Entity<MeitarGy003>(entity =>
+            {
+                entity.ToTable("meitar_gy003");
+                entity.HasKey(e => e.Id);
+                entity.HasIndex(e => new { e.EntityId, e.PeriodYear, e.PeriodMonth });
+
+                entity.HasOne(m => m.Process)
+                    .WithMany(p => p.Gy003Rows)
+                    .HasForeignKey(m => m.ProcessId)
+                    .OnDelete(DeleteBehavior.Restrict);
+
+                entity.HasQueryFilter(m => _tenantContext.EntityId != 0 && m.EntityId == _tenantContext.EntityId);
+            });
+
+            modelBuilder.Entity<MeitarGy019>(entity =>
+            {
+                entity.ToTable("meitar_gy019");
+                entity.HasKey(e => e.Id);
+                entity.HasIndex(e => new { e.EntityId, e.PeriodYear, e.PeriodMonth });
+
+                entity.HasOne(m => m.Process)
+                    .WithMany(p => p.Gy019Rows)
+                    .HasForeignKey(m => m.ProcessId)
+                    .OnDelete(DeleteBehavior.Restrict);
+
+                entity.HasQueryFilter(m => _tenantContext.EntityId != 0 && m.EntityId == _tenantContext.EntityId);
+            });
+
+            modelBuilder.Entity<MeitarGy033>(entity =>
+            {
+                entity.ToTable("meitar_gy033");
+                entity.HasKey(e => e.Id);
+                entity.HasIndex(e => new { e.EntityId, e.PeriodYear, e.PeriodMonth });
+
+                entity.HasOne(m => m.Process)
+                    .WithMany(p => p.Gy033Rows)
                     .HasForeignKey(m => m.ProcessId)
                     .OnDelete(DeleteBehavior.Restrict);
 
