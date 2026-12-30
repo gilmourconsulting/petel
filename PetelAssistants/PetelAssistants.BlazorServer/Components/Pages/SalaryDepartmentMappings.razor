@@ -64,7 +64,7 @@
                                             <td>@item.DepartmentId</td>
                                             <td>@(item.DepartmentName ?? "—")</td>
                                             <td>@item.RowCount</td>
-                                            <td>@item.TotalSalary.ToString("N2")</td>
+                                            <td>@item.TotalSalary.ToDisplay("N2")</td>
                                         </tr>
                                     }
                                 </tbody>

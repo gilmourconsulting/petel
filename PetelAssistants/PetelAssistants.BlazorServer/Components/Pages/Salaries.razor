@@ -105,13 +105,13 @@
                         </div>
                         <div class="summary-card">
                             <div class="summary-info">
-                                <div class="summary-value">@VisibleRows.Sum(i => i.TotalSalary).ToString("N0")</div>
+                                <div class="summary-value">@VisibleRows.Sum(i => i.TotalSalary).ToDisplay("N0")</div>
                                 <div class="summary-label">סה"כ שכר (₪)</div>
                             </div>
                         </div>
                         <div class="summary-card">
                             <div class="summary-info">
-                                <div class="summary-value">@VisiblePositionFte.ToString("N2")</div>
+                                <div class="summary-value">@VisiblePositionFte.ToDisplay("N2")</div>
                                 <div class="summary-label">משרות</div>
                             </div>
                         </div>
@@ -176,7 +176,7 @@
                 {
                     <div style="margin-bottom: 12px; color: var(--text-muted); font-size: 0.9em;">
                         מציג @FilteredItems.Count מתוך @_items.Count רשומות
-                        · סה״כ שכר: @FilteredItems.Sum(i => i.TotalSalary).ToString("N2")
+                        · סה״כ שכר: @FilteredItems.Sum(i => i.TotalSalary).ToDisplay("N2")
                     </div>
                 }
 
@@ -237,8 +237,8 @@
                                             <td>@(item.MatchedPersonName ?? "—")</td>
                                             <td>@item.DepartmentId</td>
                                             <td>@(item.DepartmentName ?? "—")</td>
-                                            <td>@item.PositionPercentage.ToString("0.##")%</td>
-                                            <td>@item.TotalSalary.ToString("N2")</td>
+                                            <td>@item.PositionPercentage.ToDisplay("0.##", "%")</td>
+                                            <td>@item.TotalSalary.ToDisplay("N2")</td>
                                         </tr>
                                     }
                                 </tbody>
@@ -358,11 +358,11 @@
                         </div>
                         <div class="anomaly-detail-field">
                             <label>אחוז משרה</label>
-                            <div>@_selectedAnomaly.PositionPercentage.ToString("0.##")%</div>
+                            <div>@_selectedAnomaly.PositionPercentage.ToDisplay("0.##", "%")</div>
                         </div>
                         <div class="anomaly-detail-field">
                             <label>שכר</label>
-                            <div>₪ @_selectedAnomaly.TotalSalary.ToString("N2")</div>
+                            <div>₪ @_selectedAnomaly.TotalSalary.ToDisplay("N2")</div>
                         </div>
                     </div>
                     <div class="anomaly-detail-row">
@@ -475,10 +475,10 @@
                                             </td>
                                             <td>@match.AssistantTypeName</td>
                                             <td>
-                                                <div>@match.PaidPositionPercentage.ToString("0.##")%</div>
+                                                <div>@match.PaidPositionPercentage.ToDisplay("0.##", "%")</div>
                                                 @if (match.PaidHours.HasValue)
                                                 {
-                                                    <div style="font-size: 0.85em; color: var(--text-muted);">@match.PaidHours.Value.ToString("0.##") ש'</div>
+                                                    <div style="font-size: 0.85em; color: var(--text-muted);">@match.PaidHours.Value.ToDisplay("0.##") ש'</div>
                                                 }
                                             </td>
                                             <td>
@@ -495,14 +495,14 @@
                                             <td>
                                                 @if (match.EntitlementPositionPercentage.HasValue)
                                                 {
-                                                    <div>@match.EntitlementPositionPercentage.Value.ToString("0.##")%</div>
+                                                    <div>@match.EntitlementPositionPercentage.Value.ToDisplay("0.##", "%")</div>
                                                 }
                                                 <div style="@(match.EntitlementPositionPercentage.HasValue ? "font-size: 0.85em; color: var(--text-muted);" : null)">
-                                                    @match.EntitlementHours.ToString("0.##") @GetHoursUnitLabel(match.EntitlementHoursUnit)
+                                                    @match.EntitlementHours.ToDisplay("0.##") @GetHoursUnitLabel(match.EntitlementHoursUnit)
                                                 </div>
                                             </td>
                                             <td style="font-weight: 600;">
-                                                @match.AllocatedHours.ToString("0.##") @GetHoursUnitLabel(match.EntitlementHoursUnit)
+                                                @match.AllocatedHours.ToDisplay("0.##") @GetHoursUnitLabel(match.EntitlementHoursUnit)
                                             </td>
                                             <td style="white-space: nowrap;">
                                                 @match.EntitlementStartDate.ToString("dd/MM/yyyy") – @match.EntitlementEndDate.ToString("dd/MM/yyyy")
@@ -541,7 +541,7 @@
                                                 </td>
                                                 <td>@item.DepartmentId @(string.IsNullOrWhiteSpace(item.DepartmentName) ? "" : $"({item.DepartmentName})")</td>
                                                 <td>@(item.AssistantTypeName ?? "—")</td>
-                                                <td>@item.PaidPositionPercentage.ToString("0.##")%</td>
+                                                <td>@item.PaidPositionPercentage.ToDisplay("0.##", "%")</td>
                                                 <td>@item.ReasonMessage</td>
                                             </tr>
                                         }

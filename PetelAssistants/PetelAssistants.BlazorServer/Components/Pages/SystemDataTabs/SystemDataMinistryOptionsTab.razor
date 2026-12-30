@@ -27,7 +27,7 @@ else
                                     <img src="/images/edit_icon.png" alt="ערוך" class="action-icon-natural">
                                 </SecureButton>
                             </td>
-                            <td>@item.Percentage.ToString("0.##")%</td>
+                            <td>@item.Percentage.ToDisplay("0.##", "%")</td>
                             <td>@item.DisplayOrder</td>
                             <td>@(item.IsActive ? "פעיל" : "לא פעיל")</td>
                         </tr>

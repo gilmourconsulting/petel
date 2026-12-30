@@ -38,7 +38,7 @@
                     </div>
                     <div class="summary-card">
                         <div class="summary-info">
-                            <div class="summary-value">@AllocatedPercent.ToString("0.#")%</div>
+                            <div class="summary-value">@AllocatedPercent.ToDisplay("0.#", "%")</div>
                             <div class="summary-label">אחוז מוקצה (שעות)</div>
                         </div>
                     </div>
@@ -80,7 +80,7 @@
                                             </td>
                                             <td>@(item.SchoolName ?? "—")</td>
                                             <td>@item.AssistantTypeName</td>
-                                            <td>@item.Hours.ToString("N1")</td>
+                                            <td>@item.Hours.ToDisplay("N1")</td>
                                             <td>@AllocationLabel(item.AllocationStatus)</td>
                                             <td>@item.StartDate.ToString("dd/MM/yyyy") – @item.EndDate.ToString("dd/MM/yyyy")</td>
                                         </tr>

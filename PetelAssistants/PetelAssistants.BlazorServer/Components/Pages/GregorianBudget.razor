@@ -96,9 +96,9 @@
                                     {
                                         <tr>
                                             <td>@detail.AssistantTypeName</td>
-                                            <td>@detail.Fte.ToString("N2")</td>
-                                            <td>@detail.Hours.ToString("N2")</td>
-                                            <td>@detail.Amount.ToString("N2")</td>
+                                            <td>@detail.Fte.ToDisplay("N2")</td>
+                                            <td>@detail.Hours.ToDisplay("N2")</td>
+                                            <td>@detail.Amount.ToDisplay("N2")</td>
                                         </tr>
                                     }
                                 </tbody>
@@ -149,9 +149,9 @@
                                                 var sep = mi > 0 ? "month-separator" : null;
                                                 @if (cell != null)
                                                 {
-                                                    <td class="@sep" style="text-align: center; white-space: nowrap;">@cell.Fte.ToString("N2")</td>
-                                                    <td style="text-align: center; white-space: nowrap;">@cell.Hours.ToString("N2")</td>
-                                                    <td style="text-align: center; white-space: nowrap;">@cell.Amount.ToString("N2")</td>
+                                                    <td class="@sep" style="text-align: center; white-space: nowrap;">@cell.Fte.ToDisplay("N2")</td>
+                                                    <td style="text-align: center; white-space: nowrap;">@cell.Hours.ToDisplay("N2")</td>
+                                                    <td style="text-align: center; white-space: nowrap;">@cell.Amount.ToDisplay("N2")</td>
                                                 }
                                                 else
                                                 {

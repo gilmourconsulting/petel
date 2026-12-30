@@ -104,7 +104,7 @@
                                                 <td style="padding: 6px;">@row.ClassName</td>
                                                 <td style="padding: 6px;">@row.ClassTypeName</td>
                                                 <td style="padding: 6px;">@row.WeeklyHours</td>
-                                                <td style="padding: 6px;">@(row.MinistryParticipationPct?.ToString("0.##") ?? "—")%</td>
+                                                <td style="padding: 6px;">@row.MinistryParticipationPct.ToDisplay("0.##")%</td>
                                             </tr>
                                         }
                                     </tbody>

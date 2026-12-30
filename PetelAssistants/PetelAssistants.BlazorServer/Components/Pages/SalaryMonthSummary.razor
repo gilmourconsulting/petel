@@ -51,7 +51,7 @@
                                     class="salary-month-btn @(_filterYear == year && _filterMonth == month ? "active" : null)"
                                     @onclick="() => SelectMonth(year, month)">
                                 <span class="month-name">@GetMonthName(month)</span>
-                                <span class="month-total">₪ @GetMonthVariance(year, month).ToString("N0")</span>
+                                <span class="month-total">₪ @GetMonthVariance(year, month).ToDisplay("N0")</span>
                             </button>
                         }
                     </div>
@@ -77,19 +77,19 @@
                         </div>
                         <div class="summary-card">
                             <div class="summary-info">
-                                <div class="summary-value">@_summary.Lines.Sum(l => l.Amount).ToString("N0")</div>
+                                <div class="summary-value">@_summary.Lines.Sum(l => l.Amount).ToDisplay("N0")</div>
                                 <div class="summary-label">סה"כ שכר בפועל (₪)</div>
                             </div>
                         </div>
                         <div class="summary-card">
                             <div class="summary-info">
-                                <div class="summary-value">@_summary.Lines.Sum(l => l.BudgetAmount ?? 0).ToString("N0")</div>
+                                <div class="summary-value">@_summary.Lines.Sum(l => l.BudgetAmount ?? 0).ToDisplay("N0")</div>
                                 <div class="summary-label">תקציב נעול (₪)</div>
                             </div>
                         </div>
                         <div class="summary-card">
                             <div class="summary-info">
-                                <div class="summary-value">@SelectedVariance.ToString("N0")</div>
+                                <div class="summary-value">@SelectedVariance.ToDisplay("N0")</div>
                                 <div class="summary-label">הפרש סכום (₪)</div>
                             </div>
                         </div>
@@ -117,13 +117,13 @@
                                         <tr>
                                             <td>@line.AssistantTypeName</td>
                                             <td>@line.RowCount</td>
-                                            <td>@line.Fte.ToString("N2")</td>
-                                            <td>@line.Hours.ToString("N2")</td>
-                                            <td>@line.Amount.ToString("N2")</td>
-                                            <td>@(line.HasBudget ? line.BudgetFte?.ToString("N2") : "—")</td>
-                                            <td>@(line.HasBudget ? line.BudgetHours?.ToString("N2") : "—")</td>
-                                            <td>@(line.HasBudget ? line.BudgetAmount?.ToString("N2") : "—")</td>
-                                            <td>@(line.HasBudget ? line.AmountVariance.ToString("N2") : "—")</td>
+                                            <td>@line.Fte.ToDisplay("N2")</td>
+                                            <td>@line.Hours.ToDisplay("N2")</td>
+                                            <td>@line.Amount.ToDisplay("N2")</td>
+                                            <td>@(line.HasBudget ? line.BudgetFte.ToDisplay("N2", empty: "") : NumberDisplay.Plain("—"))</td>
+                                            <td>@(line.HasBudget ? line.BudgetHours.ToDisplay("N2", empty: "") : NumberDisplay.Plain("—"))</td>
+                                            <td>@(line.HasBudget ? line.BudgetAmount.ToDisplay("N2", empty: "") : NumberDisplay.Plain("—"))</td>
+                                            <td>@(line.HasBudget ? line.AmountVariance.ToDisplay("N2") : NumberDisplay.Plain("—"))</td>
                                         </tr>
                                     }
                                 </tbody>

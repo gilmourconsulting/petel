@@ -684,15 +684,15 @@
         return string.IsNullOrWhiteSpace(name) ? "—" : name;
     }
 
-    private static string FormatHoursOrPosition(EntitlementListItemDto item)
+    private static MarkupString FormatHoursOrPosition(EntitlementListItemDto item)
     {
         if (item.PositionPercentage.HasValue)
         {
             var pct = Math.Round(item.PositionPercentage.Value * 100m, 2, MidpointRounding.AwayFromZero);
-            return $"{pct:0.##}% משרה";
+            return pct.ToDisplay("0.##", "%").WithLabel("משרה");
         }
 
-        return $"{item.Hours} {GetHoursUnitLabel(item.HoursUnit)}";
+        return NumberDisplay.FromFormatted($"{item.Hours}").WithLabel(GetHoursUnitLabel(item.HoursUnit));
     }
 
     private static string GetHoursUnitLabel(string unit) => unit switch

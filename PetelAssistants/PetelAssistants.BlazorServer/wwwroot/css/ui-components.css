@@ -803,6 +803,138 @@ body.table-drag-scrolling {
     padding-top: 4px;
 }
 
+/* Negative numbers (NumberDisplay.ToDisplay) */
+.num-negative {
+    direction: ltr;
+    unicode-bidi: isolate;
+    color: var(--color-danger);
+    white-space: nowrap;
+}
+
+.data-table th .num-negative,
+.salary-month-btn.active .num-negative {
+    background: #fff;
+    border-radius: 4px;
+    padding: 1px 4px;
+}
+
+/* Column filters */
+.col-filter-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 18px;
+    height: 18px;
+    padding: 0;
+    margin-inline-start: 2px;
+    border: none;
+    border-radius: 3px;
+    background: transparent;
+    color: inherit;
+    opacity: 0.6;
+    cursor: pointer;
+    vertical-align: middle;
+}
+
+.col-filter-btn:hover,
+.col-filter-btn:focus-visible {
+    opacity: 1;
+    background: rgba(255, 255, 255, 0.25);
+}
+
+.col-filter-btn.active {
+    opacity: 1;
+    background: #fff;
+    color: var(--button-primary-color);
+}
+
+.col-filter-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 1900;
+}
+
+.col-filter-menu {
+    position: fixed;
+    z-index: 1901;
+    box-sizing: border-box;
+    width: 270px;
+    max-height: 400px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 10px;
+    direction: rtl;
+    background: #fff;
+    color: #212529;
+    border: 1px solid var(--border-color);
+    border-radius: 6px;
+    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.2);
+    font-size: 0.9em;
+}
+
+.col-filter-menu .col-filter-search {
+    width: 100%;
+    box-sizing: border-box;
+    margin: 0;
+}
+
+.col-filter-list {
+    flex: 1 1 auto;
+    min-height: 0;
+    max-height: 290px;
+    overflow-y: auto;
+    border: 1px solid var(--border-color);
+    border-radius: 4px;
+    padding: 4px 0;
+}
+
+.col-filter-menu .col-filter-option {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin: 0;
+    padding: 3px 8px;
+    font-weight: 400;
+    cursor: pointer;
+    overflow-wrap: anywhere;
+}
+
+.col-filter-menu .col-filter-option:hover {
+    background: #f1f3f5;
+}
+
+.col-filter-menu .col-filter-all {
+    font-weight: 600;
+}
+
+.col-filter-option input {
+    flex: none;
+    width: auto;
+    margin: 0;
+}
+
+.col-filter-empty {
+    padding: 8px;
+    color: var(--text-muted);
+}
+
+.col-filter-actions {
+    display: flex;
+    gap: 6px;
+}
+
+.col-filter-actions .btn {
+    flex: 1 1 auto;
+    padding: 4px 8px;
+    font-size: 0.9em;
+    white-space: nowrap;
+}
+
+.data-table td.col-filter-no-rows {
+    color: var(--text-muted);
+}
+
 .data-table th.sortable {
     cursor: pointer;
     user-select: none;

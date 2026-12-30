@@ -36,8 +36,8 @@ else
                             <td>@type.Name</td>
                             <td>@(type.LevelDisplayName ?? "—")</td>
                             <td>@FormatPositionType(type.PositionType)</td>
-                            <td>@(type.PositionHours?.ToString("0.##") ?? "—")</td>
-                            <td>@(type.MinistryParticipationPct?.ToString("0.##") is { } pct ? $"{pct}%" : "—")</td>
+                            <td>@type.PositionHours.ToDisplay("0.##")</td>
+                            <td>@type.MinistryParticipationPct.ToDisplay("0.##", "%")</td>
                             <td>@type.SortOrder</td>
                             <td>@(type.IsActive ? "פעיל" : "לא פעיל")</td>
                         </tr>

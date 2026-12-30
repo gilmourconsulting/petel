@@ -25,18 +25,18 @@
                         · תחולה: @(_line.EffectiveDate?.ToString("dd/MM/yyyy") ?? "—")
                         @if (_line.LineHours.HasValue)
                         {
-                            <span>&nbsp;· שעות: @_line.LineHours.Value.ToString("N2")</span>
+                            <span>&nbsp;· שעות: @_line.LineHours.Value.ToDisplay("N2")</span>
                         }
-                        · סכום מחושב: @_line.CalculatedAmount.ToString("N2")
-                        · הפרש (שולם): @(_line.CalculatedDifference?.ToString("N2") ?? "—")
+                        · סכום מחושב: @_line.CalculatedAmount.ToDisplay("N2")
+                        · הפרש (שולם): @_line.CalculatedDifference.ToDisplay("N2")
                     </div>
                     <div style="margin-bottom: 12px; font-weight: 600;">
                         יתרה שלא שויכה:
                         @if (_line.UnallocatedHours.HasValue)
                         {
-                            <span>@_line.UnallocatedHours.Value.ToString("N2") שעות ·&nbsp;</span>
+                            <span>@_line.UnallocatedHours.Value.ToDisplay("N2") שעות ·&nbsp;</span>
                         }
-                        @_line.UnallocatedAmount.ToString("N2")
+                        @_line.UnallocatedAmount.ToDisplay("N2")
                     </div>
                     @if (_line.Items.Count == 0)
                     {
@@ -52,11 +52,11 @@
                                             <th></th>
                                             <th></th>
                                             <th></th>
-                                            <th>@_line.Items.Sum(i => i.Hours).ToString("N2")</th>
-                                            <th>@_line.Items.Sum(i => i.ShareHours).ToString("N2")</th>
-                                            <th>@_line.Items.Sum(i => i.ShareFte).ToString("N2")</th>
-                                            <th>@_line.Items.Sum(i => i.ShareAmount).ToString("N2")</th>
-                                            <th>@_line.Items.Sum(i => i.AllocatedAmount).ToString("N2")</th>
+                                            <th>@_line.Items.Sum(i => i.Hours).ToDisplay("N2")</th>
+                                            <th>@_line.Items.Sum(i => i.ShareHours).ToDisplay("N2")</th>
+                                            <th>@_line.Items.Sum(i => i.ShareFte).ToDisplay("N2")</th>
+                                            <th>@_line.Items.Sum(i => i.ShareAmount).ToDisplay("N2")</th>
+                                            <th>@_line.Items.Sum(i => i.AllocatedAmount).ToDisplay("N2")</th>
                                         </tr>
                                         <tr>
                                             <th>סוג סייעת</th>
@@ -76,11 +76,11 @@
                                                 <td>@(row.AssistantTypeName ?? "—")</td>
                                                 <td>@(row.EntitlementInstitutionName ?? "—")</td>
                                                 <td>@row.StartDate.ToString("dd/MM/yyyy") – @row.EndDate.ToString("dd/MM/yyyy")</td>
-                                                <td>@row.Hours.ToString("0.##")</td>
-                                                <td>@row.ShareHours.ToString("0.##")</td>
-                                                <td>@row.ShareFte.ToString("N2")</td>
-                                                <td>@row.ShareAmount.ToString("N2")</td>
-                                                <td>@row.AllocatedAmount.ToString("N2")</td>
+                                                <td>@row.Hours.ToDisplay("0.##")</td>
+                                                <td>@row.ShareHours.ToDisplay("0.##")</td>
+                                                <td>@row.ShareFte.ToDisplay("N2")</td>
+                                                <td>@row.ShareAmount.ToDisplay("N2")</td>
+                                                <td>@row.AllocatedAmount.ToDisplay("N2")</td>
                                             </tr>
                                         }
                                     </tbody>

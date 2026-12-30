@@ -1,0 +1,178 @@
+@using System.Globalization
+
+@if (_request != null)
+{
+    var shown = ShownOptions;
+    var allChecked = shown.Count > 0 && shown.All(o => _checked.Contains(o.Value));
+    var anyChecked = shown.Any(o => _checked.Contains(o.Value));
+
+    <div class="col-filter-backdrop" @onclick="Close"></div>
+    <div class="col-filter-menu" role="dialog" aria-label="סינון עמודה" style="@PositionStyle" @onkeydown="OnKeyDown">
+        <input type="text" class="form-control col-filter-search" placeholder="חיפוש..." @ref="_searchInput"
+               @bind="_search" @bind:event="oninput" @bind:after="OnSearchChanged" @onkeydown="OnSearchKeyDown" />
+
+        <div class="col-filter-list">
+            @if (shown.Count == 0)
+            {
+                <div class="col-filter-empty">לא נמצאו ערכים</div>
+            }
+            else
+            {
+                <label class="col-filter-option col-filter-all">
+                    <input type="checkbox" checked="@allChecked" @onchange="e => ToggleAll(e.Value is true)" />
+                    <span>בחר הכל</span>
+                </label>
+                @foreach (var option in shown)
+                {
+                    var value = option.Value;
+                    <label class="col-filter-option" @key="value">
+                        <input type="checkbox" checked="@_checked.Contains(value)" @onchange="e => Toggle(value, e.Value is true)" />
+                        @if (value.Length == 0)
+                        {
+                            <span>(ריק)</span>
+                        }
+                        else if (option.IsNumber)
+                        {
+                            <span>@NumberDisplay.FromFormatted(value)</span>
+                        }
+                        else
+                        {
+                            <span>@value</span>
+                        }
+                    </label>
+                }
+            }
+        </div>
+
+        <div class="col-filter-actions">
+            <button type="button" class="btn btn-primary" disabled="@(!anyChecked)" @onclick="ApplyAsync">אישור</button>
+            <button type="button" class="btn btn-secondary" @onclick="Close">ביטול</button>
+            <button type="button" class="btn btn-secondary" disabled="@(_request.Selected == null)" @onclick="() => CommitAsync(null)">נקה סינון</button>
+        </div>
+    </div>
+}
+
+@code {
+    private const int Width = 270;
+    private const int Height = 400;
+
+    [Parameter] public EventCallback OnChanged { get; set; }
+
+    private MeitarFilterRequest? _request;
+    private HashSet<string> _checked = new();
+    private string _search = "";
+    private ElementReference _searchInput;
+    private bool _focusSearch;
+
+    private bool IsSearching => !string.IsNullOrWhiteSpace(_search);
+
+    private List<MeitarFilterOption> ShownOptions
+    {
+        get
+        {
+            if (_request == null)
+                return new();
+            if (!IsSearching)
+                return _request.Options.ToList();
+
+            var term = _search.Trim();
+            var plainTerm = term.Replace(",", "");
+            return _request.Options.Where(o =>
+                Label(o).Contains(term, StringComparison.OrdinalIgnoreCase)
+                || (o.IsNumber && plainTerm.Length > 0 && o.Value.Replace(",", "").Contains(plainTerm, StringComparison.Ordinal))).ToList();
+        }
+    }
+
+    private string PositionStyle
+    {
+        get
+        {
+            if (_request == null || (_request.X == 0 && _request.Y == 0))
+                return $"left: calc(50vw - {Width / 2}px); top: calc(50vh - {Height / 2}px);";
+
+            var left = (_request.X - Width + 16).ToString("0", CultureInfo.InvariantCulture);
+            var top = (_request.Y + 12).ToString("0", CultureInfo.InvariantCulture);
+            return $"left: clamp(8px, {left}px, calc(100vw - {Width + 8}px)); top: clamp(8px, {top}px, calc(100vh - {Height + 8}px));";
+        }
+    }
+
+    public void Open(MeitarFilterRequest request)
+    {
+        _request = request;
+        _search = "";
+        ResetChecked();
+        _focusSearch = true;
+        StateHasChanged();
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!_focusSearch || _request == null)
+            return;
+        _focusSearch = false;
+        try { await _searchInput.FocusAsync(preventScroll: true); }
+        catch (JSException) { }
+    }
+
+    private static string Label(MeitarFilterOption option) => option.Value.Length == 0 ? "(ריק)" : option.Value;
+
+    private void ResetChecked() =>
+        _checked = _request?.Selected != null
+            ? new HashSet<string>(_request.Selected)
+            : new HashSet<string>(_request?.Options.Select(o => o.Value) ?? []);
+
+    private void OnSearchChanged()
+    {
+        // Like Excel, search results start checked.
+        if (IsSearching)
+            _checked = new HashSet<string>(ShownOptions.Select(o => o.Value));
+        else
+            ResetChecked();
+    }
+
+    private void Toggle(string value, bool isChecked)
+    {
+        if (isChecked) _checked.Add(value);
+        else _checked.Remove(value);
+    }
+
+    private void ToggleAll(bool isChecked)
+    {
+        foreach (var option in ShownOptions)
+            Toggle(option.Value, isChecked);
+    }
+
+    private void OnKeyDown(KeyboardEventArgs e)
+    {
+        if (e.Key == "Escape")
+            Close();
+    }
+
+    private async Task OnSearchKeyDown(KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter")
+            await ApplyAsync();
+    }
+
+    private Task ApplyAsync()
+    {
+        if (_request == null)
+            return Task.CompletedTask;
+
+        var chosen = ShownOptions.Select(o => o.Value).Where(_checked.Contains).ToList();
+        if (chosen.Count == 0)
+            return Task.CompletedTask;
+
+        var everything = chosen.Count == _request.Options.Count;
+        return CommitAsync(everything ? null : chosen);
+    }
+
+    private async Task CommitAsync(IReadOnlyCollection<string>? values)
+    {
+        _request?.Apply(values);
+        _request = null;
+        await OnChanged.InvokeAsync();
+    }
+
+    private void Close() => _request = null;
+}
