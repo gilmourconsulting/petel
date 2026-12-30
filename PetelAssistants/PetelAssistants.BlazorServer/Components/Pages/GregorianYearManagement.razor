@@ -50,9 +50,9 @@
                 }
 
                 <p style="color: var(--text-muted); margin-bottom: 16px;">
-                    נטל הרשות @_summary.NetMunicipal.ToString("N0") ₪
-                    · הפרש שכר מול תקציב @_summary.Variance.ToString("N0") ₪
-                    · הכנסת מיתר @_summary.MeitarYtdTotal.ToString("N0") ₪
+                    נטל הרשות @_summary.NetMunicipal.ToDisplay("N0") ₪
+                    · הפרש שכר מול תקציב @_summary.Variance.ToDisplay("N0") ₪
+                    · הכנסת מיתר @_summary.MeitarYtdTotal.ToDisplay("N0") ₪
                 </p>
 
                 <div class="summary-grid year-hub-grid" style="margin-bottom: 0;">
@@ -70,7 +70,7 @@
                         <div class="summary-info">
                             <div class="summary-label">זכאויות</div>
                             <div class="summary-value">@_summary.EntitlementCount</div>
-                            <div class="summary-extra">@_summary.EntitlementAllocatedPercent.ToString("0.#")% מוקצה</div>
+                            <div class="summary-extra">@_summary.EntitlementAllocatedPercent.ToDisplay("0.#", "%") מוקצה</div>
                         </div>
                     </SecureButton>
 
@@ -78,8 +78,8 @@
                                   OnClick="NavigateToBudget" CssClass="summary-card summary-card-clickable year-hub-card" HideIfNoAccess="true">
                         <div class="summary-info">
                             <div class="summary-label">תקציב (₪)</div>
-                            <div class="summary-value">@_summary.BudgetTotal.ToString("N0")</div>
-                            <div class="summary-extra">@_summary.BudgetHours.ToString("N0") שעות · ינואר–דצמבר</div>
+                            <div class="summary-value">@_summary.BudgetTotal.ToDisplay("N0")</div>
+                            <div class="summary-extra">@_summary.BudgetHours.ToDisplay("N0") שעות · ינואר–דצמבר</div>
                         </div>
                     </SecureButton>
 
@@ -87,7 +87,7 @@
                                   OnClick="NavigateToSalaries" CssClass="summary-card summary-card-clickable year-hub-card" HideIfNoAccess="true">
                         <div class="summary-info">
                             <div class="summary-label">שכר השנה</div>
-                            <div class="summary-value">@_summary.SalaryYtdTotal.ToString("N0") ₪</div>
+                            <div class="summary-value">@_summary.SalaryYtdTotal.ToDisplay("N0") ₪</div>
                             <div class="summary-extra">@LastSalaryMonthLabel</div>
                         </div>
                     </SecureButton>
@@ -97,7 +97,7 @@
                         <div class="summary-info">
                             <div class="summary-label">מיתר</div>
                             <div class="summary-value">@_summary.MeitarMonthCount</div>
-                            <div class="summary-extra">@_summary.MeitarYtdTotal.ToString("N0") ₪ · @_summary.MeitarMonthCount חודשים</div>
+                            <div class="summary-extra">@_summary.MeitarYtdTotal.ToDisplay("N0") ₪ · @_summary.MeitarMonthCount חודשים</div>
                         </div>
                     </SecureButton>
                 </div>

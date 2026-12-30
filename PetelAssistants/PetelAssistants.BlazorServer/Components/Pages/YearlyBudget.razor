@@ -157,9 +157,9 @@
                                                     }
                                                     else
                                                     {
-                                                        <td>@detail.Fte.ToString("N2")</td>
-                                                        <td>@detail.Hours.ToString("N2")</td>
-                                                        <td>@detail.Amount.ToString("N2")</td>
+                                                        <td>@detail.Fte.ToDisplay("N2")</td>
+                                                        <td>@detail.Hours.ToDisplay("N2")</td>
+                                                        <td>@detail.Amount.ToDisplay("N2")</td>
                                                         <td>@(detail.Remarks ?? "—")</td>
                                                     }
                                                 </tr>
@@ -216,9 +216,9 @@
                                                             var sep = mi > 0 ? "month-separator" : null;
                                                             @if (cell != null)
                                                             {
-                                                                <td class="@sep" style="text-align: center; white-space: nowrap;" title="@(cell.Remarks ?? "")">@cell.Fte.ToString("N2")</td>
-                                                                <td style="text-align: center; white-space: nowrap;" title="@(cell.Remarks ?? "")">@cell.Hours.ToString("N2")</td>
-                                                                <td style="text-align: center; white-space: nowrap;" title="@(cell.Remarks ?? "")">@cell.Amount.ToString("N2")</td>
+                                                                <td class="@sep" style="text-align: center; white-space: nowrap;" title="@(cell.Remarks ?? "")">@cell.Fte.ToDisplay("N2")</td>
+                                                                <td style="text-align: center; white-space: nowrap;" title="@(cell.Remarks ?? "")">@cell.Hours.ToDisplay("N2")</td>
+                                                                <td style="text-align: center; white-space: nowrap;" title="@(cell.Remarks ?? "")">@cell.Amount.ToDisplay("N2")</td>
                                                             }
                                                             else
                                                             {
@@ -254,8 +254,8 @@
                     <p>
                         זכאויות שנבדקו: @_calculateResult.EntitlementCount |
                         חושבו בהצלחה: @_calculateResult.SuccessCount |
-                        שעות תקציב: @_calculateResult.TotalHours.ToString("N2") |
-                        סכום: @_calculateResult.TotalAmount.ToString("N2") ₪
+                        שעות תקציב: @_calculateResult.TotalHours.ToDisplay("N2") |
+                        סכום: @_calculateResult.TotalAmount.ToDisplay("N2") ₪
                     </p>
 
                     @if (_calculateResult.Failures.Count == 0)

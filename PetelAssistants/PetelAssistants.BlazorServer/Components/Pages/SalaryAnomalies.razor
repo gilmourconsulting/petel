@@ -103,8 +103,8 @@
                                             </td>
                                             <td>@item.NationalId</td>
                                             <td>@item.DepartmentId @(string.IsNullOrEmpty(item.DepartmentName) ? "" : $"({item.DepartmentName})")</td>
-                                            <td>@item.PositionPercentage.ToString("N2")</td>
-                                            <td>@item.TotalSalary.ToString("N2")</td>
+                                            <td>@item.PositionPercentage.ToDisplay("N2")</td>
+                                            <td>@item.TotalSalary.ToDisplay("N2")</td>
                                             <td>@(item.MatchedPersonName ?? "—")</td>
                                             <td>@(item.MappedAssistantTypeName ?? "—")</td>
                                             <td>@(item.AllocationAssistantTypeName ?? "—")</td>

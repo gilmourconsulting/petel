@@ -483,6 +483,8 @@ PetelAssistants.BlazorServer uses **pure Blazor Server** with `@rendermode Inter
 
 **Table Excel download:** every Assistants `data-table` is wrapped in `TableExcelExport` (same client-side pattern as ATH). See [core/blazor-patterns.md](../core/blazor-patterns.md) § Generic Client-Side Excel Export.
 
+**Negative numbers:** every displayed negative number is red with the minus on the left (`-1,234.00`). Render formatted numbers in markup with `ToDisplay` from `Components/Shared/NumberDisplay.cs` instead of `ToString`: `@amount.ToDisplay("N2")`, `@pct.ToDisplay("0.##", "%")`. Nulls render as `—`. Only negative values get `<span class="num-negative">` (styled in `wwwroot/css/ui-components.css`). Use `NumberDisplay.FromFormatted` for an already formatted number and `NumberDisplay.Plain` for a text alternative in a ternary. Inputs, `<option>` elements, and tooltips keep plain `ToString`.
+
 **Context button column:** the action column is 162px wide, and `.context-btn` / `.context-navigation-btn` text is 80% of `--font-size-medium`. A 36px chevron in `MainLayout` points right while the column is open and left while it is collapsed (**הסתר כפתורים** / **הצג כפתורים**); the choice is kept in `sessionStorage` for the browser session. Click-and-drag inside `.table-container` pans that table horizontally, and pans the table or the page vertically. Clicks on buttons, links, and inputs are unchanged.
 
 **Summary cards:** shared `.summary-card` width is `calc(190px * 2 / 3)` and `.summary-value` is `calc(1.4em * 0.85)`, the salaries card size. The Entitlements “לפי סוג סייעת” bar stays full width.

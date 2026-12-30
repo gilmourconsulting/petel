@@ -110,7 +110,7 @@
                     </div>
                     <div class="summary-card">
                         <div class="summary-info">
-                            <div class="summary-value">@AllocatedPercent.ToString("0.#")%</div>
+                            <div class="summary-value">@AllocatedPercent.ToDisplay("0.#", "%")</div>
                             <div class="summary-label">אחוז מוקצה (שעות)</div>
                             <div class="summary-extra">@ActiveItems.Count(i => i.AllocationStatus == "full") מלא · @ActiveItems.Count(i => i.AllocationStatus == "partial") חלקי · @ActiveItems.Count(i => i.AllocationStatus == "none") ללא</div>
                         </div>
@@ -130,7 +130,7 @@
                                         <div class="summary-type-col">
                                             <div class="summary-label">@type.TypeName</div>
                                             <div class="summary-value">@type.Count</div>
-                                            <div class="summary-extra">@type.AllocatedPercent.ToString("0.#")% מוקצה</div>
+                                            <div class="summary-extra">@type.AllocatedPercent.ToDisplay("0.#", "%") מוקצה</div>
                                         </div>
                                     }
                                 </div>
@@ -319,7 +319,7 @@
                                             <td>@FormatInstitutionDisplay(item)</td>
                                             <td>@item.AssistantTypeName</td>
                                             <td>@FormatHoursOrPosition(item)</td>
-                                            <td>@item.MinistryParticipationPct.ToString("0.##")%</td>
+                                            <td>@item.MinistryParticipationPct.ToDisplay("0.##", "%")</td>
                                             <td class="alloc-cell">
                                                 @if (item.AllocationStatus == "none")
                                                 {
@@ -487,7 +487,7 @@
                                                     <th></th>
                                                     <th></th>
                                                     <th></th>
-                                                    <th>@meitarDifferenceTotal.ToString("N2")</th>
+                                                    <th>@meitarDifferenceTotal.ToDisplay("N2")</th>
                                                 </tr>
                                                 <tr>
                                                     <th>תקופה</th>
@@ -509,9 +509,9 @@
                                                         <td>@(row.InstitutionCode ?? "—")</td>
                                                         <td>@(row.TopicCode ?? "—")</td>
                                                         <td>@(row.TopicDescription ?? "—")</td>
-                                                        <td>@(row.UnitCount?.ToString("0.##") ?? "—")</td>
-                                                        <td>@row.CalculatedAmount.ToString("N2")</td>
-                                                        <td>@(row.CalculatedDifference?.ToString("N2") ?? "—")</td>
+                                                        <td>@row.UnitCount.ToDisplay("0.##")</td>
+                                                        <td>@row.CalculatedAmount.ToDisplay("N2")</td>
+                                                        <td>@row.CalculatedDifference.ToDisplay("N2")</td>
                                                     </tr>
                                                 }
                                             </tbody>
@@ -534,8 +534,8 @@
                                                 <th></th>
                                                 <th></th>
                                                 <th></th>
-                                                <th>@shareRows.Sum(r => r.AllocatedHours).ToString("N2")</th>
-                                                <th>@shareRows.Sum(r => r.AllocatedAmount).ToString("N2")</th>
+                                                <th>@shareRows.Sum(r => r.AllocatedHours).ToDisplay("N2")</th>
+                                                <th>@shareRows.Sum(r => r.AllocatedAmount).ToDisplay("N2")</th>
                                                 </tr>
                                                 <tr>
                                                 <th>מקור</th>
@@ -559,11 +559,11 @@
                                                     <td>@(row.EffectiveDate?.ToString("dd/MM/yyyy") ?? "—")</td>
                                                     <td>@(row.TopicCode ?? "—")</td>
                                                     <td>@(row.TopicDescription ?? "—")</td>
-                                                    <td>@row.ShareHours.ToString("0.##")</td>
-                                                    <td>@row.ShareFte.ToString("N2")</td>
-                                                    <td>@row.ShareAmount.ToString("N2")</td>
-                                                    <td>@row.AllocatedHours.ToString("0.##")</td>
-                                                    <td>@row.AllocatedAmount.ToString("N2")</td>
+                                                    <td>@row.ShareHours.ToDisplay("0.##")</td>
+                                                    <td>@row.ShareFte.ToDisplay("N2")</td>
+                                                    <td>@row.ShareAmount.ToDisplay("N2")</td>
+                                                    <td>@row.AllocatedHours.ToDisplay("0.##")</td>
+                                                    <td>@row.AllocatedAmount.ToDisplay("N2")</td>
                                                     </tr>
                                                 }
                                             </tbody>
@@ -640,7 +640,7 @@
                             }
                             <div class="entitlement-detail">
                                 <span class="entitlement-detail-label">השתתפות משרד (%)</span>
-                                <span class="entitlement-detail-value">@_selectedEntitlement.MinistryParticipationPct.ToString("0.##")%</span>
+                                <span class="entitlement-detail-value">@_selectedEntitlement.MinistryParticipationPct.ToDisplay("0.##", "%")</span>
                             </div>
                             <div class="entitlement-detail">
                                 <span class="entitlement-detail-label">תאריך התחלה</span>
@@ -1970,14 +1970,14 @@
     private static decimal ToDisplayPercent(decimal? ratio)
         => ratio.HasValue ? Math.Round(ratio.Value * 100m, 2, MidpointRounding.AwayFromZero) : 0m;
 
-    private static string FormatPositionPercent(decimal? ratio)
-        => ratio.HasValue ? $"{ToDisplayPercent(ratio):0.##}%" : "—";
+    private static MarkupString FormatPositionPercent(decimal? ratio)
+        => ratio.HasValue ? ToDisplayPercent(ratio).ToDisplay("0.##", "%") : NumberDisplay.Plain("—");
 
-    private string FormatHoursOrPosition(EntitlementListItemDto item)
+    private MarkupString FormatHoursOrPosition(EntitlementListItemDto item)
     {
         if (IsPercentagePositionType(GetAssistantType(item.AssistantTypeId)?.PositionType))
-            return $"{FormatPositionPercent(item.PositionPercentage)} משרה";
-        return $"{item.Hours} {GetHoursUnitLabel(item.HoursUnit)}";
+            return FormatPositionPercent(item.PositionPercentage).WithLabel("משרה");
+        return NumberDisplay.FromFormatted($"{item.Hours}").WithLabel(GetHoursUnitLabel(item.HoursUnit));
     }
 
     private string DeriveFormHoursDisplay(AssistantTypeDto? type)

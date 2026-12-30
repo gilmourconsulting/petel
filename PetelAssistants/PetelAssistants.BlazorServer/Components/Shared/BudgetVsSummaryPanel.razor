@@ -507,7 +507,7 @@ else
                                                 <td>@item.DepartmentId</td>
                                                 <td>@(item.DepartmentName ?? "—")</td>
                                                 <td>@item.RowCount</td>
-                                                <td>@item.TotalSalary.ToString("N2")</td>
+                                                <td>@item.TotalSalary.ToDisplay("N2")</td>
                                             </tr>
                                         }
                                     </tbody>
@@ -541,7 +541,7 @@ else
                                                 <td>@(item.TopicCode ?? "—")</td>
                                                 <td>@(item.TopicDescription ?? "—")</td>
                                                 <td>@item.RowCount</td>
-                                                <td>@item.TotalAmount.ToString("N2")</td>
+                                                <td>@item.TotalAmount.ToDisplay("N2")</td>
                                             </tr>
                                         }
                                     </tbody>
@@ -1351,10 +1351,10 @@ else
 
     private void SetTableUnit(string unit) => _tableUnit = unit;
 
-    private static string FormatAmount(decimal value, int decimals = 2)
+    private static MarkupString FormatAmount(decimal value, int decimals = 2)
     {
         var abs = Math.Abs(value).ToString($"N{decimals}");
-        return value < 0 ? $"-{abs}" : abs;
+        return value < 0 ? NumberDisplay.FromFormatted($"-{abs}") : NumberDisplay.Plain(abs);
     }
 
     private static string DiffClass(decimal value) =>

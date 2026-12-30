@@ -134,8 +134,8 @@
                                             <tr class="@(salary.HasIdWarning ? "row-inactive" : "")">
                                                 <td>@salary.PeriodMonth.ToString("00")/@salary.PeriodYear</td>
                                                 <td>@(salary.DepartmentName ?? salary.DepartmentId)</td>
-                                                <td>@salary.PositionPercentage.ToString("0.##")%</td>
-                                                <td>@salary.TotalSalary.ToString("N2")</td>
+                                                <td>@salary.PositionPercentage.ToDisplay("0.##", "%")</td>
+                                                <td>@salary.TotalSalary.ToDisplay("N2")</td>
                                                 <td>@(salary.HasIdWarning ? "כן" : "לא")</td>
                                             </tr>
                                         }

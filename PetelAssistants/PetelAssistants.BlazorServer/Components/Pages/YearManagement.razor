@@ -66,7 +66,7 @@
                 <div style="color: var(--text-muted); font-size: 0.85em; padding-bottom: 8px;">
                     @if (_overrideHours.HasValue)
                     {
-                        <text>חריגה לרשות · ברירת מחדל לשנה @_sharedHours.ToString("0.##")</text>
+                        <text>חריגה לרשות · ברירת מחדל לשנה @_sharedHours.ToDisplay("0.##")</text>
                     }
                     else
                     {
@@ -111,7 +111,7 @@
                         <div class="summary-info">
                             <div class="summary-label">זכאויות</div>
                             <div class="summary-value">@_summary.EntitlementCount</div>
-                            <div class="summary-extra">@_summary.EntitlementAllocatedPercent.ToString("0.#")% מוקצה</div>
+                            <div class="summary-extra">@_summary.EntitlementAllocatedPercent.ToDisplay("0.#", "%") מוקצה</div>
                         </div>
                     </SecureButton>
 
@@ -119,11 +119,11 @@
                                   OnClick="NavigateToYearlyBudget" CssClass="summary-card summary-card-clickable year-hub-card" HideIfNoAccess="true">
                         <div class="summary-info">
                             <div class="summary-label">תקציב (₪)</div>
-                            <div class="summary-value">@(_summary.Budget != null ? _summary.Budget.TotalAmount.ToString("N0") : "—")</div>
+                            <div class="summary-value">@(_summary.Budget != null ? _summary.Budget.TotalAmount.ToDisplay("N0") : NumberDisplay.Plain("—"))</div>
                             <div class="summary-extra">
                                 @if (_summary.Budget != null)
                                 {
-                                    <text>@_summary.Budget.TotalHours.ToString("N0") שעות · גרסה @_summary.Budget.Version</text>
+                                    <text>@_summary.Budget.TotalHours.ToDisplay("N0") שעות · גרסה @_summary.Budget.Version</text>
                                 }
                                 else
                                 {
@@ -137,7 +137,7 @@
                                   OnClick="NavigateToSalaries" CssClass="summary-card summary-card-clickable year-hub-card" HideIfNoAccess="true">
                         <div class="summary-info">
                             <div class="summary-label">שכר השנה</div>
-                            <div class="summary-value">@_summary.SalaryYtdTotal.ToString("N0") ₪</div>
+                            <div class="summary-value">@_summary.SalaryYtdTotal.ToDisplay("N0") ₪</div>
                             <div class="summary-extra">@LastSalaryMonthLabel</div>
                         </div>
                     </SecureButton>
