@@ -41,7 +41,7 @@ Parallel ATH production stack. `ath.petel.site` is served from this stack. Assis
 | VPC | `petel-prod-vpc` `10.30.0.0/16` |
 | EC2 | `petel-prod-app` `t3.large` Amazon Linux 2023 |
 | RDS | `petel-prod-pg` PostgreSQL 16 `db.t4g.large` 128 GB, private, 7-day backups |
-| Ingress | Israeli CIDRs on ports 80 and 443, including Tel Aviv VPN exits used by Norton VPN Israel |
+| Ingress | Israeli CIDRs on port 443, same list as test ([israeli-cidrs.txt](../infra/aws/israeli-cidrs.txt)). Port 80 is open so Let's Encrypt renewal can complete |
 | Ops | SSM Session Manager (no SSH) |
 | Secrets | SSM `/petel/prod/*` |
 | Deploy bucket | `s3://petel-aws-deploy-<account>/prod/` |
@@ -65,3 +65,15 @@ ath  A  16.164.176.34
 ```
 meitar  A  16.164.176.34
 ```
+
+## Israeli allowlist
+
+Test and prod share [israeli-cidrs.txt](../infra/aws/israeli-cidrs.txt). It combines the original baseline, the archived Azure `petel-prod-blazor` allowlist (ipdeny IL ranges, mostly `/23` and wider), and commented additions for specific providers. Many smaller Israeli `/24` blocks are not included.
+
+```powershell
+.\infra\aws\Resolve-Aws-IpAccess.ps1 -IpAddress <ip>                       # read-only check
+.\infra\aws\Resolve-Aws-IpAccess.ps1 -Add -Cidr <range> -Note "<reason>"   # record and sync both
+.\infra\aws\Sync-Aws-Israeli-Cidrs.ps1 -DryRun
+```
+
+The sync script only adds rules. It fills `petel-<env>-sg-https` and then overflow groups `-2`, `-3`, and so on. The quota is 60 rules per group and 15 groups per instance, about 780 HTTPS rules on prod. The script stops before changing anything if a sync would exceed that. The setup scripts load only the first 60 ranges into a new group, so run the sync script afterwards.
