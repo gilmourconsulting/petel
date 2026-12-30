@@ -142,10 +142,13 @@ function New-CidrSg {
     $ruleCount = [int](aws ec2 describe-security-groups --region $Region --group-ids $sgId --query 'length(SecurityGroups[0].IpPermissions[].IpRanges[])' --output text)
     if ($ruleCount -lt 10) {
         $ErrorActionPreference = 'Continue'
-        foreach ($c in $cidrs) {
+        foreach ($c in ($cidrs | Select-Object -First 60)) {
             aws ec2 authorize-security-group-ingress --region $Region --group-id $sgId --protocol tcp --port $Port --cidr $c.Trim() 2>$null | Out-Null
         }
         $ErrorActionPreference = 'Stop'
+        if (@($cidrs).Count -gt 60) {
+            Write-Host "Loaded the first 60 of $(@($cidrs).Count) CIDRs into $SgName. Run .\infra\aws\Sync-Aws-Israeli-Cidrs.ps1 -Environment prod for the rest." -ForegroundColor Yellow
+        }
     }
     return $sgId
 }
