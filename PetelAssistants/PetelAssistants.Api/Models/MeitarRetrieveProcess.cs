@@ -73,10 +73,40 @@ namespace PetelAssistants.Api.Models
         [Column("cheshbonit_error")]
         public string? CheshbonitError { get; set; }
 
+        [Column("gy003_row_count")]
+        public int? Gy003RowCount { get; set; }
+
+        [Column("gy003_total_calculated_sum")]
+        public decimal? Gy003TotalCalculatedSum { get; set; }
+
+        [Column("gy003_error")]
+        public string? Gy003Error { get; set; }
+
+        [Column("gy019_row_count")]
+        public int? Gy019RowCount { get; set; }
+
+        [Column("gy019_total_calculated_sum")]
+        public decimal? Gy019TotalCalculatedSum { get; set; }
+
+        [Column("gy019_error")]
+        public string? Gy019Error { get; set; }
+
+        [Column("gy033_row_count")]
+        public int? Gy033RowCount { get; set; }
+
+        [Column("gy033_total_calculated_sum")]
+        public decimal? Gy033TotalCalculatedSum { get; set; }
+
+        [Column("gy033_error")]
+        public string? Gy033Error { get; set; }
+
         public virtual ICollection<MeitarMutavim> Rows { get; set; } = new List<MeitarMutavim>();
         public virtual ICollection<MeitarMucarim> MucarimRows { get; set; } = new List<MeitarMucarim>();
         public virtual ICollection<MeitarSharatim> SharatimRows { get; set; } = new List<MeitarSharatim>();
         public virtual ICollection<MeitarCheshbonit> CheshbonitRows { get; set; } = new List<MeitarCheshbonit>();
+        public virtual ICollection<MeitarGy003> Gy003Rows { get; set; } = new List<MeitarGy003>();
+        public virtual ICollection<MeitarGy019> Gy019Rows { get; set; } = new List<MeitarGy019>();
+        public virtual ICollection<MeitarGy033> Gy033Rows { get; set; } = new List<MeitarGy033>();
         public virtual ICollection<MeitarMonthSummary> Summaries { get; set; } = new List<MeitarMonthSummary>();
         public virtual ICollection<YearlyBudgetComparison> BudgetComparisons { get; set; } = new List<YearlyBudgetComparison>();
     }

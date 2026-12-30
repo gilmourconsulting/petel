@@ -438,6 +438,72 @@ namespace PetelAssistants.Api.Services
             return result;
         }
 
+        public Task<MeitarDataQueryResult> QueryGy003ForSymbolAndPeriodAsync(
+            string symbolCode,
+            int periodYear,
+            int periodMonth,
+            CancellationToken cancellationToken = default)
+            => QueryGyFileForSymbolAndPeriodAsync(
+                MeitarDataFileNames.Gy003, symbolCode, periodYear, periodMonth, cancellationToken);
+
+        public Task<MeitarDataQueryResult> QueryGy019ForSymbolAndPeriodAsync(
+            string symbolCode,
+            int periodYear,
+            int periodMonth,
+            CancellationToken cancellationToken = default)
+            => QueryGyFileForSymbolAndPeriodAsync(
+                MeitarDataFileNames.Gy019, symbolCode, periodYear, periodMonth, cancellationToken);
+
+        public Task<MeitarDataQueryResult> QueryGy033ForSymbolAndPeriodAsync(
+            string symbolCode,
+            int periodYear,
+            int periodMonth,
+            CancellationToken cancellationToken = default)
+            => QueryGyFileForSymbolAndPeriodAsync(
+                MeitarDataFileNames.Gy033, symbolCode, periodYear, periodMonth, cancellationToken);
+
+        /// <summary>
+        /// GY files are already topic-scoped (003 / 019 / 033), so retrieve uses symbol + periodList only.
+        /// </summary>
+        private async Task<MeitarDataQueryResult> QueryGyFileForSymbolAndPeriodAsync(
+            string fileName,
+            string symbolCode,
+            int periodYear,
+            int periodMonth,
+            CancellationToken cancellationToken)
+        {
+            if (string.IsNullOrWhiteSpace(symbolCode))
+                throw new InvalidOperationException("לא הוגדר קוד מוטב (symbol_code) לרשות הנוכחית.");
+
+            if (periodMonth < 1 || periodMonth > 12)
+                throw new InvalidOperationException("חודש לא תקין.");
+
+            var periodList = new List<string> { FormatCalcDateFilterValue(periodYear, periodMonth) };
+
+            _logger.LogInformation(
+                "{FileName} retrieve: Period={PeriodYear}/{PeriodMonth}, SymbolCode={SymbolCode}, PeriodList=[{PeriodList}]",
+                fileName, periodYear, periodMonth, symbolCode, string.Join(", ", periodList));
+
+            var result = await QueryAsync(new MeitarDataQueryRequest
+            {
+                SymbolList = new List<string> { symbolCode.Trim() },
+                FileName = fileName,
+                PeriodList = periodList
+            }, cancellationToken);
+
+            if (!result.Success)
+            {
+                _logger.LogWarning("{FileName} retrieve: query failed — {Message}", fileName, result.Message);
+                return result;
+            }
+
+            _logger.LogInformation(
+                "{FileName} retrieve: {RowCount} row(s) returned by Meitar for period {PeriodYear}/{PeriodMonth}",
+                fileName, result.Rows.Count, periodYear, periodMonth);
+
+            return result;
+        }
+
         private static string FormatCalcDateFilterValue(int periodYear, int periodMonth)
             => $"{periodMonth:D2}/{periodYear}";
 

@@ -170,7 +170,7 @@
             }
             else
             {
-                <div class="tabs-bar" style="display: flex; gap: 8px; margin-bottom: 16px;">
+                <div class="tabs-bar" style="display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 16px;">
                     <button type="button" class="btn @(_activeTab == DataTab.Mutavim ? "btn-primary" : "btn-secondary")"
                             @onclick='() => SetTab(DataTab.Mutavim)'>
                         מוטבים (MUTAVIM)
@@ -186,6 +186,18 @@
                     <button type="button" class="btn @(_activeTab == DataTab.Cheshbonit ? "btn-primary" : "btn-secondary")"
                             @onclick='() => SetTab(DataTab.Cheshbonit)'>
                         חשבונית (CHESHBONIT)
+                    </button>
+                    <button type="button" class="btn @(_activeTab == DataTab.Gy003 ? "btn-primary" : "btn-secondary")"
+                            @onclick='() => SetTab(DataTab.Gy003)'>
+                        GY003
+                    </button>
+                    <button type="button" class="btn @(_activeTab == DataTab.Gy019 ? "btn-primary" : "btn-secondary")"
+                            @onclick='() => SetTab(DataTab.Gy019)'>
+                        GY019
+                    </button>
+                    <button type="button" class="btn @(_activeTab == DataTab.Gy033 ? "btn-primary" : "btn-secondary")"
+                            @onclick='() => SetTab(DataTab.Gy033)'>
+                        GY033
                     </button>
                 </div>
 
@@ -627,7 +639,7 @@
 
                     }
                 }
-                else
+                else if (_activeTab == DataTab.Cheshbonit)
                 {
                     var cheshbonitRows = FilteredCheshbonitItems;
                     var cheshbonitPaidTotal = cheshbonitRows.Sum(i => i.PaidAmount ?? 0);
@@ -751,6 +763,360 @@
 
                     }
                 }
+                else if (_activeTab == DataTab.Gy003)
+                {
+                    var gy003Rows = FilteredGy003Items;
+                    var gy003CostTotal = gy003Rows.Sum(i => i.Cost ?? 0);
+                    var gy003CalculatedTotal = gy003Rows.Sum(i => i.CalculatedAmount);
+                    var gy003PreviousTotal = gy003Rows.Sum(i => i.PreviousCalculatedAmount ?? 0);
+                    var gy003DifferenceTotal = gy003Rows.Sum(i => i.CalculatedDifference ?? 0);
+                    var gy003ChildrenTotal = gy003Rows.Sum(i => i.ChildrenCount ?? 0);
+                    var gy003ParentTotal = gy003Rows.Sum(i => i.ParentParticipation ?? 0);
+                    var gy003AuthorityTotal = gy003Rows.Sum(i => i.AuthorityParticipation ?? 0);
+                    @if (_gy003Items.Count > 0)
+                    {
+                        <div class="summary-grid" style="margin-bottom: 16px;">
+                            <div class="summary-card">
+                                <div class="summary-info">
+                                    <div class="summary-value">@gy003Rows.Count</div>
+                                    <div class="summary-label">סה"כ רשומות</div>
+                                </div>
+                            </div>
+                            <div class="summary-card">
+                                <div class="summary-info">
+                                    <div class="summary-value">@gy003CalculatedTotal.ToString("N2")</div>
+                                    <div class="summary-label">סה"כ סכום מחושב</div>
+                                </div>
+                            </div>
+                            <div class="summary-card">
+                                <div class="summary-info">
+                                    <div class="summary-value">@gy003DifferenceTotal.ToString("N2")</div>
+                                    <div class="summary-label">סה"כ הפרש מחושב</div>
+                                </div>
+                            </div>
+                        </div>
+                    }
+
+                    @if (_gy003Items.Count > 0)
+                    {
+                        <div style="margin-bottom: 12px; color: var(--text-muted); font-size: 0.9em;">
+                            מציג @gy003Rows.Count מתוך @_gy003Items.Count רשומות
+                        </div>
+                    }
+
+                    @if (gy003Rows.Count == 0)
+                    {
+                        <div class="no-data-message">לא נמצאו נתוני GY003 לתקופה זו</div>
+                    }
+                    else
+                    {
+                        <TableExcelExport>
+                            <div class="table-container">
+                                <table class="data-table">
+                                    <thead>
+                                        <tr class="column-totals">
+                                            <th></th><th></th><th></th><th></th><th></th><th></th><th></th><th></th>
+                                            <th>@gy003ChildrenTotal.ToString("0.##")</th>
+                                            <th>@gy003CostTotal.ToString("N2")</th>
+                                            <th></th><th></th>
+                                            <th>@gy003ParentTotal.ToString("N2")</th>
+                                            <th>@gy003AuthorityTotal.ToString("N2")</th>
+                                            <th></th><th></th><th></th><th></th><th></th><th></th><th></th><th></th>
+                                            <th>@gy003CalculatedTotal.ToString("N2")</th>
+                                            <th>@gy003PreviousTotal.ToString("N2")</th>
+                                            <th>@gy003DifferenceTotal.ToString("N2")</th>
+                                        </tr>
+                                        <tr>
+                                            <th>סמל מוטב</th>
+                                            <th @onclick='() => SortGy003Table("CalcDate")' style="cursor:pointer">חודש חישוב @GetSortArrow("CalcDate", _gy003SortColumn, _gy003SortAscending)</th>
+                                            <th>סמל ישוב</th>
+                                            <th>קוד חישוב</th>
+                                            <th>זכאות למענק</th>
+                                            <th @onclick='() => SortGy003Table("EffectiveDate")' style="cursor:pointer">חודש תחולה @GetSortArrow("EffectiveDate", _gy003SortColumn, _gy003SortAscending)</th>
+                                            <th @onclick='() => SortGy003Table("TopicCode")' style="cursor:pointer">קוד נושא @GetSortArrow("TopicCode", _gy003SortColumn, _gy003SortAscending)</th>
+                                            <th>תאור תת נושא</th>
+                                            <th>מספר ילדים</th>
+                                            <th @onclick='() => SortGy003Table("Cost")' style="cursor:pointer">עלות @GetSortArrow("Cost", _gy003SortColumn, _gy003SortAscending)</th>
+                                            <th>אחוז</th>
+                                            <th>אחוז הנחה</th>
+                                            <th>השתתפות הורים</th>
+                                            <th>השתתפות רשות</th>
+                                            <th>סך משרות</th>
+                                            <th>אחוז משרות אופק</th>
+                                            <th>אחוז משרות לא אופק</th>
+                                            <th>ותק אופק</th>
+                                            <th>ותק לא אופק</th>
+                                            <th>פרופיל ימי החלמה</th>
+                                            <th>שעות גיל</th>
+                                            <th>דרגה</th>
+                                            <th @onclick='() => SortGy003Table("CalculatedAmount")' style="cursor:pointer">סכום מחושב @GetSortArrow("CalculatedAmount", _gy003SortColumn, _gy003SortAscending)</th>
+                                            <th @onclick='() => SortGy003Table("PreviousCalculatedAmount")' style="cursor:pointer">סכום מחושב קודם @GetSortArrow("PreviousCalculatedAmount", _gy003SortColumn, _gy003SortAscending)</th>
+                                            <th @onclick='() => SortGy003Table("CalculatedDifference")' style="cursor:pointer">הפרש מחושב @GetSortArrow("CalculatedDifference", _gy003SortColumn, _gy003SortAscending)</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        @foreach (var item in gy003Rows)
+                                        {
+                                            <tr>
+                                                <td>@item.BeneficiaryCode</td>
+                                                <td>@item.CalcDate.ToString("dd/MM/yyyy")</td>
+                                                <td>@(item.SettlementCode ?? "—")</td>
+                                                <td>@(item.CalcCode ?? "—")</td>
+                                                <td>@(item.GrantEligibility ?? "—")</td>
+                                                <td>@(item.EffectiveDate?.ToString("dd/MM/yyyy") ?? "—")</td>
+                                                <td>@(item.TopicCode ?? "—")</td>
+                                                <td>@(item.SubtopicDescription ?? "—")</td>
+                                                <td>@(item.ChildrenCount?.ToString("0.##") ?? "—")</td>
+                                                <td>@(item.Cost?.ToString("N2") ?? "—")</td>
+                                                <td>@(item.Percent?.ToString("0.##") ?? "—")</td>
+                                                <td>@(item.DiscountPercent?.ToString("0.##") ?? "—")</td>
+                                                <td>@(item.ParentParticipation?.ToString("N2") ?? "—")</td>
+                                                <td>@(item.AuthorityParticipation?.ToString("N2") ?? "—")</td>
+                                                <td>@(item.TotalPositions?.ToString("0.##") ?? "—")</td>
+                                                <td>@(item.PositionsPercentOfek?.ToString("0.##") ?? "—")</td>
+                                                <td>@(item.PositionsPercentNonOfek?.ToString("0.##") ?? "—")</td>
+                                                <td>@(item.OfekSeniority?.ToString("0.##") ?? "—")</td>
+                                                <td>@(item.NonOfekSeniority?.ToString("0.##") ?? "—")</td>
+                                                <td>@(item.RecoveryDaysProfile ?? "—")</td>
+                                                <td>@(item.AgeHours?.ToString("0.##") ?? "—")</td>
+                                                <td>@(string.IsNullOrWhiteSpace(item.Rank) ? "—" : item.Rank)</td>
+                                                <td>@item.CalculatedAmount.ToString("N2")</td>
+                                                <td>@(item.PreviousCalculatedAmount?.ToString("N2") ?? "—")</td>
+                                                <td>@(item.CalculatedDifference?.ToString("N2") ?? "—")</td>
+                                            </tr>
+                                        }
+                                    </tbody>
+                                </table>
+                            </div></TableExcelExport>
+                    }
+                }
+                else if (_activeTab == DataTab.Gy019)
+                {
+                    var gy019Rows = FilteredGy019Items;
+                    var gy019CostTotal = gy019Rows.Sum(i => i.Cost ?? 0);
+                    var gy019CalculatedTotal = gy019Rows.Sum(i => i.CalculatedAmount);
+                    var gy019PreviousTotal = gy019Rows.Sum(i => i.PreviousCalculatedAmount ?? 0);
+                    var gy019DifferenceTotal = gy019Rows.Sum(i => i.CalculatedDifference ?? 0);
+                    var gy019DeviationTotal = gy019Rows.Sum(i => i.DeviationChildren ?? 0);
+                    var gy019MandatoryChildrenTotal = gy019Rows.Sum(i => i.MandatoryChildrenCount ?? 0);
+                    var gy019MandatoryPositionsTotal = gy019Rows.Sum(i => i.MandatoryKindergartenPositions ?? 0);
+                    @if (_gy019Items.Count > 0)
+                    {
+                        <div class="summary-grid" style="margin-bottom: 16px;">
+                            <div class="summary-card">
+                                <div class="summary-info">
+                                    <div class="summary-value">@gy019Rows.Count</div>
+                                    <div class="summary-label">סה"כ רשומות</div>
+                                </div>
+                            </div>
+                            <div class="summary-card">
+                                <div class="summary-info">
+                                    <div class="summary-value">@gy019CalculatedTotal.ToString("N2")</div>
+                                    <div class="summary-label">סה"כ סכום מחושב</div>
+                                </div>
+                            </div>
+                            <div class="summary-card">
+                                <div class="summary-info">
+                                    <div class="summary-value">@gy019DifferenceTotal.ToString("N2")</div>
+                                    <div class="summary-label">סה"כ הפרש מחושב</div>
+                                </div>
+                            </div>
+                        </div>
+                    }
+
+                    @if (_gy019Items.Count > 0)
+                    {
+                        <div style="margin-bottom: 12px; color: var(--text-muted); font-size: 0.9em;">
+                            מציג @gy019Rows.Count מתוך @_gy019Items.Count רשומות
+                        </div>
+                    }
+
+                    @if (gy019Rows.Count == 0)
+                    {
+                        <div class="no-data-message">לא נמצאו נתוני GY019 לתקופה זו</div>
+                    }
+                    else
+                    {
+                        <TableExcelExport>
+                            <div class="table-container">
+                                <table class="data-table">
+                                    <thead>
+                                        <tr class="column-totals">
+                                            <th></th><th></th><th></th><th></th><th></th><th></th><th></th><th></th>
+                                            <th>@gy019DeviationTotal.ToString("0.##")</th>
+                                            <th>@gy019MandatoryChildrenTotal.ToString("0.##")</th>
+                                            <th>@gy019MandatoryPositionsTotal.ToString("0.##")</th>
+                                            <th>@gy019CostTotal.ToString("N2")</th>
+                                            <th>@gy019CalculatedTotal.ToString("N2")</th>
+                                            <th>@gy019PreviousTotal.ToString("N2")</th>
+                                            <th>@gy019DifferenceTotal.ToString("N2")</th>
+                                        </tr>
+                                        <tr>
+                                            <th>סמל מוטב</th>
+                                            <th @onclick='() => SortGy019Table("CalcDate")' style="cursor:pointer">חודש חישוב @GetSortArrow("CalcDate", _gy019SortColumn, _gy019SortAscending)</th>
+                                            <th>סמל ישוב</th>
+                                            <th>קוד חישוב</th>
+                                            <th>זכאות למענק</th>
+                                            <th @onclick='() => SortGy019Table("EffectiveDate")' style="cursor:pointer">חודש תחולה @GetSortArrow("EffectiveDate", _gy019SortColumn, _gy019SortAscending)</th>
+                                            <th @onclick='() => SortGy019Table("TopicCode")' style="cursor:pointer">קוד נושא @GetSortArrow("TopicCode", _gy019SortColumn, _gy019SortAscending)</th>
+                                            <th>תאור תת נושא</th>
+                                            <th>ילדי סטיה</th>
+                                            <th>מספר ילדי חובה</th>
+                                            <th>מספר משרות בגני חובה</th>
+                                            <th @onclick='() => SortGy019Table("Cost")' style="cursor:pointer">עלות @GetSortArrow("Cost", _gy019SortColumn, _gy019SortAscending)</th>
+                                            <th @onclick='() => SortGy019Table("CalculatedAmount")' style="cursor:pointer">סכום מחושב @GetSortArrow("CalculatedAmount", _gy019SortColumn, _gy019SortAscending)</th>
+                                            <th @onclick='() => SortGy019Table("PreviousCalculatedAmount")' style="cursor:pointer">סכום מחושב קודם @GetSortArrow("PreviousCalculatedAmount", _gy019SortColumn, _gy019SortAscending)</th>
+                                            <th @onclick='() => SortGy019Table("CalculatedDifference")' style="cursor:pointer">הפרש מחושב @GetSortArrow("CalculatedDifference", _gy019SortColumn, _gy019SortAscending)</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        @foreach (var item in gy019Rows)
+                                        {
+                                            <tr>
+                                                <td>@item.BeneficiaryCode</td>
+                                                <td>@item.CalcDate.ToString("dd/MM/yyyy")</td>
+                                                <td>@(item.SettlementCode ?? "—")</td>
+                                                <td>@(item.CalcCode ?? "—")</td>
+                                                <td>@(item.GrantEligibility ?? "—")</td>
+                                                <td>@(item.EffectiveDate?.ToString("dd/MM/yyyy") ?? "—")</td>
+                                                <td>@(item.TopicCode ?? "—")</td>
+                                                <td>@(item.SubtopicDescription ?? "—")</td>
+                                                <td>@(item.DeviationChildren?.ToString("0.##") ?? "—")</td>
+                                                <td>@(item.MandatoryChildrenCount?.ToString("0.##") ?? "—")</td>
+                                                <td>@(item.MandatoryKindergartenPositions?.ToString("0.##") ?? "—")</td>
+                                                <td>@(item.Cost?.ToString("N2") ?? "—")</td>
+                                                <td>@item.CalculatedAmount.ToString("N2")</td>
+                                                <td>@(item.PreviousCalculatedAmount?.ToString("N2") ?? "—")</td>
+                                                <td>@(item.CalculatedDifference?.ToString("N2") ?? "—")</td>
+                                            </tr>
+                                        }
+                                    </tbody>
+                                </table>
+                            </div></TableExcelExport>
+                    }
+                }
+                else
+                {
+                    var gy033Rows = FilteredGy033Items;
+                    var gy033CostTotal = gy033Rows.Sum(i => i.Cost ?? 0);
+                    var gy033CalculatedTotal = gy033Rows.Sum(i => i.CalculatedAmount);
+                    var gy033PreviousTotal = gy033Rows.Sum(i => i.PreviousCalculatedAmount ?? 0);
+                    var gy033DifferenceTotal = gy033Rows.Sum(i => i.CalculatedDifference ?? 0);
+                    var gy033ReportedTotal = gy033Rows.Sum(i => i.ReportedPositions ?? 0);
+                    var gy033TeachersTotal = gy033Rows.Sum(i => i.KindergartenTeachersCount ?? 0);
+                    var gy033PriorityTotal = gy033Rows.Sum(i => i.TotalPriorityTeachers ?? 0);
+                    @if (_gy033Items.Count > 0)
+                    {
+                        <div class="summary-grid" style="margin-bottom: 16px;">
+                            <div class="summary-card">
+                                <div class="summary-info">
+                                    <div class="summary-value">@gy033Rows.Count</div>
+                                    <div class="summary-label">סה"כ רשומות</div>
+                                </div>
+                            </div>
+                            <div class="summary-card">
+                                <div class="summary-info">
+                                    <div class="summary-value">@gy033CalculatedTotal.ToString("N2")</div>
+                                    <div class="summary-label">סה"כ סכום מחושב</div>
+                                </div>
+                            </div>
+                            <div class="summary-card">
+                                <div class="summary-info">
+                                    <div class="summary-value">@gy033DifferenceTotal.ToString("N2")</div>
+                                    <div class="summary-label">סה"כ הפרש מחושב</div>
+                                </div>
+                            </div>
+                        </div>
+                    }
+
+                    @if (_gy033Items.Count > 0)
+                    {
+                        <div style="margin-bottom: 12px; color: var(--text-muted); font-size: 0.9em;">
+                            מציג @gy033Rows.Count מתוך @_gy033Items.Count רשומות
+                        </div>
+                    }
+
+                    @if (gy033Rows.Count == 0)
+                    {
+                        <div class="no-data-message">לא נמצאו נתוני GY033 לתקופה זו</div>
+                    }
+                    else
+                    {
+                        <TableExcelExport>
+                            <div class="table-container">
+                                <table class="data-table">
+                                    <thead>
+                                        <tr class="column-totals">
+                                            <th></th><th></th><th></th><th></th><th></th><th></th><th></th><th></th>
+                                            <th>@gy033ReportedTotal.ToString("0.##")</th>
+                                            <th>@gy033TeachersTotal.ToString("0.##")</th>
+                                            <th>@gy033PriorityTotal.ToString("0.##")</th>
+                                            <th>@gy033CostTotal.ToString("N2")</th>
+                                            <th></th><th></th><th></th><th></th><th></th><th></th><th></th><th></th>
+                                            <th>@gy033CalculatedTotal.ToString("N2")</th>
+                                            <th>@gy033PreviousTotal.ToString("N2")</th>
+                                            <th>@gy033DifferenceTotal.ToString("N2")</th>
+                                        </tr>
+                                        <tr>
+                                            <th>סמל מוטב</th>
+                                            <th @onclick='() => SortGy033Table("CalcDate")' style="cursor:pointer">חודש חישוב @GetSortArrow("CalcDate", _gy033SortColumn, _gy033SortAscending)</th>
+                                            <th>סמל ישוב</th>
+                                            <th>קוד חישוב</th>
+                                            <th>זכאות למענק</th>
+                                            <th @onclick='() => SortGy033Table("EffectiveDate")' style="cursor:pointer">חודש תחולה @GetSortArrow("EffectiveDate", _gy033SortColumn, _gy033SortAscending)</th>
+                                            <th @onclick='() => SortGy033Table("TopicCode")' style="cursor:pointer">קוד נושא @GetSortArrow("TopicCode", _gy033SortColumn, _gy033SortAscending)</th>
+                                            <th>תאור תת נושא</th>
+                                            <th>מספר משרות מדווחות</th>
+                                            <th>מספר גננות בגני חובה</th>
+                                            <th>סה'כ גננותעדיפות</th>
+                                            <th @onclick='() => SortGy033Table("Cost")' style="cursor:pointer">עלות @GetSortArrow("Cost", _gy033SortColumn, _gy033SortAscending)</th>
+                                            <th>סך משרות</th>
+                                            <th>אחוז משרות אופק</th>
+                                            <th>אחוז משרות לא אופק</th>
+                                            <th>ותק אופק</th>
+                                            <th>ותק לא אופק</th>
+                                            <th>פרופיל ימי החלמה</th>
+                                            <th>שעות גיל</th>
+                                            <th>דרגה</th>
+                                            <th @onclick='() => SortGy033Table("CalculatedAmount")' style="cursor:pointer">סכום מחושב @GetSortArrow("CalculatedAmount", _gy033SortColumn, _gy033SortAscending)</th>
+                                            <th @onclick='() => SortGy033Table("PreviousCalculatedAmount")' style="cursor:pointer">סכום מחושב קודם @GetSortArrow("PreviousCalculatedAmount", _gy033SortColumn, _gy033SortAscending)</th>
+                                            <th @onclick='() => SortGy033Table("CalculatedDifference")' style="cursor:pointer">הפרש מחושב @GetSortArrow("CalculatedDifference", _gy033SortColumn, _gy033SortAscending)</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        @foreach (var item in gy033Rows)
+                                        {
+                                            <tr>
+                                                <td>@item.BeneficiaryCode</td>
+                                                <td>@item.CalcDate.ToString("dd/MM/yyyy")</td>
+                                                <td>@(item.SettlementCode ?? "—")</td>
+                                                <td>@(item.CalcCode ?? "—")</td>
+                                                <td>@(item.GrantEligibility ?? "—")</td>
+                                                <td>@(item.EffectiveDate?.ToString("dd/MM/yyyy") ?? "—")</td>
+                                                <td>@(item.TopicCode ?? "—")</td>
+                                                <td>@(item.SubtopicDescription ?? "—")</td>
+                                                <td>@(item.ReportedPositions?.ToString("0.##") ?? "—")</td>
+                                                <td>@(item.KindergartenTeachersCount?.ToString("0.##") ?? "—")</td>
+                                                <td>@(item.TotalPriorityTeachers?.ToString("0.##") ?? "—")</td>
+                                                <td>@(item.Cost?.ToString("N2") ?? "—")</td>
+                                                <td>@(item.TotalPositions?.ToString("0.##") ?? "—")</td>
+                                                <td>@(item.PositionsPercentOfek?.ToString("0.##") ?? "—")</td>
+                                                <td>@(item.PositionsPercentNonOfek?.ToString("0.##") ?? "—")</td>
+                                                <td>@(item.OfekSeniority?.ToString("0.##") ?? "—")</td>
+                                                <td>@(item.NonOfekSeniority?.ToString("0.##") ?? "—")</td>
+                                                <td>@(item.RecoveryDaysProfile ?? "—")</td>
+                                                <td>@(item.AgeHours?.ToString("0.##") ?? "—")</td>
+                                                <td>@(string.IsNullOrWhiteSpace(item.Rank) ? "—" : item.Rank)</td>
+                                                <td>@item.CalculatedAmount.ToString("N2")</td>
+                                                <td>@(item.PreviousCalculatedAmount?.ToString("N2") ?? "—")</td>
+                                                <td>@(item.CalculatedDifference?.ToString("N2") ?? "—")</td>
+                                            </tr>
+                                        }
+                                    </tbody>
+                                </table>
+                            </div></TableExcelExport>
+                    }
+                }
             }
         </div>
     </div>
@@ -816,7 +1182,10 @@
         Mutavim,
         Mucarim,
         Sharatim,
-        Cheshbonit
+        Cheshbonit,
+        Gy003,
+        Gy019,
+        Gy033
     }
 
     private DataTab _activeTab = DataTab.Mutavim;
@@ -825,6 +1194,9 @@
     private List<MeitarMucarimListItemDto> _mucarimItems = new();
     private List<MeitarSharatimListItemDto> _sharatimItems = new();
     private List<MeitarCheshbonitListItemDto> _cheshbonitItems = new();
+    private List<MeitarGy003ListItemDto> _gy003Items = new();
+    private List<MeitarGy019ListItemDto> _gy019Items = new();
+    private List<MeitarGy033ListItemDto> _gy033Items = new();
     private bool _isLoading = true;
     private int? _returnYearId;
     private int? _returnGregorianYear;
@@ -864,6 +1236,15 @@
 
     private string _cheshbonitSortColumn = "CalcDate";
     private bool _cheshbonitSortAscending = true;
+
+    private string _gy003SortColumn = "CalcDate";
+    private bool _gy003SortAscending = true;
+
+    private string _gy019SortColumn = "CalcDate";
+    private bool _gy019SortAscending = true;
+
+    private string _gy033SortColumn = "CalcDate";
+    private bool _gy033SortAscending = true;
 
     private static readonly string[] MonthNames =
     {
@@ -1087,6 +1468,77 @@
         }
     }
 
+    private List<MeitarGy003ListItemDto> FilteredGy003Items =>
+        SortGyRows(FilterGyRows(_gy003Items, i => i.TopicCode, i => i.SubtopicDescription, i => i.SettlementCode, i => i.CalcCode),
+            _gy003SortColumn, _gy003SortAscending,
+            i => i.CalcDate, i => i.EffectiveDate, i => i.TopicCode, i => i.Cost, i => i.CalculatedAmount, i => i.PreviousCalculatedAmount, i => i.CalculatedDifference);
+
+    private List<MeitarGy019ListItemDto> FilteredGy019Items =>
+        SortGyRows(FilterGyRows(_gy019Items, i => i.TopicCode, i => i.SubtopicDescription, i => i.SettlementCode, i => i.CalcCode),
+            _gy019SortColumn, _gy019SortAscending,
+            i => i.CalcDate, i => i.EffectiveDate, i => i.TopicCode, i => i.Cost, i => i.CalculatedAmount, i => i.PreviousCalculatedAmount, i => i.CalculatedDifference);
+
+    private List<MeitarGy033ListItemDto> FilteredGy033Items =>
+        SortGyRows(FilterGyRows(_gy033Items, i => i.TopicCode, i => i.SubtopicDescription, i => i.SettlementCode, i => i.CalcCode),
+            _gy033SortColumn, _gy033SortAscending,
+            i => i.CalcDate, i => i.EffectiveDate, i => i.TopicCode, i => i.Cost, i => i.CalculatedAmount, i => i.PreviousCalculatedAmount, i => i.CalculatedDifference);
+
+    private IEnumerable<T> FilterGyRows<T>(
+        IEnumerable<T> source,
+        Func<T, string?> topicCode,
+        Func<T, string?> subtopic,
+        Func<T, string?> settlementCode,
+        Func<T, string?> calcCode)
+    {
+        if (string.IsNullOrWhiteSpace(_filterTopic))
+            return source;
+
+        var term = _filterTopic.Trim();
+        return source.Where(i =>
+            ContainsTerm(topicCode(i), term) ||
+            ContainsTerm(subtopic(i), term) ||
+            ContainsTerm(settlementCode(i), term) ||
+            ContainsTerm(calcCode(i), term));
+    }
+
+    private static bool ContainsTerm(string? value, string term) =>
+        !string.IsNullOrEmpty(value) && value.Contains(term, StringComparison.OrdinalIgnoreCase);
+
+    private static List<T> SortGyRows<T>(
+        IEnumerable<T> source,
+        string sortColumn,
+        bool ascending,
+        Func<T, DateOnly> calcDate,
+        Func<T, DateOnly?> effectiveDate,
+        Func<T, string?> topicCode,
+        Func<T, decimal?> cost,
+        Func<T, decimal> calculatedAmount,
+        Func<T, decimal?> previousCalculatedAmount,
+        Func<T, decimal?> calculatedDifference)
+    {
+        IEnumerable<T> query = sortColumn switch
+        {
+            "CalcDate" => ascending ? source.OrderBy(calcDate) : source.OrderByDescending(calcDate),
+            "EffectiveDate" => ascending
+                ? source.OrderBy(i => effectiveDate(i) ?? DateOnly.MinValue)
+                : source.OrderByDescending(i => effectiveDate(i) ?? DateOnly.MinValue),
+            "TopicCode" => ascending
+                ? source.OrderBy(i => topicCode(i) ?? "")
+                : source.OrderByDescending(i => topicCode(i) ?? ""),
+            "Cost" => ascending ? source.OrderBy(i => cost(i) ?? 0) : source.OrderByDescending(i => cost(i) ?? 0),
+            "CalculatedAmount" => ascending ? source.OrderBy(calculatedAmount) : source.OrderByDescending(calculatedAmount),
+            "PreviousCalculatedAmount" => ascending
+                ? source.OrderBy(i => previousCalculatedAmount(i) ?? 0)
+                : source.OrderByDescending(i => previousCalculatedAmount(i) ?? 0),
+            "CalculatedDifference" => ascending
+                ? source.OrderBy(i => calculatedDifference(i) ?? 0)
+                : source.OrderByDescending(i => calculatedDifference(i) ?? 0),
+            _ => source
+        };
+
+        return query.ToList();
+    }
+
     protected override async Task OnPageInitializedAsync()
     {
         _returnYearId = FromYear;
@@ -1303,6 +1755,42 @@
         {
             Console.WriteLine($"Error loading meitar cheshbonit data: {ex.Message}");
             _cheshbonitItems = new();
+        }
+
+        try
+        {
+            var gy003Response = await ApiService.GetAsync<ApiResponse<List<MeitarGy003ListItemDto>>>(
+                $"meitardata/gy003?year={_filterYear}&month={_filterMonth}&dateField={_dateField}");
+            _gy003Items = gy003Response?.Data ?? new();
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error loading meitar GY003 data: {ex.Message}");
+            _gy003Items = new();
+        }
+
+        try
+        {
+            var gy019Response = await ApiService.GetAsync<ApiResponse<List<MeitarGy019ListItemDto>>>(
+                $"meitardata/gy019?year={_filterYear}&month={_filterMonth}&dateField={_dateField}");
+            _gy019Items = gy019Response?.Data ?? new();
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error loading meitar GY019 data: {ex.Message}");
+            _gy019Items = new();
+        }
+
+        try
+        {
+            var gy033Response = await ApiService.GetAsync<ApiResponse<List<MeitarGy033ListItemDto>>>(
+                $"meitardata/gy033?year={_filterYear}&month={_filterMonth}&dateField={_dateField}");
+            _gy033Items = gy033Response?.Data ?? new();
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error loading meitar GY033 data: {ex.Message}");
+            _gy033Items = new();
         }
         finally
         {
@@ -1558,6 +2046,39 @@
         {
             _cheshbonitSortColumn = column;
             _cheshbonitSortAscending = true;
+        }
+    }
+
+    private void SortGy003Table(string column)
+    {
+        if (_gy003SortColumn == column)
+            _gy003SortAscending = !_gy003SortAscending;
+        else
+        {
+            _gy003SortColumn = column;
+            _gy003SortAscending = true;
+        }
+    }
+
+    private void SortGy019Table(string column)
+    {
+        if (_gy019SortColumn == column)
+            _gy019SortAscending = !_gy019SortAscending;
+        else
+        {
+            _gy019SortColumn = column;
+            _gy019SortAscending = true;
+        }
+    }
+
+    private void SortGy033Table(string column)
+    {
+        if (_gy033SortColumn == column)
+            _gy033SortAscending = !_gy033SortAscending;
+        else
+        {
+            _gy033SortColumn = column;
+            _gy033SortAscending = true;
         }
     }
 

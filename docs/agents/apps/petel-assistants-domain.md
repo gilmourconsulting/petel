@@ -449,20 +449,23 @@ Ministry budget data is queried from **PetelMeitar** via `MeitarDataService` (`I
 
 SQL migration: `PetelAssistants/SQL/add-meitar-data-integration.sql`. API reference: `PetelAssistants/docs/ApiReference.md`.
 
-### MUTAVIM + MUCARIM + SHARATIM + CHESHBONIT retrieve (period pull into Assistants)
+### MUTAVIM + MUCARIM + SHARATIM + CHESHBONIT + GY retrieve (period pull into Assistants)
 
-Manual retrieve from Main Dashboard / Year Management context buttons (`MeitarRetrieveModal` → `MeitarDataController`). One retrieve action pulls MUTAVIM (required) plus MUCARIM / SHARATIM / CHESHBONIT (best-effort) for the period into the same `meitar_retrieve_processes` row. SQL: `PetelAssistants/SQL/add-meitar-mutavim-retrieve.sql`, `PetelAssistants/SQL/add-meitar-mucarim-retrieve.sql`, `PetelAssistants/SQL/add-meitar-sharatim-retrieve.sql`, `PetelAssistants/SQL/add-meitar-cheshbonit-retrieve.sql`.
+Manual retrieve from Main Dashboard / Year Management context buttons (`MeitarRetrieveModal` → `MeitarDataController`). One retrieve action pulls MUTAVIM (required) plus MUCARIM / SHARATIM / CHESHBONIT / GY003 / GY019 / GY033 (best-effort) for the period into the same `meitar_retrieve_processes` row. SQL: `PetelAssistants/SQL/add-meitar-mutavim-retrieve.sql`, `PetelAssistants/SQL/add-meitar-mucarim-retrieve.sql`, `PetelAssistants/SQL/add-meitar-sharatim-retrieve.sql`, `PetelAssistants/SQL/add-meitar-cheshbonit-retrieve.sql`, `PetelAssistants/SQL/add-meitar-gy-retrieve.sql`.
 
 | Endpoint | Purpose |
 |---|---|
 | `GET api/meitardata/period-exists?year=&month=` | Whether MUTAVIM rows already exist for the current entity + period |
-| `POST api/meitardata/retrieve` | Pull MUTAVIM (required) + MUCARIM / SHARATIM / CHESHBONIT (best-effort) for the authority’s `symbol_code` and a single period; body: `{ periodYear, periodMonth, replaceExisting }` |
+| `POST api/meitardata/retrieve` | Pull MUTAVIM (required) + MUCARIM / SHARATIM / CHESHBONIT / GY003 / GY019 / GY033 (best-effort) for the authority’s `symbol_code` and a single period; body: `{ periodYear, periodMonth, replaceExisting }` |
 | `GET api/meitardata/period-exists-range?fromYear=&fromMonth=&toYear=&toMonth=` | Per-period existence + row counts for every period in the range (max 24 months) |
 | `POST api/meitardata/retrieve-range` | Same as `retrieve`, looped once per period in `{ fromYear, fromMonth, toYear, toMonth, replaceExisting }` (max 24 months); continue-on-error across periods — one failed/skipped period does not abort the rest |
 | `GET api/meitardata/mucarim?year=&month=&dateField=calc|effective` | Tenant-scoped list of stored `MeitarMucarimListItemDto` |
 | `GET api/meitardata/cheshbonit?year=&month=&dateField=calc|effective` | Tenant-scoped list of stored `MeitarCheshbonitListItemDto` |
+| `GET api/meitardata/gy003?year=&month=&dateField=calc|effective` | Tenant-scoped list of stored `MeitarGy003ListItemDto` |
+| `GET api/meitardata/gy019?year=&month=&dateField=calc|effective` | Tenant-scoped list of stored `MeitarGy019ListItemDto` |
+| `GET api/meitardata/gy033?year=&month=&dateField=calc|effective` | Tenant-scoped list of stored `MeitarGy033ListItemDto` |
 
-**Period:** calendar `period_year` + `period_month` (1–12) — for the range endpoints, an inclusive sequence of such periods, capped at 24. `MeitarDataController.RetrieveOnePeriodAsync` holds the single-period logic (MUTAVIM + MUCARIM + SHARATIM + CHESHBONIT, one `meitar_retrieve_processes` row per period); both `retrieve` and `retrieve-range` call it — `retrieve` once, `retrieve-range` once per period in the range. If a period in a range already has data and `replaceExisting` is `false`, that period is skipped (not deleted, not duplicated) rather than failing the batch.
+**Period:** calendar `period_year` + `period_month` (1–12) — for the range endpoints, an inclusive sequence of such periods, capped at 24. `MeitarDataController.RetrieveOnePeriodAsync` holds the single-period logic (MUTAVIM + MUCARIM + SHARATIM + CHESHBONIT + GY003 / GY019 / GY033, one `meitar_retrieve_processes` row per period); both `retrieve` and `retrieve-range` call it — `retrieve` once, `retrieve-range` once per period in the range. If a period in a range already has data and `replaceExisting` is `false`, that period is skipped (not deleted, not duplicated) rather than failing the batch.
 
 **Range UI bounds (`MeitarRetrieveModal`, format `YYYY/MM`):** from Main Dashboard (no year context) the allowed range is a fixed floor of **2024/09** through the previous calendar month; from Year Management (`/year/{YearId}`) the allowed range is clamped to that school year's own `StartDate`–`EndDate` (via `GET years/{id}`). Existing-data confirmation is a single uniform prompt (period count + total existing rows) — no per-period picker.
 
@@ -470,7 +473,7 @@ Manual retrieve from Main Dashboard / Year Management context buttons (`MeitarRe
 
 **Single-call filtering (provider-side):** Meitar's `data/query` endpoint accepts multiple `{ field, valueList }` entries in `filters` plus a `periodList` (`MM/yyyy` months matched against `calcDate`) in one request; everything supplied is combined server-side with **AND**. Per-file helpers (`QueryMutavim…` / `QueryMucarim…` / `QuerySharatim…` / `QueryCheshbonit…`) build `filters` from **every** distinct `filter_field` group configured in `meitar_data_filter_values` for that file (e.g. `TopicCode`), plus `periodList = [MM/yyyy]` for the selected period, and send them together in a single call — the provider does all the filtering, so the returned rows need no local re-filtering. MUTAVIM's filter config is required; fails the whole retrieve if none configured. MUCARIM / SHARATIM / CHESHBONIT each have their **own** filter config (`file_name`) — missing config is best-effort (see sections below). `shared_schema.meitar_topics` is an admin lookup (hub tab) used for **monthly summary rollup** via optional `assistant_type_id`; it does **not** drive which topics are retrieved. Topic codes are not shared across Meitar files.
 
-**Override:** re-retrieve for an existing period requires confirmation; on continue, prior `meitar_mutavim`, `meitar_mucarim`, `meitar_sharatim`, and `meitar_cheshbonit` rows for that period are deleted, then a new `meitar_retrieve_processes` row and fresh fact rows are inserted. After insert, `MonthlyImportComparisonService` builds `meitar_month_summaries` for the process from MUTAVIM + MUCARIM + CHESHBONIT.
+**Override:** re-retrieve for an existing period requires confirmation; on continue, prior `meitar_mutavim`, `meitar_mucarim`, `meitar_sharatim`, `meitar_cheshbonit`, `meitar_gy003`, `meitar_gy019`, and `meitar_gy033` rows for that period are deleted, then a new `meitar_retrieve_processes` row and fresh fact rows are inserted. After insert, `MonthlyImportComparisonService` builds `meitar_month_summaries` for the process from MUTAVIM + MUCARIM + CHESHBONIT. GY amounts are stored and shown on `/meitar-data` but are not included in month summaries or hub income.
 
 **Tables (assist_schema):** `meitar_retrieve_processes`, `meitar_mutavim`. Rows store the full Meitar MUTAVIM payload except import metadata (`Id`, `SourceFile`, `ImportedAt`, `ImportRunId`): optional `effective_date`, `unit_count`, `cost`, `participation_percent`, `previous_calculated_amount`, `calculated_difference` were added by `add-meitar-data-view.sql` (rows retrieved before those columns existed have nulls until re-retrieved).
 
@@ -534,9 +537,25 @@ CHESHBONIT is pulled in the **same** `POST api/meitardata/retrieve` call, after 
 
 SQL migration: `PetelAssistants/SQL/add-meitar-cheshbonit-retrieve.sql`.
 
+#### GY003 / GY019 / GY033 (kindergarten grant files, best-effort)
+
+GY003, GY019, and GY033 are pulled in the **same** `POST api/meitardata/retrieve` call, after CHESHBONIT, via `QueryGy003ForSymbolAndPeriodAsync` / `QueryGy019…` / `QueryGy033…`, tied to the same `meitar_retrieve_processes.Id`.
+
+**Query:** logged-in authority `symbol_code` + `periodList` only. These files are already topic-scoped (`003` / `019` / `033`), so retrieve does **not** require `meitar_data_filter_values` rows.
+
+**Best-effort semantics:** same as MUCARIM/SHARATIM/CHESHBONIT — a query/mapping failure is recorded on the process (`gy003_error` / `gy019_error` / `gy033_error`) and does not fail MUTAVIM. Response includes `gy003` / `gy019` / `gy033`: `{ rowCount, skipped, totalCalculated, error }` and matching message lines.
+
+**Columns:** Meitar query returns codes only (`beneficiaryCode`, `settlementCode`); `שם מוטב` and `שם ישוב` are not on the core payload. Shared stored fields: calc/effective date, settlement code, calc code, grant eligibility, topic code, subtopic description, cost, calculated amount / previous / difference. File-specific fields: GY003 children/percent/discount/parent/authority participation plus position/ofek columns; GY019 deviation children, mandatory children count, mandatory kindergarten positions; GY033 reported positions, kindergarten teachers count, priority teachers, plus the same position/ofek columns as GY003.
+
+**Tables (assist_schema):** `meitar_gy003`, `meitar_gy019`, `meitar_gy033`. Process columns: `gy00x_row_count`, `gy00x_total_calculated_sum`, `gy00x_error`.
+
+**Not in month summaries:** GY `calculated_difference` is stored and shown on `/meitar-data` only. It is not added to `meitar_month_summaries`, `comparison-totals`, or hub income.
+
+SQL migration: `PetelAssistants/SQL/add-meitar-gy-retrieve.sql`.
+
 ### Meitar data view screen
 
-**View screen:** `/meitar-data` (`MeitarData.razor`) — read-only tables of stored `meitar_mutavim`, `meitar_mucarim`, `meitar_sharatim` and `meitar_cheshbonit` rows, switched via a MUTAVIM/MUCARIM/SHARATIM/CHESHBONIT tab toggle (all four datasets are loaded together on each period change; switching tabs is client-side only). Entry points: context button on Main Dashboard (`/meitar-data`); hub card on Year Management (`/meitar-data?fromYear={yearId}`). Period filter is calendar year + month (server reload) applied to a date column, not to `period_year`/`period_month`, and is shared by all tabs:
+**View screen:** `/meitar-data` (`MeitarData.razor`) — read-only tables of stored `meitar_mutavim`, `meitar_mucarim`, `meitar_sharatim`, `meitar_cheshbonit`, `meitar_gy003`, `meitar_gy019` and `meitar_gy033` rows, switched via a MUTAVIM/MUCARIM/SHARATIM/CHESHBONIT/GY003/GY019/GY033 tab toggle (all datasets are loaded together on each period change; switching tabs is client-side only). Entry points: context button on Main Dashboard (`/meitar-data`); hub card on Year Management (`/meitar-data?fromYear={yearId}`). Period filter is calendar year + month (server reload) applied to a date column, not to `period_year`/`period_month`, and is shared by all tabs:
 
 - **From Year Management:** defaults to September of the Gregorian year in which the Hebrew year starts (via `GET years/{id}` → `StartDate`); filters by **calc date** only (date-field selector hidden). Back returns to `/year/{yearId}`.
 - **From Main Dashboard:** a selector chooses the filter column — **calc date (תאריך חישוב)** or **effective date (תאריך תחולה)** (rows with null `effective_date` are excluded when filtering by effective date). Defaults to the previous calendar month. Back returns to `/maindashboard`.
@@ -551,9 +570,11 @@ The linked-entitlements modal lists the matched last-version entitlements. Click
 
 **CHESHBONIT tab:** beneficiary code, calc/effective date, accounting unit, topic code/description, total due, paid amount, payment difference, debt balance, monthly execution balance, notes. Client-side filter: topic / accounting unit / beneficiary. Summary cards (record count, total paid, total due, distinct topics) follow the filter. Filtered sums sit in the headers above **סה״כ לתשלום**, **שולם**, **הפרש תשלום**, **יתרת חוב**, and **יתרת ביצוע חודשי**.
 
-**API:** `GET api/meitardata?year=&month=&dateField=calc|effective` — tenant-scoped list of `MeitarMutavimListItemDto`. `GET api/meitardata/mucarim?year=&month=&dateField=calc|effective` — tenant-scoped list of `MeitarMucarimListItemDto` (includes `ActiveMatchCount`). `GET api/meitardata/sharatim?year=&month=&dateField=calc|effective` — tenant-scoped list of `MeitarSharatimListItemDto`. `GET api/meitardata/cheshbonit?year=&month=&dateField=calc|effective` — tenant-scoped list of `MeitarCheshbonitListItemDto`. Month summary vs locked budget: `GET api/meitar-month-summaries?year=&month=` (`/meitar-data/month-summary`, MUTAVIM + MUCARIM + CHESHBONIT amounts). MUCARIM entitlement matches: `api/meitar-mucarim-entitlement-matches` (see MUCARIM section).
+**GY003 / GY019 / GY033 tabs:** stored GY columns with the CSV Hebrew headers (codes only; no beneficiary/settlement names). Client-side filter (shared text box): topic code, subtopic description, settlement code, or calc code. Summary cards (record count, total calculated, total calculated difference) follow the filter. Filtered sums sit in the headers above amount columns.
 
-**Security actions:** `meitardata_page_action`, `meitardata_back`, `meitardata_refresh`, `meitardata_mucarim_entitlement_recheck`, `meitardata_mismatch_recheck`, `meitardata_mismatch_approve`, `maindashboard_meitar_view`, `yearmanagement_meitar_view`. SQL: `add-meitar-data-view.sql` (also adds the `effective_date` column), `add-meitar-mucarim-entitlement-matches.sql`, `add-meitar-cheshbonit-retrieve.sql`, `add-data-mismatches.sql`. The MUCARIM, SHARATIM and CHESHBONIT tabs reuse the same page actions; entitlement-side match button uses `entitlements_meitar_match_recheck`.
+**API:** `GET api/meitardata?year=&month=&dateField=calc|effective` — tenant-scoped list of `MeitarMutavimListItemDto`. `GET api/meitardata/mucarim?year=&month=&dateField=calc|effective` — tenant-scoped list of `MeitarMucarimListItemDto` (includes `ActiveMatchCount`). `GET api/meitardata/sharatim?year=&month=&dateField=calc|effective` — tenant-scoped list of `MeitarSharatimListItemDto`. `GET api/meitardata/cheshbonit?year=&month=&dateField=calc|effective` — tenant-scoped list of `MeitarCheshbonitListItemDto`. `GET api/meitardata/gy003|gy019|gy033?year=&month=&dateField=calc|effective` — tenant-scoped lists of the matching GY DTOs. Month summary vs locked budget: `GET api/meitar-month-summaries?year=&month=` (`/meitar-data/month-summary`, MUTAVIM + MUCARIM + CHESHBONIT amounts). MUCARIM entitlement matches: `api/meitar-mucarim-entitlement-matches` (see MUCARIM section).
+
+**Security actions:** `meitardata_page_action`, `meitardata_back`, `meitardata_refresh`, `meitardata_mucarim_entitlement_recheck`, `meitardata_mismatch_recheck`, `meitardata_mismatch_approve`, `maindashboard_meitar_view`, `yearmanagement_meitar_view`. SQL: `add-meitar-data-view.sql` (also adds the `effective_date` column), `add-meitar-mucarim-entitlement-matches.sql`, `add-meitar-cheshbonit-retrieve.sql`, `add-meitar-gy-retrieve.sql`, `add-data-mismatches.sql`. The MUCARIM, SHARATIM, CHESHBONIT and GY tabs reuse the same page actions; entitlement-side match button uses `entitlements_meitar_match_recheck`.
 
 ## Related
 
