@@ -383,7 +383,7 @@
                             <button type="button"
                                     class="tab-button @(_dockTab == "meitar" ? "active" : "")"
                                     @onclick="OpenMeitarDockTab">
-                                מוכרים (מיתר)
+                                מיתר
                             </button>
                         </div>
                         <div class="dock-tab-actions">
@@ -444,19 +444,21 @@
                             <div style="margin-bottom: 8px; font-size: 0.9em; color: var(--text-muted);">
                                 בוטלו @_meitarMatchResult.DisabledCount · נוצרו @_meitarMatchResult.MatchedCount התאמות
                                 · אי-התאמות חדשות @_meitarMatchResult.NewMismatchCount · בוטלו @_meitarMatchResult.VoidedMismatchCount
+                                · שורות מוטבים ו-GY לזכאות: @_shareMatches.Count
                             </div>
                         }
                         @if (_isLoadingMeitarMatches)
                         {
-                            <div class="loading-spinner">טוען נתוני מוכרים...</div>
+                            <div class="loading-spinner">טוען נתוני מיתר...</div>
                         }
-                        else if (_meitarMatches.Count == 0)
+                        else if (_meitarMatches.Count == 0 && _shareMatches.Count == 0)
                         {
-                            <div class="no-data-message">אין שורות מוכרים מקושרות לזכאות זו</div>
+                            <div class="no-data-message">אין שורות מיתר מקושרות לזכאות זו</div>
                         }
                         else
                         {
                             var meitarMatchRows = FilteredMeitarMatches;
+                            var shareRows = FilteredShareMatches;
                             var meitarDifferenceTotal = meitarMatchRows.Sum(r => r.CalculatedDifference ?? 0);
                             <div style="display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin-bottom: 8px; font-size: 0.9em;">
                                 <label style="display: flex; align-items: center; gap: 6px; margin: 0; white-space: nowrap;">
@@ -464,14 +466,14 @@
                                     רק הפרש ≠ 0
                                 </label>
                                 <span>
-                                    מציג @meitarMatchRows.Count מתוך @_meitarMatches.Count שורות
+                                    מציג @(meitarMatchRows.Count + shareRows.Count) מתוך @(_meitarMatches.Count + _shareMatches.Count) שורות
                                 </span>
                             </div>
-                            @if (meitarMatchRows.Count == 0)
+                            @if (meitarMatchRows.Count == 0 && shareRows.Count == 0)
                             {
                                 <div class="no-data-message">אין שורות העומדות בסינון</div>
                             }
-                            else
+                            else if (meitarMatchRows.Count > 0)
                             {
                                 <TableExcelExport>
                                     <div class="table-container">
@@ -516,6 +518,58 @@
                                         </table>
                                     </div></TableExcelExport>
 
+                            }
+                            @if (shareRows.Count > 0)
+                            {
+                                <TableExcelExport>
+                                    <div class="table-container">
+                                        <table class="data-table">
+                                            <thead>
+                                                <tr class="column-totals">
+                                                <th></th>
+                                                <th></th>
+                                                <th></th>
+                                                <th></th>
+                                                <th></th>
+                                                <th></th>
+                                                <th></th>
+                                                <th></th>
+                                                <th>@shareRows.Sum(r => r.AllocatedHours).ToString("N2")</th>
+                                                <th>@shareRows.Sum(r => r.AllocatedAmount).ToString("N2")</th>
+                                                </tr>
+                                                <tr>
+                                                <th>מקור</th>
+                                                <th>תקופה</th>
+                                                <th>תחולה</th>
+                                                <th>קוד נושא</th>
+                                                <th>נושא</th>
+                                                <th>שעות משויכות</th>
+                                                <th>משרות משויכות</th>
+                                                <th>חלק בסכום המחושב</th>
+                                                <th>שינוי בשעות</th>
+                                                <th>חלק בהפרש (שולם)</th>
+                                                </tr>
+                                            </thead>
+                                            <tbody>
+                                                @foreach (var row in shareRows)
+                                                {
+                                                    <tr>
+                                                    <td>@(row.Source == "mutavim" ? "מוטבים" : row.Source.ToUpperInvariant())</td>
+                                                    <td>@row.PeriodMonth/@row.PeriodYear</td>
+                                                    <td>@(row.EffectiveDate?.ToString("dd/MM/yyyy") ?? "—")</td>
+                                                    <td>@(row.TopicCode ?? "—")</td>
+                                                    <td>@(row.TopicDescription ?? "—")</td>
+                                                    <td>@row.ShareHours.ToString("0.##")</td>
+                                                    <td>@row.ShareFte.ToString("N2")</td>
+                                                    <td>@row.ShareAmount.ToString("N2")</td>
+                                                    <td>@row.AllocatedHours.ToString("0.##")</td>
+                                                    <td>@row.AllocatedAmount.ToString("N2")</td>
+                                                    </tr>
+                                                }
+                                            </tbody>
+                                        </table>
+                                    </div>
+                                </TableExcelExport>
                             }
                         }
                     }
@@ -1476,6 +1530,7 @@
     private bool _isLoadingAllocations;
     private string _dockTab = "details";
     private List<MeitarMucarimEntitlementMatchListItemDto> _meitarMatches = new();
+    private List<MeitarShareMatchItemDto> _shareMatches = new();
     private bool _isLoadingMeitarMatches;
     private bool _isRecheckingMeitarMatches;
     private bool _meitarFilterNonZeroDifference = true;
@@ -1488,6 +1543,11 @@
                 .Where(r => r.CalculatedDifference.HasValue && r.CalculatedDifference.Value != 0)
                 .ToList()
             : _meitarMatches;
+
+    private List<MeitarShareMatchItemDto> FilteredShareMatches =>
+        _meitarFilterNonZeroDifference
+            ? _shareMatches.Where(r => (r.CalculatedDifference ?? 0) != 0).ToList()
+            : _shareMatches;
     private const int DockMinHeightPx = 140;
     private const int DockDefaultHeightPx = 280;
     private int _dockHeightPx = DockDefaultHeightPx;
@@ -1755,6 +1815,7 @@
                 _selectedEntitlement = null;
                 _allocations = new();
                 _meitarMatches = new();
+                _shareMatches = new();
                 _meitarMatchResult = null;
                 _meitarMatchError = string.Empty;
                 _dockTab = "details";
@@ -1936,6 +1997,7 @@
             _selectedEntitlement = null;
             _allocations = new();
             _meitarMatches = new();
+            _shareMatches = new();
             _meitarMatchResult = null;
             _meitarMatchError = string.Empty;
             _dockTab = "details";
@@ -1945,6 +2007,7 @@
         _selectedEntitlement = item;
         _allocations = new();
         _meitarMatches = new();
+        _shareMatches = new();
         _meitarMatchResult = null;
         _meitarMatchError = string.Empty;
         _dockTab = "details";
@@ -1956,6 +2019,7 @@
         _selectedEntitlement = null;
         _allocations = new();
         _meitarMatches = new();
+        _shareMatches = new();
         _meitarMatchResult = null;
         _meitarMatchError = string.Empty;
         _dockTab = "details";
@@ -1982,7 +2046,20 @@
         {
             Console.WriteLine($"Error loading meitar matches: {ex.Message}");
             _meitarMatches = new();
+            _shareMatches = new();
             _meitarMatchError = "שגיאה בטעינת התאמות מוכרים.";
+        }
+        try
+        {
+            var shares = await ApiService.GetAsync<ApiResponse<List<MeitarShareMatchItemDto>>>(
+                $"meitar-entitlement-share-matches/by-entitlement/{entitlementId}");
+            _shareMatches = shares?.Data ?? new();
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error loading meitar share matches: {ex.Message}");
+            _shareMatches = new();
+            _meitarMatchError = "שגיאה בטעינת התאמות מיתר.";
         }
         finally
         {
@@ -2003,12 +2080,14 @@
             var response = await ApiService.PostAsync<object, ApiResponse<MeitarMucarimEntitlementMatchResultDto>>(
                 $"meitar-mucarim-entitlement-matches/recheck-entitlement/{_selectedEntitlement.Id}", new { });
             _meitarMatchResult = response?.Data;
+            await ApiService.PostAsync<object, ApiResponse<MeitarShareMatchResultDto>>(
+                $"meitar-entitlement-share-matches/recheck-entitlement/{_selectedEntitlement.Id}", new { });
             await LoadMeitarMatchesAsync(_selectedEntitlement.Id);
         }
         catch (Exception ex)
         {
             Console.WriteLine($"Error rechecking meitar matches: {ex.Message}");
-            _meitarMatchError = "שגיאה בהתאמת מוכרים לזכאות.";
+            _meitarMatchError = "שגיאה בהתאמת מיתר לזכאות.";
         }
         finally
         {

@@ -14,6 +14,7 @@ namespace PetelAssistants.Api.Services
         private readonly OrgUnitService _orgUnitService;
         private readonly IAttributeCache _attributeCache;
         private readonly MeitarMucarimEntitlementMatchService _mucarimMatchService;
+        private readonly MeitarEntitlementShareMatchService _shareMatchService;
         private readonly ILogger<EntitlementService> _logger;
 
         public EntitlementService(
@@ -22,6 +23,7 @@ namespace PetelAssistants.Api.Services
             OrgUnitService orgUnitService,
             IAttributeCache attributeCache,
             MeitarMucarimEntitlementMatchService mucarimMatchService,
+            MeitarEntitlementShareMatchService shareMatchService,
             ILogger<EntitlementService> logger)
         {
             _context = context;
@@ -29,6 +31,7 @@ namespace PetelAssistants.Api.Services
             _orgUnitService = orgUnitService;
             _attributeCache = attributeCache;
             _mucarimMatchService = mucarimMatchService;
+            _shareMatchService = shareMatchService;
             _logger = logger;
         }
 
@@ -422,6 +425,8 @@ namespace PetelAssistants.Api.Services
             await _context.SaveChangesAsync();
 
             await TryMatchMucarimForEntitlementAsync(entityId, userId, entitlement);
+            if (entitlement.IsValid)
+                await _shareMatchService.OnEntitlementChangedAsync(entitlement, userId);
 
             _logger.LogInformation("Created entitlement {Id} for entity {EntityId}", entitlement.Id, entityId);
             return entitlement.Id;
@@ -606,6 +611,8 @@ namespace PetelAssistants.Api.Services
             int? userId,
             ApplySecondHelpEntitlementsRequest request)
         {
+            await using var shareBatch = BeginShareMatchBatch();
+
             if (request.YearId <= 0)
                 throw new InvalidOperationException("שנה לא תקינה");
 
@@ -755,6 +762,8 @@ namespace PetelAssistants.Api.Services
             int? userId,
             ApplyKindergardenHelpEntitlementsRequest request)
         {
+            await using var shareBatch = BeginShareMatchBatch();
+
             if (request.YearId <= 0)
                 throw new InvalidOperationException("שנה לא תקינה");
 
@@ -887,6 +896,8 @@ namespace PetelAssistants.Api.Services
             int? userId,
             SyncKindergardenTeacherEntitlementsRequest request)
         {
+            await using var shareBatch = BeginShareMatchBatch();
+
             if (request.YearId <= 0)
                 throw new InvalidOperationException("שנה לא תקינה");
 
@@ -1450,6 +1461,8 @@ namespace PetelAssistants.Api.Services
             await _context.SaveChangesAsync();
 
             await TryMatchMucarimForEntitlementAsync(newVersion.EntityId, userId, newVersion);
+            if ((existing.IsValid && !existing.IsCancelled) || (newVersion.IsValid && !newVersion.IsCancelled))
+                await _shareMatchService.OnEntitlementChangedAsync(newVersion, userId);
 
             _logger.LogInformation(
                 "Created entitlement version {Version} (id={Id}) for master {MasterId}",
@@ -1457,6 +1470,9 @@ namespace PetelAssistants.Api.Services
 
             return newVersion;
         }
+
+        /// <summary>Defers MUTAVIM/GY share refreshes until the scope is disposed.</summary>
+        public IAsyncDisposable BeginShareMatchBatch() => _shareMatchService.BeginBatch();
 
         private async Task TryMatchMucarimForEntitlementAsync(
             int entityId,
@@ -1994,6 +2010,8 @@ namespace PetelAssistants.Api.Services
         /// </summary>
         public async Task<List<string>> RestoreSecondHelpToTypeHoursAsync(int hebrewYearId, int? userId)
         {
+            await using var shareBatch = BeginShareMatchBatch();
+
             var type = await LoadSecondHelpTypeAsync();
             if (type.PositionHours is null or <= 0)
                 throw new InvalidOperationException(
@@ -2040,6 +2058,8 @@ namespace PetelAssistants.Api.Services
             int? userId,
             IReadOnlyCollection<int>? institutionIds = null)
         {
+            await using var shareBatch = BeginShareMatchBatch();
+
             var type = await LoadKindergardenHelpTypeAsync();
             var query = _context.Entitlements
                 .IgnoreQueryFilters()

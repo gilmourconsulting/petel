@@ -1,0 +1,135 @@
+@inject ApiService ApiService
+@inject NavigationManager Navigation
+
+@if (_isVisible)
+{
+    <div class="modal-overlay" @onclick="Close">
+        <div class="modal-content" style="max-width: 1100px; width: 95%;" @onclick:stopPropagation="true">
+            <div class="modal-header">
+                <h3>זכאויות מקושרות</h3>
+                <button class="modal-close" @onclick="Close">&times;</button>
+            </div>
+            <div class="modal-body">
+                @if (_isLoading)
+                {
+                    <div class="loading-spinner">טוען...</div>
+                }
+                else if (_line == null)
+                {
+                    <div class="alert alert-danger">שגיאה בטעינת הזכאויות המקושרות</div>
+                }
+                else
+                {
+                    <div style="margin-bottom: 8px; color: var(--text-muted); font-size: 0.9em;">
+                        נושא: @(_line.TopicCode ?? "—") @(_line.TopicDescription)
+                        · תחולה: @(_line.EffectiveDate?.ToString("dd/MM/yyyy") ?? "—")
+                        @if (_line.LineHours.HasValue)
+                        {
+                            <span>&nbsp;· שעות: @_line.LineHours.Value.ToString("N2")</span>
+                        }
+                        · סכום מחושב: @_line.CalculatedAmount.ToString("N2")
+                        · הפרש (שולם): @(_line.CalculatedDifference?.ToString("N2") ?? "—")
+                    </div>
+                    <div style="margin-bottom: 12px; font-weight: 600;">
+                        יתרה שלא שויכה:
+                        @if (_line.UnallocatedHours.HasValue)
+                        {
+                            <span>@_line.UnallocatedHours.Value.ToString("N2") שעות ·&nbsp;</span>
+                        }
+                        @_line.UnallocatedAmount.ToString("N2")
+                    </div>
+                    @if (_line.Items.Count == 0)
+                    {
+                        <div class="no-data-message">אין התאמות לשורה זו</div>
+                    }
+                    else
+                    {
+                        <TableExcelExport>
+                            <div class="table-container" style="max-height: 55vh; overflow: auto;">
+                                <table class="data-table">
+                                    <thead>
+                                        <tr class="column-totals">
+                                            <th></th>
+                                            <th></th>
+                                            <th></th>
+                                            <th>@_line.Items.Sum(i => i.Hours).ToString("N2")</th>
+                                            <th>@_line.Items.Sum(i => i.ShareHours).ToString("N2")</th>
+                                            <th>@_line.Items.Sum(i => i.ShareFte).ToString("N2")</th>
+                                            <th>@_line.Items.Sum(i => i.ShareAmount).ToString("N2")</th>
+                                            <th>@_line.Items.Sum(i => i.AllocatedAmount).ToString("N2")</th>
+                                        </tr>
+                                        <tr>
+                                            <th>סוג סייעת</th>
+                                            <th>מוסד</th>
+                                            <th>תאריכים</th>
+                                            <th>שעות זכאות</th>
+                                            <th>שעות משויכות</th>
+                                            <th>משרות משויכות</th>
+                                            <th>חלק בסכום המחושב</th>
+                                            <th>חלק בהפרש (שולם)</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        @foreach (var row in _line.Items)
+                                        {
+                                            <tr style="cursor: pointer;" title="עבור לזכאות" @onclick="() => OpenEntitlement(row)">
+                                                <td>@(row.AssistantTypeName ?? "—")</td>
+                                                <td>@(row.EntitlementInstitutionName ?? "—")</td>
+                                                <td>@row.StartDate.ToString("dd/MM/yyyy") – @row.EndDate.ToString("dd/MM/yyyy")</td>
+                                                <td>@row.Hours.ToString("0.##")</td>
+                                                <td>@row.ShareHours.ToString("0.##")</td>
+                                                <td>@row.ShareFte.ToString("N2")</td>
+                                                <td>@row.ShareAmount.ToString("N2")</td>
+                                                <td>@row.AllocatedAmount.ToString("N2")</td>
+                                            </tr>
+                                        }
+                                    </tbody>
+                                </table>
+                            </div>
+                        </TableExcelExport>
+                    }
+                }
+            </div>
+            <div class="modal-footer">
+                <button class="btn btn-secondary" @onclick="Close">סגור</button>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    private bool _isVisible;
+    private bool _isLoading;
+    private MeitarShareMatchLineDto? _line;
+    private string _returnUrl = "";
+
+    public async Task ShowAsync(string source, int lineId, string returnUrl)
+    {
+        _returnUrl = returnUrl;
+        _line = null;
+        _isVisible = true;
+        _isLoading = true;
+        StateHasChanged();
+        try
+        {
+            var response = await ApiService.GetAsync<ApiResponse<MeitarShareMatchLineDto>>(
+                $"meitar-entitlement-share-matches/by-line/{source}/{lineId}");
+            _line = response?.Data;
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error loading meitar share matches: {ex.Message}");
+        }
+        finally
+        {
+            _isLoading = false;
+            StateHasChanged();
+        }
+    }
+
+    private void Close() => _isVisible = false;
+
+    private void OpenEntitlement(MeitarShareMatchItemDto row) =>
+        Navigation.NavigateTo(
+            $"/year/{row.HebrewYearId}/entitlements?{EntityFocus.QueryParam}={row.EntitlementId}&returnTo={Uri.EscapeDataString(_returnUrl)}");
+}

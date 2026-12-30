@@ -119,6 +119,8 @@ namespace PetelAssistants.Api.Services
             string? fileName,
             IFormFile file)
         {
+            await using var shareBatch = _entitlementService.BeginShareMatchBatch();
+
             var year = await RequireYearAsync(yearId);
 
             var classHelp = await _sharedContext.AssistantTypes.AsNoTracking()
@@ -306,6 +308,8 @@ namespace PetelAssistants.Api.Services
 
         public async Task<int> CancelOrphansAsync(int? userId, int yearId, List<int> entitlementIds)
         {
+            await using var shareBatch = _entitlementService.BeginShareMatchBatch();
+
             if (entitlementIds.Count == 0)
                 return 0;
 

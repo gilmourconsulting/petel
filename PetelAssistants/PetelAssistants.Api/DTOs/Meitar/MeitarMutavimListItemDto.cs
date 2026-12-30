@@ -3,6 +3,7 @@ namespace PetelAssistants.Api.DTOs.Meitar
     public class MeitarMutavimListItemDto
     {
         public int Id { get; set; }
+        public int ActiveMatchCount { get; set; }
         public int PeriodYear { get; set; }
         public int PeriodMonth { get; set; }
         public string BeneficiaryCode { get; set; } = string.Empty;
