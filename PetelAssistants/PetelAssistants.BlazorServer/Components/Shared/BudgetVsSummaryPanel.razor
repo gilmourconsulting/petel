@@ -5,22 +5,33 @@
 <div class="analysis-panel">
 @if (Months.Count > 0)
 {
-    <div class="salary-month-buttons analysis-month-buttons">
-        <button type="button"
-                class="salary-month-btn @(_compareMonthYear == 0 && _compareMonth == 0 ? "active" : null)"
-                @onclick="() => SelectCompareMonth(0, 0)">
-            <span class="month-name">שנתי</span>
-        </button>
-        @foreach (var period in Months)
-        {
-            var year = period.PeriodYear;
-            var month = period.PeriodMonth;
-            <button type="button"
-                    class="salary-month-btn @(_compareMonthYear == year && _compareMonth == month ? "active" : null)"
-                    @onclick="() => SelectCompareMonth(year, month)">
-                <span class="month-name">@GetMonthLabel(month)</span>
-            </button>
-        }
+    <div class="analysis-month-filters">
+        <label class="analysis-month-filter">
+            <span>חודש חישוב</span>
+            <select class="form-control"
+                    value="@(_calcAll ? AllMonthsValue : MonthValue(_calcMonthYear, _calcMonth))"
+                    @onchange="OnCalcMonthChanged"
+                    aria-label="חודש חישוב">
+                <option value="@AllMonthsValue">הכל</option>
+                @foreach (var period in Months)
+                {
+                    <option value="@MonthValue(period.PeriodYear, period.PeriodMonth)">@GetMonthDropdownLabel(period.PeriodYear, period.PeriodMonth)</option>
+                }
+            </select>
+        </label>
+        <label class="analysis-month-filter">
+            <span>חודש תחולה</span>
+            <select class="form-control"
+                    value="@(_effectiveAll ? AllMonthsValue : MonthValue(_effectiveMonthYear, _effectiveMonth))"
+                    @onchange="OnEffectiveMonthChanged"
+                    aria-label="חודש תחולה">
+                <option value="@AllMonthsValue">הכל</option>
+                @foreach (var period in EffectiveMonthOptions)
+                {
+                    <option value="@MonthValue(period.PeriodYear, period.PeriodMonth)">@GetMonthDropdownLabel(period.PeriodYear, period.PeriodMonth)</option>
+                }
+            </select>
+        </label>
     </div>
 }
 
@@ -32,19 +43,6 @@ else
 {
     <div class="analysis-panel-fixed">
     <div class="analysis-toolbar">
-        <div class="trend-seg" role="group" aria-label="שדה תאריך מיתר">
-            <button type="button"
-                    class="trend-seg-btn @(_dateField == DateFieldCalc ? "active" : null)"
-                    @onclick="() => SetDateFieldAsync(DateFieldCalc)">
-                תאריך חישוב
-            </button>
-            <button type="button"
-                    class="trend-seg-btn @(_dateField == DateFieldEffective ? "active" : null)"
-                    @onclick="() => SetDateFieldAsync(DateFieldEffective)">
-                תאריך תחולה
-            </button>
-        </div>
-
         <label class="analysis-budget-toggle">
             <input type="checkbox" @bind="_showBudget" @bind:after="OnShowBudgetChanged" />
             הצג ערכי תקציב
@@ -180,7 +178,7 @@ else
     <div class="analysis-panel-scroll">
     @if (_chartOpen)
     {
-        <BudgetTrendChart @key="@($"trend-{_seriesMode}-{_tableUnit}-{_pair}-{_typeFilter}-{_showBudget}")"
+        <BudgetTrendChart @key="@($"trend-{_seriesMode}-{_tableUnit}-{_pair}-{_typeFilter}-{_showBudget}-{_calcAll}-{_calcMonthYear}-{_calcMonth}-{_effectiveAll}-{_effectiveMonthYear}-{_effectiveMonth}")"
                           Comparisons="TypeFilteredComparisons.ToList()"
                           Months="Months"
                           ShowBudget="_showBudget"
@@ -704,11 +702,31 @@ else
         width: auto;
         flex: 0 0 auto;
     }
+
+    .analysis-month-filters {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: flex-end;
+        gap: 12px;
+        margin: 0 0 12px;
+        direction: rtl;
+    }
+
+    .analysis-month-filter {
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+        font-weight: 600;
+        font-size: 0.82em;
+    }
+
+    .analysis-month-filter .form-control {
+        min-width: 140px;
+        width: auto;
+    }
 </style>
 
 @code {
-    private const string DateFieldCalc = "calc";
-    private const string DateFieldEffective = "effective";
     private const string PairBudgetIncome = "budget-income";
     private const string PairBudgetExpense = "budget-expense";
     private const string PairIncomeExpense = "income-expense";
@@ -729,11 +747,17 @@ else
     [Parameter] public int? LastSalaryPeriodMonth { get; set; }
     [Parameter] public int HoursRevision { get; set; }
 
-    private int _compareMonthYear;
-    private int _compareMonth;
+    private const string AllMonthsValue = "all";
+    private int _calcMonthYear;
+    private int _calcMonth;
+    private bool _calcAll;
+    private int _effectiveMonthYear;
+    private int _effectiveMonth;
+    private bool _effectiveAll;
+    private int _prefsMonthYear;
+    private int _prefsMonth;
     private bool _showBudget;
     private bool _chartOpen;
-    private string _dateField = DateFieldCalc;
     private string _typeFilter = TypeAll;
     private string _pair = PairIncomeExpense;
     private string _tableUnit = UnitMoney;
@@ -759,7 +783,6 @@ else
     private bool _assistantTypesLoaded;
     private int? _loadedHebrewYearId;
     private int? _loadedGregorianYear;
-    private string _loadedDateField = "";
 
     private void ToggleChart() => _chartOpen = !_chartOpen;
 
@@ -786,18 +809,16 @@ else
     private IEnumerable<YearlyBudgetComparisonDto> ApplyPeriodFilter(
         IEnumerable<YearlyBudgetComparisonDto> source)
     {
-        // שנתי: full-year totals (chart series mode still changes the trend line)
-        if (_compareMonthYear == 0 && _compareMonth == 0)
-            return source;
+        if (_effectiveAll)
+            return source.Where(l => Months.Contains((l.PeriodYear, l.PeriodMonth)));
 
-        // Specific month: חודשי = that month; מצטבר = from year start through that month
         if (_seriesMode == ModeMonthly)
-            return source.Where(l => l.PeriodYear == _compareMonthYear && l.PeriodMonth == _compareMonth);
+            return source.Where(l => l.PeriodYear == _effectiveMonthYear && l.PeriodMonth == _effectiveMonth);
 
         var selectedIndex = Months.FindIndex(m =>
-            m.PeriodYear == _compareMonthYear && m.PeriodMonth == _compareMonth);
+            m.PeriodYear == _effectiveMonthYear && m.PeriodMonth == _effectiveMonth);
         if (selectedIndex < 0)
-            return source.Where(l => l.PeriodYear == _compareMonthYear && l.PeriodMonth == _compareMonth);
+            return source.Where(l => l.PeriodYear == _effectiveMonthYear && l.PeriodMonth == _effectiveMonth);
 
         var throughMonths = Months.Take(selectedIndex + 1).ToHashSet();
         return source.Where(l => throughMonths.Contains((l.PeriodYear, l.PeriodMonth)));
@@ -1030,7 +1051,7 @@ else
         }
 
         var peeledTopics = PeriodSplitTotals
-            .SelectMany(s => s.MeitarTopics)
+            .SelectMany(s => FilterSplitTopics(s))
             .Where(t => row.AssistantTypeId is int typeId && t.AssistantTypeId == typeId)
             .ToList();
 
@@ -1039,11 +1060,13 @@ else
         {
             topicSource = PeriodSplitTotals
                 .Where(s => s.SplitId == currentSplitId)
-                .SelectMany(s => s.MeitarTopics)
+                .SelectMany(FilterSplitTopics)
                 .Select(t => new MeitarPeriodTotalDto
                 {
                     PeriodYear = t.PeriodYear,
                     PeriodMonth = t.PeriodMonth,
+                    CalcYear = t.CalcYear,
+                    CalcMonth = t.CalcMonth,
                     AssistantTypeId = t.AssistantTypeId,
                     TopicCode = t.TopicCode,
                     TopicName = TopicNameFor(t.TopicCode),
@@ -1114,16 +1137,16 @@ else
             IEnumerable<LocalitySplitHubTotalDto> source = _splitTotals
                 .Where(t => months.Count == 0 || months.Contains((t.PeriodYear, t.PeriodMonth)));
 
-            if (_compareMonthYear == 0 && _compareMonth == 0)
+            if (_effectiveAll)
                 return source;
 
             if (_seriesMode == ModeMonthly)
-                return source.Where(t => t.PeriodYear == _compareMonthYear && t.PeriodMonth == _compareMonth);
+                return source.Where(t => t.PeriodYear == _effectiveMonthYear && t.PeriodMonth == _effectiveMonth);
 
             var selectedIndex = Months.FindIndex(m =>
-                m.PeriodYear == _compareMonthYear && m.PeriodMonth == _compareMonth);
+                m.PeriodYear == _effectiveMonthYear && m.PeriodMonth == _effectiveMonth);
             if (selectedIndex < 0)
-                return source.Where(t => t.PeriodYear == _compareMonthYear && t.PeriodMonth == _compareMonth);
+                return source.Where(t => t.PeriodYear == _effectiveMonthYear && t.PeriodMonth == _effectiveMonth);
 
             var throughMonths = Months.Take(selectedIndex + 1).ToHashSet();
             return source.Where(t => throughMonths.Contains((t.PeriodYear, t.PeriodMonth)));
@@ -1135,19 +1158,19 @@ else
         get
         {
             var months = Months.ToHashSet();
-            IEnumerable<MeitarPeriodTotalDto> source = _meitarTotals
-                .Where(t => months.Count == 0 || months.Contains((t.PeriodYear, t.PeriodMonth)));
+            IEnumerable<MeitarPeriodTotalDto> source = CalcFilteredMeitarTotals(
+                _meitarTotals.Where(t => months.Count == 0 || months.Contains((t.PeriodYear, t.PeriodMonth))));
 
-            if (_compareMonthYear == 0 && _compareMonth == 0)
+            if (_effectiveAll)
                 return source;
 
             if (_seriesMode == ModeMonthly)
-                return source.Where(t => t.PeriodYear == _compareMonthYear && t.PeriodMonth == _compareMonth);
+                return source.Where(t => t.PeriodYear == _effectiveMonthYear && t.PeriodMonth == _effectiveMonth);
 
             var selectedIndex = Months.FindIndex(m =>
-                m.PeriodYear == _compareMonthYear && m.PeriodMonth == _compareMonth);
+                m.PeriodYear == _effectiveMonthYear && m.PeriodMonth == _effectiveMonth);
             if (selectedIndex < 0)
-                return source.Where(t => t.PeriodYear == _compareMonthYear && t.PeriodMonth == _compareMonth);
+                return source.Where(t => t.PeriodYear == _effectiveMonthYear && t.PeriodMonth == _effectiveMonth);
 
             var throughMonths = Months.Take(selectedIndex + 1).ToHashSet();
             return source.Where(t => throughMonths.Contains((t.PeriodYear, t.PeriodMonth)));
@@ -1224,6 +1247,7 @@ else
         }
 
         await ApplyDefaultsAsync();
+        EnsureEffectiveMonthAvailable();
     }
 
     private async Task EnsureFullPositionHoursAsync()
@@ -1312,15 +1336,6 @@ else
         return Math.Round(salaryAmount * pct / 100m, 2, MidpointRounding.AwayFromZero);
     }
 
-    private async Task SetDateFieldAsync(string dateField)
-    {
-        if (_dateField == dateField)
-            return;
-        _dateField = dateField;
-        await EnsureMeitarTotalsAsync(force: true);
-        RebuildDisplayComparisons();
-    }
-
     private void OnShowBudgetChanged()
     {
         if (!_showBudget)
@@ -1363,7 +1378,6 @@ else
     private async Task EnsureMeitarTotalsAsync(bool force = false)
     {
         if (!force &&
-            _loadedDateField == _dateField &&
             _loadedHebrewYearId == HebrewYearId &&
             _loadedGregorianYear == GregorianYear)
             return;
@@ -1392,7 +1406,6 @@ else
         }
         finally
         {
-            _loadedDateField = _dateField;
             _loadedHebrewYearId = HebrewYearId;
             _loadedGregorianYear = GregorianYear;
         }
@@ -1401,9 +1414,9 @@ else
     private string BuildMeitarTotalsQuery()
     {
         if (HebrewYearId.HasValue)
-            return $"?dateField={_dateField}&hebrewYearId={HebrewYearId.Value}";
+            return $"?hebrewYearId={HebrewYearId.Value}";
         if (GregorianYear.HasValue)
-            return $"?dateField={_dateField}&year={GregorianYear.Value}";
+            return $"?year={GregorianYear.Value}";
         return "";
     }
 
@@ -1430,8 +1443,8 @@ else
                     SalaryRowCount = g.Sum(x => x.SalaryRowCount)
                 });
 
-        var meitarByKey = _meitarTotals
-            .Where(t => monthSet.Contains((t.PeriodYear, t.PeriodMonth)))
+        var meitarByKey = CalcFilteredMeitarTotals(
+                _meitarTotals.Where(t => monthSet.Contains((t.PeriodYear, t.PeriodMonth))))
             .GroupBy(t => (t.PeriodYear, t.PeriodMonth, TypeId: t.AssistantTypeId ?? unmappedKey))
             .ToDictionary(
                 g => g.Key,
@@ -1498,7 +1511,19 @@ else
             foreach (var salary in splitMonth.SalaryByType)
                 SubtractSplitAmount(splitMonth.PeriodYear, splitMonth.PeriodMonth, salary.AssistantTypeId ?? unmappedKey,
                     salaryAmount: salary.Amount, salaryFte: salary.Fte, salaryHours: salary.Hours, salaryRows: salary.RowCount);
-            foreach (var meitar in splitMonth.MeitarByType)
+            var filteredTopics = FilterSplitTopics(splitMonth).ToList();
+            var meitarByType = filteredTopics
+                .GroupBy(t => t.AssistantTypeId)
+                .Select(g => new
+                {
+                    AssistantTypeId = g.Key,
+                    Amount = g.Sum(x => x.Amount),
+                    Fte = g.Sum(x => x.Fte),
+                    Hours = g.Sum(x => x.Hours),
+                    RowCount = g.Sum(x => x.RowCount)
+                })
+                .ToList();
+            foreach (var meitar in meitarByType)
                 SubtractSplitAmount(splitMonth.PeriodYear, splitMonth.PeriodMonth, meitar.AssistantTypeId ?? unmappedKey,
                     meitarAmount: meitar.Amount, meitarFte: meitar.Fte, meitarHours: meitar.Hours, meitarRows: meitar.RowCount);
             foreach (var budget in splitMonth.BudgetByType)
@@ -1518,10 +1543,10 @@ else
                 SalaryFte = splitMonth.SalaryFte,
                 SalaryHours = RoundHours(splitMonth.SalaryFte * FullHoursForMonth(splitMonth.PeriodYear, splitMonth.PeriodMonth)),
                 SalaryRowCount = splitMonth.SalaryRowCount,
-                MeitarAmount = splitMonth.MeitarAmount,
-                MeitarFte = splitMonth.MeitarFte,
-                MeitarHours = splitMonth.MeitarHours,
-                MeitarRowCount = splitMonth.MeitarRowCount,
+                MeitarAmount = filteredTopics.Sum(t => t.Amount),
+                MeitarFte = filteredTopics.Sum(t => t.Fte),
+                MeitarHours = filteredTopics.Sum(t => t.Hours),
+                MeitarRowCount = filteredTopics.Sum(t => t.RowCount),
                 ExpectedIncomeAmount = ResolveExpectedIncome(splitMonth.SalaryAssistantTypeId, splitMonth.SalaryAmount)
             });
         }
@@ -1578,16 +1603,54 @@ else
         row.ExpectedIncomeAmount = ResolveExpectedIncome(typeId, row.SalaryAmount);
     }
 
-    private async Task SelectCompareMonth(int year, int month)
+    private void OnCalcMonthChanged(ChangeEventArgs e)
     {
-        _compareMonthYear = year;
-        _compareMonth = month;
-        await SavePrefsAsync();
+        var value = e.Value?.ToString();
+        if (value == AllMonthsValue)
+        {
+            _calcAll = true;
+            EnsureEffectiveMonthAvailable();
+            RebuildDisplayComparisons();
+            return;
+        }
+
+        if (!TryParseMonthValue(value, out var year, out var month))
+            return;
+        _calcAll = false;
+        _calcMonthYear = year;
+        _calcMonth = month;
+        EnsureEffectiveMonthAvailable();
+        RebuildDisplayComparisons();
+        _ = SaveSelectedMonthAsync(year, month);
+    }
+
+    private void OnEffectiveMonthChanged(ChangeEventArgs e)
+    {
+        var value = e.Value?.ToString();
+        if (value == AllMonthsValue)
+        {
+            _effectiveAll = true;
+            return;
+        }
+
+        if (!TryParseMonthValue(value, out var year, out var month))
+            return;
+        if (!EffectiveMonthOptions.Any(m => m.PeriodYear == year && m.PeriodMonth == month))
+            return;
+        _effectiveAll = false;
+        _effectiveMonthYear = year;
+        _effectiveMonth = month;
+        _ = SaveSelectedMonthAsync(year, month);
     }
 
     private async Task OnTrendMonthSelected((int PeriodYear, int PeriodMonth) period)
     {
-        await SelectCompareMonth(period.PeriodYear, period.PeriodMonth);
+        if (!EffectiveMonthOptions.Any(m => m.PeriodYear == period.PeriodYear && m.PeriodMonth == period.PeriodMonth))
+            return;
+        _effectiveAll = false;
+        _effectiveMonthYear = period.PeriodYear;
+        _effectiveMonth = period.PeriodMonth;
+        await SaveSelectedMonthAsync(period.PeriodYear, period.PeriodMonth);
         await InvokeAsync(StateHasChanged);
     }
 
@@ -1609,9 +1672,6 @@ else
         return "";
     }
 
-    private bool IsSelectableMonth(int year, int month) =>
-        (year == 0 && month == 0) || Months.Any(m => m.PeriodYear == year && m.PeriodMonth == month);
-
     private bool TrySelectPeriod(int? year, int? month)
     {
         if (year is not int periodYear || month is not int periodMonth)
@@ -1619,9 +1679,20 @@ else
         if (!Months.Any(m => m.PeriodYear == periodYear && m.PeriodMonth == periodMonth))
             return false;
 
-        _compareMonthYear = periodYear;
-        _compareMonth = periodMonth;
+        ApplyMonthToBoth(periodYear, periodMonth);
         return true;
+    }
+
+    private void ApplyMonthToBoth(int year, int month)
+    {
+        _calcAll = false;
+        _effectiveAll = false;
+        _calcMonthYear = year;
+        _calcMonth = month;
+        _effectiveMonthYear = year;
+        _effectiveMonth = month;
+        _prefsMonthYear = year;
+        _prefsMonth = month;
     }
 
     private void ApplyFallbackMonth()
@@ -1633,8 +1704,7 @@ else
         if (Months.Count > 0)
         {
             var first = Months[0];
-            _compareMonthYear = first.PeriodYear;
-            _compareMonth = first.PeriodMonth;
+            ApplyMonthToBoth(first.PeriodYear, first.PeriodMonth);
         }
     }
 
@@ -1654,11 +1724,8 @@ else
             var prefs = (await ApiService.GetAsync<ApiResponse<YearHubPrefDto>>($"year-hub-prefs{PrefsQuery()}"))?.Data;
             if (prefs != null)
             {
-                if (IsSelectableMonth(prefs.MonthYear, prefs.Month))
-                {
-                    _compareMonthYear = prefs.MonthYear;
-                    _compareMonth = prefs.Month;
-                }
+                if (Months.Any(m => m.PeriodYear == prefs.MonthYear && m.PeriodMonth == prefs.Month))
+                    ApplyMonthToBoth(prefs.MonthYear, prefs.Month);
 
                 if (prefs.SeriesMode == ModeMonthly || prefs.SeriesMode == ModeCumulative)
                     _seriesMode = prefs.SeriesMode;
@@ -1669,8 +1736,66 @@ else
             Console.WriteLine($"Error loading year hub prefs: {ex.Message}");
         }
 
+        EnsureEffectiveMonthAvailable();
         _defaultsApplied = true;
         _appliedPrefsKey = key;
+        RebuildDisplayComparisons();
+    }
+
+    private List<(int PeriodYear, int PeriodMonth)> EffectiveMonthOptions =>
+        Months.Where(m => AvailableEffectiveMonths().Contains(m)).ToList();
+
+    private HashSet<(int Year, int Month)> AvailableEffectiveMonths()
+    {
+        var monthSet = Months.ToHashSet();
+        var pairs = _meitarTotals
+            .Where(t => t.CalcMonth != 0)
+            .Select(t => (t.CalcYear, t.CalcMonth, t.PeriodYear, t.PeriodMonth))
+            .Concat(_splitTotals.SelectMany(s => s.MeitarTopics)
+                .Where(t => t.CalcMonth != 0)
+                .Select(t => (t.CalcYear, t.CalcMonth, t.PeriodYear, t.PeriodMonth)));
+
+        if (!_calcAll)
+            pairs = pairs.Where(p => p.CalcYear == _calcMonthYear && p.CalcMonth == _calcMonth);
+
+        return pairs
+            .Select(p => (p.PeriodYear, p.PeriodMonth))
+            .Where(monthSet.Contains)
+            .ToHashSet();
+    }
+
+    private void EnsureEffectiveMonthAvailable()
+    {
+        if (_effectiveAll)
+            return;
+
+        var options = EffectiveMonthOptions;
+        if (options.Any(m => m.PeriodYear == _effectiveMonthYear && m.PeriodMonth == _effectiveMonth))
+            return;
+
+        if (!_calcAll && options.Any(m => m.PeriodYear == _calcMonthYear && m.PeriodMonth == _calcMonth))
+        {
+            _effectiveMonthYear = _calcMonthYear;
+            _effectiveMonth = _calcMonth;
+            return;
+        }
+
+        if (options.Count > 0)
+        {
+            var last = options[^1];
+            _effectiveMonthYear = last.PeriodYear;
+            _effectiveMonth = last.PeriodMonth;
+            return;
+        }
+
+        _effectiveAll = true;
+    }
+
+    private async Task SaveSelectedMonthAsync(int year, int month)
+    {
+        _prefsMonthYear = year;
+        _prefsMonth = month;
+        await SavePrefsAsync();
     }
 
     private async Task SavePrefsAsync()
@@ -1684,8 +1809,8 @@ else
             {
                 HebrewYearId = HebrewYearId,
                 GregorianYear = GregorianYear,
-                MonthYear = _compareMonthYear,
-                Month = _compareMonth,
+                MonthYear = _prefsMonthYear,
+                Month = _prefsMonth,
                 SeriesMode = _seriesMode
             });
         }
@@ -1730,8 +1855,8 @@ else
 
     private string BuildSalaryUnmappedQuery()
     {
-        if (_compareMonthYear > 0 && _compareMonth > 0)
-            return $"?year={_compareMonthYear}&month={_compareMonth}";
+        if (!_effectiveAll && _effectiveMonthYear > 0 && _effectiveMonth > 0)
+            return $"?year={_effectiveMonthYear}&month={_effectiveMonth}";
 
         if (HebrewYearId.HasValue)
             return $"?hebrewYearId={HebrewYearId.Value}";
@@ -1744,11 +1869,70 @@ else
 
     private string BuildMeitarUnmappedQuery()
     {
-        var baseQuery = BuildSalaryUnmappedQuery();
-        if (string.IsNullOrEmpty(baseQuery))
-            return $"?dateField={_dateField}";
-        return $"{baseQuery}&dateField={_dateField}";
+        var parts = new List<string>();
+        if (HebrewYearId.HasValue)
+            parts.Add($"hebrewYearId={HebrewYearId.Value}");
+        else if (GregorianYear.HasValue)
+            parts.Add($"year={GregorianYear.Value}");
+
+        if (!_calcAll && _calcMonthYear > 0 && _calcMonth > 0)
+        {
+            parts.Add($"calcYear={_calcMonthYear}");
+            parts.Add($"calcMonth={_calcMonth}");
+        }
+
+        if (!_effectiveAll && _effectiveMonthYear > 0 && _effectiveMonth > 0)
+        {
+            parts.Add($"effectiveYear={_effectiveMonthYear}");
+            parts.Add($"effectiveMonth={_effectiveMonth}");
+        }
+
+        return parts.Count == 0 ? "" : "?" + string.Join("&", parts);
     }
+
+    private bool MatchesSelectedCalcMonth(MeitarPeriodTotalDto total) =>
+        _calcAll
+        || total.CalcMonth == 0
+        || (total.CalcYear == _calcMonthYear && total.CalcMonth == _calcMonth);
+
+    private IEnumerable<MeitarPeriodTotalDto> CalcFilteredMeitarTotals(IEnumerable<MeitarPeriodTotalDto> source)
+    {
+        var filtered = source.Where(MatchesSelectedCalcMonth);
+        if (!_calcAll)
+            return filtered;
+
+        var deltas = filtered.Where(t => !t.IsInvoiceSnapshot);
+        var invoices = filtered
+            .Where(t => t.IsInvoiceSnapshot)
+            .GroupBy(t => (t.PeriodYear, t.PeriodMonth, t.AssistantTypeId, TopicCode: t.TopicCode ?? ""))
+            .Select(g => g
+                .OrderByDescending(x => x.CalcYear)
+                .ThenByDescending(x => x.CalcMonth)
+                .First());
+        return deltas.Concat(invoices);
+    }
+
+    private IEnumerable<LocalitySplitTopicAmountDto> FilterSplitTopics(LocalitySplitHubTotalDto split) =>
+        _calcAll
+            ? split.MeitarTopics
+            : split.MeitarTopics.Where(t => t.CalcYear == _calcMonthYear && t.CalcMonth == _calcMonth);
+
+    private static string MonthValue(int year, int month) => $"{year}-{month}";
+
+    private static bool TryParseMonthValue(string? value, out int year, out int month)
+    {
+        year = 0;
+        month = 0;
+        if (string.IsNullOrWhiteSpace(value))
+            return false;
+        var parts = value.Split('-');
+        return parts.Length == 2
+            && int.TryParse(parts[0], out year)
+            && int.TryParse(parts[1], out month);
+    }
+
+    private static string GetMonthDropdownLabel(int year, int month) =>
+        $"{GetMonthLabel(month)} {year}";
 
     private void CloseUnmappedModal()
     {

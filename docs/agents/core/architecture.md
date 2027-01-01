@@ -64,4 +64,9 @@ cd PetelAssistants/PetelAssistants.Api && dotnet run
 cd PetelAssistants/PetelAssistants.BlazorServer && dotnet run
 ```
 
-ATH API runs on `http://localhost:5082`, ATH Blazor on `https://localhost:5001` / `http://localhost:5000`
+ATH API runs on `http://localhost:5082`, ATH Blazor on `https://localhost:5001` / `http://localhost:5000`.
+Assistants API runs on `http://localhost:5238`, Assistants Blazor on `http://localhost:5088`.
+
+### One local server pair
+
+Run one API and one Blazor for the app you are changing, on the ports above. If those ports are already in use, stop the existing processes and start the updated build on the same ports. Do not start a second API or Blazor on another port unless the prompt explicitly asks for a second set.

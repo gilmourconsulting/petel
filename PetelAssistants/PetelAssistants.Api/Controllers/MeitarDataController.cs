@@ -99,7 +99,6 @@ namespace PetelAssistants.Api.Controllers
 
         [HttpGet("comparison-totals")]
         public async Task<IActionResult> GetComparisonTotals(
-            [FromQuery] string? dateField,
             [FromQuery] int? hebrewYearId,
             [FromQuery] int? year)
         {
@@ -110,7 +109,6 @@ namespace PetelAssistants.Api.Controllers
             if (!hebrewYearId.HasValue && !year.HasValue)
                 return BadRequest(new { success = false, message = "יש לספק שנת לימודים או שנה לועזית" });
 
-            var byEffective = string.Equals(dateField, "effective", StringComparison.OrdinalIgnoreCase);
             HashSet<(int Year, int Month)>? allowedMonths = null;
             if (hebrewYearId.HasValue)
             {
@@ -149,7 +147,7 @@ namespace PetelAssistants.Api.Controllers
                     m.CalcDate,
                     m.EffectiveDate,
                     m.TopicCode,
-                    m.PaidAmount
+                    m.TotalDue
                 })
                 .ToListAsync();
 
@@ -282,21 +280,23 @@ namespace PetelAssistants.Api.Controllers
                 return MeitarUnitTypeHelper.ToWeeklyHours(unitCount, unitType, fullHours, weeks);
             }
 
-            var bucketed = new List<(int PeriodYear, int PeriodMonth, string? TopicCode, decimal Hours, decimal Amount, decimal Fte)>();
+            var bucketed = new List<(int CalcYear, int CalcMonth, int PeriodYear, int PeriodMonth, string? TopicCode, decimal Hours, decimal Amount, decimal Fte, bool IsInvoiceSnapshot)>();
             void AddBucket(
-                DateOnly? date,
+                DateOnly? calcDate,
+                DateOnly? effectiveDate,
                 string? topicCode,
                 decimal hours,
                 decimal amount,
                 decimal unitCount,
                 bool convertFte,
                 int? entityId = null,
-                string? institutionCode = null)
+                string? institutionCode = null,
+                bool isInvoiceSnapshot = false)
             {
-                if (date is null)
+                if (calcDate is null || effectiveDate is null)
                     return;
-                var periodYear = date.Value.Year;
-                var periodMonth = date.Value.Month;
+                var periodYear = effectiveDate.Value.Year;
+                var periodMonth = effectiveDate.Value.Month;
                 if (!InScope(periodYear, periodMonth))
                     return;
                 var fte = convertFte
@@ -305,14 +305,15 @@ namespace PetelAssistants.Api.Controllers
                 var weeklyHours = convertFte
                     ? HoursForPaidUnits(periodYear, periodMonth, topicCode, unitCount, amount, entityId, institutionCode)
                     : 0m;
-                bucketed.Add((periodYear, periodMonth, topicCode, weeklyHours, amount, fte));
+                bucketed.Add((calcDate.Value.Year, calcDate.Value.Month, periodYear, periodMonth, topicCode, weeklyHours, amount, fte, isInvoiceSnapshot));
             }
 
             foreach (var r in mutavimRows)
-                AddBucket(byEffective ? r.EffectiveDate : r.CalcDate, r.TopicCode, r.UnitCount ?? 0m, r.Amount, r.UnitCount ?? 0m, true);
+                AddBucket(r.CalcDate, r.EffectiveDate, r.TopicCode, r.UnitCount ?? 0m, r.Amount, r.UnitCount ?? 0m, true);
             foreach (var r in mucarimRows)
                 AddBucket(
-                    byEffective ? r.EffectiveDate : r.CalcDate,
+                    r.CalcDate,
+                    r.EffectiveDate,
                     r.TopicCode,
                     0m,
                     r.Amount,
@@ -321,7 +322,7 @@ namespace PetelAssistants.Api.Controllers
                     r.EntityId,
                     r.InstitutionCode);
             foreach (var r in cheshbonitRows)
-                AddBucket(byEffective ? r.EffectiveDate : r.CalcDate, r.TopicCode, 0m, r.PaidAmount ?? 0m, 0m, false);
+                AddBucket(r.CalcDate, r.EffectiveDate, r.TopicCode, 0m, r.TotalDue ?? 0m, 0m, false, isInvoiceSnapshot: true);
 
             var typeNames = await _sharedContext.AssistantTypes.AsNoTracking()
                 .ToDictionaryAsync(t => t.Id, t => t.DisplayName);
@@ -334,12 +335,17 @@ namespace PetelAssistants.Api.Controllers
                     if (topicCode != null &&
                         typeByTopic.TryGetValue(topicCode, out var mapped))
                         typeId = mapped;
-                    return new { r.PeriodYear, r.PeriodMonth, TypeId = typeId, TopicCode = topicCode };
+                    return new { r.CalcYear, r.CalcMonth, r.PeriodYear, r.PeriodMonth, TypeId = typeId, TopicCode = topicCode, r.IsInvoiceSnapshot };
                 })
                 .Select(g => new MeitarPeriodTotalDto
                 {
                     PeriodYear = g.Key.PeriodYear,
                     PeriodMonth = g.Key.PeriodMonth,
+                    CalcYear = g.Key.CalcYear,
+                    CalcMonth = g.Key.CalcMonth,
+                    EffectiveYear = g.Key.PeriodYear,
+                    EffectiveMonth = g.Key.PeriodMonth,
+                    IsInvoiceSnapshot = g.Key.IsInvoiceSnapshot,
                     AssistantTypeId = g.Key.TypeId,
                     AssistantTypeName = g.Key.TypeId.HasValue
                         ? typeNames.GetValueOrDefault(g.Key.TypeId.Value, g.Key.TypeId.Value.ToString())
@@ -362,6 +368,8 @@ namespace PetelAssistants.Api.Controllers
             items = items
                 .OrderBy(x => x.PeriodYear)
                 .ThenBy(x => x.PeriodMonth)
+                .ThenBy(x => x.CalcYear)
+                .ThenBy(x => x.CalcMonth)
                 .ThenBy(x => x.AssistantTypeId == null)
                 .ThenBy(x => x.AssistantTypeId)
                 .ToList();
@@ -374,16 +382,28 @@ namespace PetelAssistants.Api.Controllers
             [FromQuery] int? year,
             [FromQuery] int? month,
             [FromQuery] int? hebrewYearId,
-            [FromQuery] string? dateField)
+            [FromQuery] int? calcYear,
+            [FromQuery] int? calcMonth,
+            [FromQuery] int? effectiveYear,
+            [FromQuery] int? effectiveMonth)
         {
             var session = GetCurrentSession();
             if (session == null)
                 return Unauthorized(new { success = false, message = "נדרש אימות" });
 
-            var byEffective = string.Equals(dateField, "effective", StringComparison.OrdinalIgnoreCase);
+            var calcSpecified = calcYear.HasValue || calcMonth.HasValue;
+            var effectiveSpecified = effectiveYear.HasValue || effectiveMonth.HasValue;
+            if (calcSpecified && (!calcYear.HasValue || !calcMonth.HasValue || calcMonth < 1 || calcMonth > 12))
+                return BadRequest(new { success = false, message = "חודש חישוב לא תקין" });
+            if (effectiveSpecified && (!effectiveYear.HasValue || !effectiveMonth.HasValue || effectiveMonth < 1 || effectiveMonth > 12))
+                return BadRequest(new { success = false, message = "חודש תחולה לא תקין" });
+
+            var dualMonth = calcSpecified || effectiveSpecified
+                || (hebrewYearId.HasValue && !month.HasValue)
+                || (year.HasValue && !month.HasValue && !hebrewYearId.HasValue);
 
             HashSet<(int Year, int Month)>? hebrewMonths = null;
-            if (hebrewYearId.HasValue && !year.HasValue && !month.HasValue)
+            if (hebrewYearId.HasValue && (dualMonth || !year.HasValue && !month.HasValue))
             {
                 hebrewMonths = await ResolveHebrewYearMonthsAsync(hebrewYearId.Value);
                 if (hebrewMonths == null)
@@ -408,7 +428,8 @@ namespace PetelAssistants.Api.Controllers
                     m.EffectiveDate,
                     m.TopicCode,
                     m.TopicDescription,
-                    Amount = m.CalculatedDifference ?? 0m
+                    Amount = m.CalculatedDifference ?? 0m,
+                    IsInvoiceSnapshot = false
                 })
                 .ToListAsync();
 
@@ -419,7 +440,8 @@ namespace PetelAssistants.Api.Controllers
                     m.EffectiveDate,
                     m.TopicCode,
                     m.TopicDescription,
-                    Amount = m.CalculatedDifference ?? 0m
+                    Amount = m.CalculatedDifference ?? 0m,
+                    IsInvoiceSnapshot = false
                 })
                 .ToListAsync();
 
@@ -430,7 +452,8 @@ namespace PetelAssistants.Api.Controllers
                     m.EffectiveDate,
                     m.TopicCode,
                     m.TopicDescription,
-                    Amount = m.PaidAmount ?? 0m
+                    Amount = m.TotalDue ?? 0m,
+                    IsInvoiceSnapshot = true
                 })
                 .ToListAsync();
 
@@ -439,22 +462,67 @@ namespace PetelAssistants.Api.Controllers
                 .Concat(cheshbonitRows)
                 .Select(r =>
                 {
-                    DateOnly? date = byEffective ? r.EffectiveDate : r.CalcDate;
+                    if (dualMonth)
+                    {
+                        if (r.EffectiveDate is null)
+                            return null;
+                        if (calcSpecified &&
+                            (r.CalcDate.Year != calcYear!.Value || r.CalcDate.Month != calcMonth!.Value))
+                            return null;
+                        if (effectiveSpecified &&
+                            (r.EffectiveDate.Value.Year != effectiveYear!.Value || r.EffectiveDate.Value.Month != effectiveMonth!.Value))
+                            return null;
+                        if (hebrewMonths != null &&
+                            !hebrewMonths.Contains((r.EffectiveDate.Value.Year, r.EffectiveDate.Value.Month)))
+                            return null;
+                        if (hebrewMonths == null && year.HasValue && r.EffectiveDate.Value.Year != year.Value)
+                            return null;
+                        return new
+                        {
+                            PeriodYear = r.EffectiveDate.Value.Year,
+                            PeriodMonth = r.EffectiveDate.Value.Month,
+                            CalcYear = r.CalcDate.Year,
+                            CalcMonth = r.CalcDate.Month,
+                            r.TopicCode,
+                            r.TopicDescription,
+                            r.Amount,
+                            r.IsInvoiceSnapshot
+                        };
+                    }
+
+                    DateOnly? date = r.CalcDate;
                     if (date is null)
                         return null;
                     return new
                     {
                         PeriodYear = date.Value.Year,
                         PeriodMonth = date.Value.Month,
+                        CalcYear = r.CalcDate.Year,
+                        CalcMonth = r.CalcDate.Month,
                         r.TopicCode,
                         r.TopicDescription,
-                        r.Amount
+                        r.Amount,
+                        r.IsInvoiceSnapshot
                     };
                 })
                 .Where(r => r != null)
                 .Select(r => r!)
-                .Where(r => InScope(r.PeriodYear, r.PeriodMonth))
+                .Where(r => dualMonth || InScope(r.PeriodYear, r.PeriodMonth))
                 .ToList();
+
+            if (!calcSpecified)
+            {
+                var latestInvoiceKeys = filtered
+                    .Where(r => r.IsInvoiceSnapshot)
+                    .GroupBy(r => (r.PeriodYear, r.PeriodMonth, TopicCode: r.TopicCode ?? ""))
+                    .Select(g => g.OrderByDescending(x => x.CalcYear).ThenByDescending(x => x.CalcMonth).First())
+                    .Select(r => (r.PeriodYear, r.PeriodMonth, TopicCode: r.TopicCode ?? "", r.CalcYear, r.CalcMonth))
+                    .ToHashSet();
+                filtered = filtered
+                    .Where(r => !r.IsInvoiceSnapshot
+                        || latestInvoiceKeys.Contains((r.PeriodYear, r.PeriodMonth, r.TopicCode ?? "", r.CalcYear, r.CalcMonth)))
+                    .ToList();
+            }
 
             var mappedTopicCodes = await _sharedContext.MeitarTopics.AsNoTracking()
                 .Where(t => t.IsActive && t.AssistantTypeId != null)
@@ -2722,21 +2790,13 @@ namespace PetelAssistants.Api.Controllers
                     2,
                     MidpointRounding.AwayFromZero);
 
-                var existing = items
-                    .Where(item => item.PeriodYear == periodYear
-                        && item.PeriodMonth == periodMonth
-                        && IsTopic019(item.TopicCode))
-                    .ToList();
-                if (existing.Count > 0)
+                foreach (var item in items.Where(item =>
+                             item.PeriodYear == periodYear
+                             && item.PeriodMonth == periodMonth
+                             && IsTopic019(item.TopicCode)))
                 {
-                    existing[0].Fte = fte;
-                    existing[0].Hours = hours;
-                    for (var i = 1; i < existing.Count; i++)
-                    {
-                        existing[i].Fte = 0m;
-                        existing[i].Hours = 0m;
-                    }
-                    continue;
+                    item.Fte = 0m;
+                    item.Hours = 0m;
                 }
 
                 if (overlapping.Count == 0)
@@ -2746,6 +2806,10 @@ namespace PetelAssistants.Api.Controllers
                 {
                     PeriodYear = periodYear,
                     PeriodMonth = periodMonth,
+                    CalcYear = 0,
+                    CalcMonth = 0,
+                    EffectiveYear = periodYear,
+                    EffectiveMonth = periodMonth,
                     AssistantTypeId = assistantTypeId,
                     AssistantTypeName = assistantTypeName,
                     TopicCode = topic019Code,

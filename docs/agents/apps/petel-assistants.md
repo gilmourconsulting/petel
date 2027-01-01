@@ -31,6 +31,8 @@ PetelAssistants/
 
 ## Local Development
 
+One API on `http://localhost:5238` and one Blazor on `http://localhost:5088`. If either is already running, stop it and restart the updated build on that port. Start a second pair only when the prompt explicitly asks for one. See [architecture.md](../core/architecture.md).
+
 ```bash
 # PetelAssistants API
 cd PetelAssistants/PetelAssistants.Api && dotnet run
@@ -170,7 +172,7 @@ Manual upload from Main Dashboard / Year Management (`SalaryUploadModal` → `Sa
 | `GET/POST/PUT api/salary-department-mappings` | Tenant payroll department → assistant type |
 | `GET api/salary-department-mappings/unmapped` | Distinct file departments not in the map and not an active comparison split |
 | `GET/POST/PUT api/locality-comparison-splits` | Tenant comparison split: name, salary department, institute symbol |
-| `GET api/locality-comparison-splits/hub-totals` | Per-split month totals for the year hub (`dateField`, `hebrewYearId` or `year`) |
+| `GET api/locality-comparison-splits/hub-totals` | Per-split month totals for the year hub (`hebrewYearId` or `year`). Salary and budget stay on the effective month; MUCARIM amounts are grouped by calc month and effective month |
 | `GET api/salary-month-summaries?year=&month=` | Latest process summary vs locked budget (all payments) |
 | `GET api/salary-month-summaries/for-year?yearId=` | Latest-process summary lines for every month in a Hebrew year |
 | `GET api/salary-anomalies?year=&month=` | Anomaly details for latest process |

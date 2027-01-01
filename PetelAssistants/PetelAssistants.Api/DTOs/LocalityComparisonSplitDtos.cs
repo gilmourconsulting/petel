@@ -30,6 +30,8 @@ namespace PetelAssistants.Api.DTOs
     {
         public int PeriodYear { get; set; }
         public int PeriodMonth { get; set; }
+        public int CalcYear { get; set; }
+        public int CalcMonth { get; set; }
         public int? AssistantTypeId { get; set; }
         public string? TopicCode { get; set; }
         public decimal Amount { get; set; }

@@ -54,7 +54,6 @@ namespace PetelAssistants.Api.Controllers
 
         [HttpGet("hub-totals")]
         public async Task<IActionResult> GetHubTotals(
-            [FromQuery] string? dateField,
             [FromQuery] int? hebrewYearId,
             [FromQuery] int? year)
         {
@@ -65,7 +64,7 @@ namespace PetelAssistants.Api.Controllers
             if (!hebrewYearId.HasValue && !year.HasValue)
                 return BadRequest(new { success = false, message = "יש לספק שנת לימודים או שנה לועזית" });
 
-            var items = await _splits.GetHubTotalsAsync(hebrewYearId, year, dateField);
+            var items = await _splits.GetHubTotalsAsync(hebrewYearId, year);
             return Ok(new { success = true, data = items });
         }
 

@@ -69,6 +69,7 @@ Adapters: [AGENTS.md](../../AGENTS.md) (root), [.cursor/rules/](../../.cursor/ru
 | Change type | Update |
 |---|---|
 | Shared pattern | `core/*.md` |
+| Local API/Blazor processes | `core/architecture.md` |
 | ATH domain | `apps/petel-ath.md` (+ reports doc if report-related) |
 | Assistants tenancy/security | `apps/petel-assistants.md` |
 | Assistants business rules | `apps/petel-assistants-domain.md` |

@@ -126,8 +126,7 @@ namespace PetelAssistants.Api.Services
 
         public async Task<List<LocalitySplitHubTotalDto>> GetHubTotalsAsync(
             int? hebrewYearId,
-            int? gregorianYear,
-            string? dateField)
+            int? gregorianYear)
         {
             var splits = await ResolveActiveSplitsAsync();
             if (splits.Count == 0)
@@ -137,7 +136,6 @@ namespace PetelAssistants.Api.Services
             if (months.Count == 0)
                 return new List<LocalitySplitHubTotalDto>();
 
-            var byEffective = string.Equals(dateField, "effective", StringComparison.OrdinalIgnoreCase);
             var mappings = await _context.SalaryDepartmentMappings.AsNoTracking()
                 .Where(m => m.IsActive)
                 .ToListAsync();
@@ -270,10 +268,9 @@ namespace PetelAssistants.Api.Services
 
                     var monthMucarim = mucarim.Where(m =>
                     {
-                        var date = byEffective ? m.EffectiveDate : m.CalcDate;
-                        if (date is null)
+                        if (m.EffectiveDate is null)
                             return false;
-                        if (date.Value.Year != periodYear || date.Value.Month != periodMonth)
+                        if (m.EffectiveDate.Value.Year != periodYear || m.EffectiveDate.Value.Month != periodMonth)
                             return false;
                         if (string.IsNullOrWhiteSpace(m.InstitutionCode))
                             return false;
@@ -305,6 +302,8 @@ namespace PetelAssistants.Api.Services
                         {
                             PeriodYear = periodYear,
                             PeriodMonth = periodMonth,
+                            CalcYear = row.CalcDate.Year,
+                            CalcMonth = row.CalcDate.Month,
                             AssistantTypeId = typeId,
                             TopicCode = topicCode,
                             Amount = row.Amount,
@@ -405,11 +404,13 @@ namespace PetelAssistants.Api.Services
                         MeitarRowCount = topicLines.Count,
                         MeitarByType = meitarByType,
                         MeitarTopics = topicLines
-                            .GroupBy(t => (t.AssistantTypeId, Topic: t.TopicCode ?? ""))
+                            .GroupBy(t => (t.CalcYear, t.CalcMonth, t.AssistantTypeId, Topic: t.TopicCode ?? ""))
                             .Select(g => new LocalitySplitTopicAmountDto
                             {
                                 PeriodYear = periodYear,
                                 PeriodMonth = periodMonth,
+                                CalcYear = g.Key.CalcYear,
+                                CalcMonth = g.Key.CalcMonth,
                                 AssistantTypeId = g.Key.AssistantTypeId,
                                 TopicCode = string.IsNullOrEmpty(g.Key.Topic) ? null : g.Key.Topic,
                                 Amount = Round2(g.Sum(x => x.Amount)),
